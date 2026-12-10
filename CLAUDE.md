@@ -49,6 +49,9 @@ and business decisions.
 - **Test site (staging):** a second web service + database in `render.yaml`
   (`job-shop-erp-staging`, ~$13/month), deployed from the `staging` branch, with a yellow
   "TEST SITE" banner (`APP_ENV=staging`) and hidden from search engines. Separate data.
+  Note: GitHub's deployment records for the test site show ref `main` and an old commit even
+  when it deployed `staging` correctly (owner confirmed 2026-12-10), so don't rely on them for
+  the test site; ask the owner to look at the site instead.
 - **Later:** Stripe for subscriptions; QuickBooks Online API for accounting sync.
 
 ## How the code is organized
@@ -173,6 +176,21 @@ Online customers, invoices and items later.
   (renaming them would create new services); a custom domain (e.g. app.workingmanerp.com)
   can point at the live site later. The footer prints once at the end of each form, not on
   every page of a multi-page form.
+- **Parts & assemblies plan (owner request, 2026-12-10)**, built in this order, each piece to
+  the test site when done: (1) part types Purchased/Manufactured + units (buy unit, stock unit,
+  conversion) + min order qty, standard make (lot) qty, reorder point; customer optional;
+  (2) BOM + routing on manufactured parts, multi-level, loop-proof; (3) quick freeform quote
+  lines, with steps/materials added on the job if won; (4) assembly jobs: one job for
+  everything, or a parent job plus sub-jobs (J-1001, J-1001-01, J-1001-02); materials list on
+  jobs; (5) then inventory + purchasing.
+- **Parts piece 1 — part types and units** (branch `parts-types-units`, on the test site):
+  parts are Manufactured or Purchased; customer is optional (manufactured "shop parts" with no
+  customer can go on any customer's quotes and jobs; purchased parts never go on quotes/jobs);
+  stock unit, buy unit + conversion ("in per bar"), minimum order qty and cost per buy unit
+  (purchased), standard make qty (manufactured), reorder point; parts list shows type and unit
+  and filters by type; New job picks Customer then Part. Unit list in `src/lib/units.ts`.
+  Shop parts' part number + revision are kept unique by the app (the database's unique rule
+  doesn't cover a blank customer). 108 logic + 25 browser tests.
 - Shipping gaps to revisit: company address/logo on the packing slip (same company
   settings page as quotes); shipping can't be done by Shop Floor users; no shipping labels
   or carrier integration; no invoice from a shipment yet (invoicing is Phase 4).
@@ -212,7 +230,7 @@ Online customers, invoices and items later.
 | 2026-12-10 | Hosting: Render (app + Postgres on one bill). |
 | 2026-12-10 | Work centers carry one all-in hourly "shop rate" (labor + machine + overhead) for quoting; separate setup/labor rates can come later if pilots need them. |
 | 2026-12-10 | Customers/contacts: Admin + Office. Work centers: Admin edits, Office views. Shop Floor: neither. |
-| 2026-12-10 | Every part belongs to a customer (shop's own parts: create a customer for the shop). Keeps the database-level same-company link. |
+| 2026-12-10 | ~~Every part belongs to a customer~~ — replaced below. |
 | 2026-12-10 | Each part revision is its own record, so quotes/jobs keep the revision they were made to. |
 | 2026-12-10 | Quote pricing: setup once per order, run × qty, material × qty, outside (per piece × qty + lot charge); markup on cost; unit price rounded half-up to the cent; total = unit × qty. |
 | 2026-12-10 | Work-center rates are copied onto quote steps when added; sent quotes are locked. |
@@ -230,4 +248,8 @@ Online customers, invoices and items later.
 | 2026-12-10 | Owner OK: finished, tested work goes onto the test site (`staging`) without asking; the live site (`main`) still needs the owner's OK. |
 | 2026-12-10 | Product name: **WorkingMan ERP**. Tagline: "Spend Less on Software. Invest More in Your People." Website: www.workingmanerp.com. Colors: Charcoal, Safety Yellow, Steel Gray, Off White. |
 | 2026-12-10 | Printed forms can carry a "<company> is a WorkingMan Shop. www.workingmanerp.com" footer, switched in Company settings; shops that keep it will get a subscription discount (marketing). |
+| 2026-12-10 | Parts are **Purchased** or **Manufactured**. Customer is optional: purchased parts and the shop's own parts have none; manufactured parts may belong to one customer. Quotes/jobs accept a part with no customer or the same customer. |
+| 2026-12-10 | Part quantities: buy unit with a conversion to the stock unit; minimum order qty (purchased), standard make/lot qty (manufactured), reorder point (stock units). Exact decimals. |
+| 2026-12-10 | Assembly jobs: owner chooses per job between one job for everything or a parent job with sub-jobs numbered J-1001-01, J-1001-02, … (parent keeps J-1001). |
+| 2026-12-10 | Inventory and purchasing come right after the parts/BOM/assembly work. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

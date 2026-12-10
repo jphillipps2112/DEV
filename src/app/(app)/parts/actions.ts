@@ -14,7 +14,7 @@ function known(e: unknown): FormState | null {
   return null;
 }
 
-function refresh(customerId?: string) {
+function refresh(customerId?: string | null) {
   revalidatePath("/parts");
   if (customerId) revalidatePath(`/customers/${customerId}`);
 }

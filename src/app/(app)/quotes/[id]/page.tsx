@@ -34,7 +34,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
   const editable = quote.status === "DRAFT";
   const jobs = quote.status === "WON" ? await jobsForQuote(auth, quote.id) : [];
   const [parts, workCenters] = editable
-    ? await Promise.all([listParts(auth, { customerId: quote.customerId }), listWorkCenters(auth)])
+    ? await Promise.all([listParts(auth, { customerId: quote.customerId, includeShopParts: true, type: "MANUFACTURED" }), listWorkCenters(auth)])
     : [[], []];
 
   return (
@@ -113,7 +113,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
               <Link href={`/parts/new?customer=${quote.customerId}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">Add a part</Link>
             </p>
           ) : (
-            <AddLineForm quoteId={quote.id} parts={parts.map((p) => ({ value: p.id, label: `${partLabel(p)} — ${p.description}` }))} />
+            <AddLineForm quoteId={quote.id} parts={parts.map((p) => ({ value: p.id, label: `${partLabel(p)} — ${p.description}${p.customerId ? "" : " (shop part)"}` }))} />
           )
         )}
       </div>

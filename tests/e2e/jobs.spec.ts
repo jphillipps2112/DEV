@@ -64,7 +64,8 @@ test("repeat-order job without a quote; late and cancelled jobs", async ({ brows
   await setUpShop(page);
   await page.goto("/jobs/new");
   const f = formWith(page, "Create job");
-  await f.getByLabel("Customer and part").selectOption({ label: "Dayton Hydraulics — VB-1 Rev A — Valve body" });
+  await f.getByLabel("Customer", { exact: true }).selectOption({ label: "Dayton Hydraulics" });
+  await f.getByLabel("Part", { exact: true }).selectOption({ label: "VB-1 Rev A — Valve body" });
   await f.getByLabel("Quantity").fill("25");
   await f.getByLabel("Unit price ($)").fill("40");
   await f.getByLabel("Due date").fill("2020-06-01");
@@ -88,7 +89,8 @@ test("shop floor sees jobs and travelers without prices, and can't change them",
   await setUpShop(admin);
   await admin.goto("/jobs/new");
   const f = formWith(admin, "Create job");
-  await f.getByLabel("Customer and part").selectOption({ index: 1 });
+  await f.getByLabel("Customer", { exact: true }).selectOption({ index: 1 });
+  await f.getByLabel("Part", { exact: true }).selectOption({ index: 1 });
   await f.getByLabel("Quantity").fill("25");
   await f.getByLabel("Unit price ($)").fill("40");
   await f.getByLabel("Due date").fill("2099-06-01");
@@ -113,7 +115,8 @@ test("one company cannot open another company's job or traveler", async ({ brows
   await setUpShop(b.page);
   await b.page.goto("/jobs/new");
   const f = formWith(b.page, "Create job");
-  await f.getByLabel("Customer and part").selectOption({ index: 1 });
+  await f.getByLabel("Customer", { exact: true }).selectOption({ index: 1 });
+  await f.getByLabel("Part", { exact: true }).selectOption({ index: 1 });
   await f.getByLabel("Quantity").fill("5");
   await f.getByLabel("Unit price ($)").fill("10");
   await f.getByLabel("Due date").fill("2099-06-01");

@@ -8,6 +8,7 @@ import { decimalField, optionalDateField, optionalText } from "./validation";
 import { priceQuantity, type QuantityPrice } from "./quote-pricing";
 import { withNextNumber } from "./numbering";
 import { defaultMarkupPercent } from "./company";
+import { partFitsCustomer } from "./parts";
 
 type Ctx = Pick<AuthContext, "companyId" | "userId" | "role">;
 
@@ -232,7 +233,8 @@ export async function addLine(ctx: Ctx, quoteId: string, partId: string) {
   const db = tenantDb(ctx.companyId);
   const part = await db.part.findFirst({ where: { id: partId } });
   if (!part) throw new UserFacingError("Part not found.");
-  if (part.customerId !== quote.customerId) throw new UserFacingError("That part belongs to a different customer.");
+  if (part.type !== "MANUFACTURED") throw new UserFacingError("Only manufactured parts can be quoted.");
+  if (!partFitsCustomer(part, quote.customerId)) throw new UserFacingError("That part belongs to a different customer.");
   if (!part.active) throw new UserFacingError("That part is archived.");
   const last = await db.quoteLine.findFirst({
     where: { quoteId },
