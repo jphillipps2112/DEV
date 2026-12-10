@@ -1,11 +1,15 @@
-# Render Blueprint: creates the web app and its Postgres database.
+# Render Blueprint: creates the live site and the test site, each with its own Postgres database.
 # Docs: https://render.com/docs/blueprint-spec
+#
+# Live site  (job-shop-erp):         deploys every push to `main`.
+# Test site  (job-shop-erp-staging): deploys every push to `staging`, for testers; separate database.
 services:
   - type: web
     name: job-shop-erp
     runtime: node
     plan: starter
     region: ohio
+    branch: main
     buildCommand: npm ci --include=dev && npm run build
     preDeployCommand: npx prisma migrate deploy
     startCommand: npm start
@@ -18,8 +22,33 @@ services:
           name: job-shop-erp-db
           property: connectionString
 
+  - type: web
+    name: job-shop-erp-staging
+    runtime: node
+    plan: starter
+    region: ohio
+    branch: staging
+    buildCommand: npm ci --include=dev && npm run build
+    preDeployCommand: npx prisma migrate deploy
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: APP_ENV
+        value: staging
+      - key: DATABASE_URL
+        fromDatabase:
+          name: job-shop-erp-staging-db
+          property: connectionString
+
 databases:
   - name: job-shop-erp-db
+    plan: basic-256mb
+    region: ohio
+    postgresMajorVersion: "16"
+
+  - name: job-shop-erp-staging-db
     plan: basic-256mb
     region: ohio
     postgresMajorVersion: "16"
