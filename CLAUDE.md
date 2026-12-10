@@ -118,8 +118,11 @@ Online customers, invoices and items later.
   sign-up creates a company + Admin; log in/out; Admins add users with a starting password,
   change roles, remove users; tenant isolation layer with tests. 18 logic tests + 3 browser
   tests pass.
-- Phase 0 merged to `main`. Remaining: owner creates the Render account and imports the
-  Blueprint (steps in README "Deploy to Render"); then Claude checks the live site.
+- Phase 0 merged to `main` and deployed on Render (2026-12-10):
+  https://job-shop-erp.onrender.com (web service + Postgres both reported "success").
+  Remaining: owner's click-through check of the live site. Note: Claude's cloud session
+  cannot reach render.com/onrender.com; deploy results are visible via GitHub deployments
+  (`gh api repos/jphillipps2112/DEV/deployments`).
 - Known limits, planned for later: no password reset or email invitations yet (needs an
   email service); no login rate limiting yet (add before launch); a user belongs to one
   company in practice (no company switcher); Postgres row-level security still to add
