@@ -41,6 +41,11 @@ test("office user manages a customer and its contacts", async ({ browser }) => {
   await form.getByRole("button", { name: "Create customer" }).click();
   await expect(page.getByRole("heading", { name: "Dayton Hydraulics" })).toBeVisible();
 
+  const edit = formWith(page, "Save changes");
+  await edit.getByLabel("Email").fill("orders@dayton.example");
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("status")).toHaveText("Saved.");
+
   await page.getByRole("button", { name: "Add contact" }).click();
   const contact = formWith(page, "Save contact");
   await contact.getByLabel("Contact name").fill("Ann Buyer");

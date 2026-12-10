@@ -59,7 +59,7 @@ and business decisions.
   any row that points at another company's record. See `Contact` → `Customer`.
 - Money: exact decimal strings at the edges (`src/lib/money.ts`), `Prisma.Decimal` in maths,
   `Decimal(10,2)` columns. Services return money as strings like `"95.50"`.
-- Records with history (customers, work centers) are archived/deactivated, not deleted.
+- Records with history (customers, work centers, parts) are archived/deactivated, not deleted.
 - `src/server/db/client.ts` — the unrestricted platform client. Only for account-level code
   (`services/accounts.ts`, sessions, creating users in `services/members.ts`).
 - `src/server/services/` — business logic, plain functions taking an auth context. Tested
@@ -124,11 +124,12 @@ Online customers, invoices and items later.
   sign-up creates a company + Admin; log in/out; Admins add users with a starting password,
   change roles, remove users; tenant isolation layer with tests. 18 logic tests + 3 browser
   tests pass.
-- **Phase 1, step 1 (customers & work centers)** built on branch
-  `phase-1-customers-work-centers`, awaiting owner's OK to merge: customers (addresses,
-  payment terms, notes, archive), contacts (one primary), work centers (hourly shop rate,
-  Admin-only edits, Office read-only). Shop Floor has no access to either. 33 logic tests +
-  7 browser tests pass. Next step: parts.
+- **Phase 1 step 1 (customers & work centers)** merged to `main` and deployed.
+- **Phase 1 step 2 (parts)** built on branch `phase-1-parts`, awaiting owner's OK to merge:
+  parts belong to a customer; part number + revision unique per customer (case-insensitive);
+  "Create revision" copies a part to a new revision; archive/restore; search by number,
+  description or customer; parts listed on the customer page. 40 logic tests + 9 browser
+  tests pass. Next step: quotes.
 - Phase 0 merged to `main` and deployed on Render (2026-12-10):
   https://job-shop-erp.onrender.com (web service + Postgres both reported "success").
   Owner's click-through check of the live site passed. Note: Claude's cloud session
@@ -161,4 +162,6 @@ Online customers, invoices and items later.
 | 2026-12-10 | Hosting: Render (app + Postgres on one bill). |
 | 2026-12-10 | Work centers carry one all-in hourly "shop rate" (labor + machine + overhead) for quoting; separate setup/labor rates can come later if pilots need them. |
 | 2026-12-10 | Customers/contacts: Admin + Office. Work centers: Admin edits, Office views. Shop Floor: neither. |
+| 2026-12-10 | Every part belongs to a customer (shop's own parts: create a customer for the shop). Keeps the database-level same-company link. |
+| 2026-12-10 | Each part revision is its own record, so quotes/jobs keep the revision they were made to. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

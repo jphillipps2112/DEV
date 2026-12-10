@@ -10,6 +10,7 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   "Customer",
   "Contact",
   "WorkCenter",
+  "Part",
 ]);
 
 const READ_AND_BULK_OPS = new Set([
