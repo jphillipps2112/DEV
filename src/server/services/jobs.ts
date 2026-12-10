@@ -7,8 +7,9 @@ import { UserFacingError } from "./errors";
 import { dateField, decimalField, optionalText } from "./validation";
 import { priceQuantity } from "./quote-pricing";
 import { withNextNumber } from "./numbering";
+import { todayIn } from "@/lib/dates";
 
-type Ctx = Pick<AuthContext, "companyId" | "userId" | "role">;
+type Ctx = Pick<AuthContext, "companyId" | "userId" | "role"> & { timeZone?: string };
 
 const CAN_MANAGE = ["ADMIN", "OFFICE"] as const;
 const CAN_VIEW = ["ADMIN", "OFFICE", "SHOP_FLOOR"] as const;
@@ -28,21 +29,15 @@ const CLOSED_STATUSES: JobStatus[] = ["SHIPPED", "CANCELLED"];
 
 export const jobNumberLabel = (n: number) => `J-${n}`;
 
-/** Today's date at midnight UTC, matching how due dates are stored. */
-function todayUtc(now = new Date()) {
-  return new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
-  );
-}
-
-/** Late = due before today and not yet complete, shipped or cancelled. */
+/** Late = due before today (in the shop's time zone) and not yet complete, shipped or cancelled. */
 export function isLate(
   job: { status: JobStatus; dueDate: Date },
+  timeZone = "UTC",
   now = new Date(),
 ) {
   return (
     (job.status === "OPEN" || job.status === "IN_PROGRESS") &&
-    job.dueDate < todayUtc(now)
+    job.dueDate < todayIn(timeZone, now)
   );
 }
 
@@ -75,7 +70,7 @@ function jobView(ctx: Ctx, j: JobRow) {
     id: j.id,
     number: j.number,
     status: j.status,
-    late: isLate(j),
+    late: isLate(j, ctx.timeZone),
     customer: j.customer,
     part: j.part,
     quote: j.quote,
@@ -130,7 +125,7 @@ export async function listJobs(
   const rows = await tenantDb(ctx.companyId).job.findMany({
     where: {
       ...statusFilter,
-      ...(opts.status === "LATE" ? { dueDate: { lt: todayUtc() } } : {}),
+      ...(opts.status === "LATE" ? { dueDate: { lt: todayIn(ctx.timeZone) } } : {}),
       ...(search
         ? {
             OR: [

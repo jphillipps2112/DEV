@@ -10,7 +10,7 @@ import type { AuthContext } from "../auth/sessions";
 import { UserFacingError } from "./errors";
 import { isLate, syncJobStatus } from "./jobs";
 
-type Ctx = Pick<AuthContext, "companyId" | "userId" | "userName" | "role">;
+type Ctx = Pick<AuthContext, "companyId" | "userId" | "userName" | "role"> & { timeZone?: string };
 
 /** Everyone in the company works the shop floor: Admin, Office and Shop Floor. */
 const CAN_WORK = ["ADMIN", "OFFICE", "SHOP_FLOOR"] as const;
@@ -207,7 +207,7 @@ export async function shopFloorQueue(ctx: Ctx, filter: QueueFilter) {
           number: job.number,
           quantity: job.quantity,
           dueDate: job.dueDate,
-          late: isLate(job),
+          late: isLate(job, ctx.timeZone),
           customer: job.customer.name,
           part: job.part,
         },

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { SignUpForm } from "./signup-form";
 
-export const metadata = { title: "Sign up — Job Shop ERP" };
+export const metadata = { title: "Sign up — WorkingMan ERP" };
 
 export default function SignUpPage() {
   return (
@@ -10,7 +10,7 @@ export default function SignUpPage() {
       <SignUpForm />
       <p className="text-sm text-slate-600">
         Already have an account?{" "}
-        <Link href="/login" className="font-medium text-blue-700 hover:underline">Log in</Link>
+        <Link href="/login" className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">Log in</Link>
       </p>
     </div>
   );

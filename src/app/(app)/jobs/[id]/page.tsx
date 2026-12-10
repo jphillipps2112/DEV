@@ -13,7 +13,7 @@ import { StepControls } from "../../shop-floor/step-controls";
 import { STEP_STATUS_LABELS, suggestedQuantity } from "@/server/services/shop-floor";
 import { shipmentNumberLabel, shipmentsForJob } from "@/server/services/shipping";
 
-export const metadata = { title: "Job — Job Shop ERP" };
+export const metadata = { title: "Job — WorkingMan ERP" };
 
 
 export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
@@ -24,7 +24,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
     job = await getJob(auth, id);
   } catch (e) {
     if (e instanceof UserFacingError) {
-      return <p>Job not found. <Link href="/jobs" className="text-blue-700 hover:underline">Back to jobs</Link></p>;
+      return <p>Job not found. <Link href="/jobs" className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">Back to jobs</Link></p>;
     }
     throw e;
   }
@@ -37,7 +37,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
 
   return (
     <div className="space-y-6">
-      <Link href="/jobs" className="text-sm text-blue-700 hover:underline">← Jobs</Link>
+      <Link href="/jobs" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Jobs</Link>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <h1 className="flex flex-wrap items-center gap-3 text-2xl font-semibold">
@@ -45,9 +45,9 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           </h1>
           <p className="text-lg">{partLabel(job.part)} — {job.part.description}</p>
           <p className="text-slate-600">
-            {canManage ? <Link href={`/customers/${job.customer.id}`} className="text-blue-700 hover:underline">{job.customer.name}</Link> : job.customer.name}
+            {canManage ? <Link href={`/customers/${job.customer.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{job.customer.name}</Link> : job.customer.name}
             {job.quote && canManage && (
-              <> · from <Link href={`/quotes/${job.quote.id}`} className="text-blue-700 hover:underline">{quoteNumberLabel(job.quote.number)}</Link></>
+              <> · from <Link href={`/quotes/${job.quote.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{quoteNumberLabel(job.quote.number)}</Link></>
             )}
           </p>
         </div>
@@ -141,7 +141,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             </span>
           </h2>
           {canShip && (
-            <Link href={`/shipments/new?job=${job.id}`} className="rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800">
+            <Link href={`/shipments/new?job=${job.id}`} className="rounded-md bg-safety px-4 py-2 text-sm font-medium text-charcoal hover:bg-safety-dark">
               Ship
             </Link>
           )}
@@ -150,7 +150,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           <ul className="space-y-1 text-sm">
             {shipping.shipments.map((sh) => (
               <li key={sh.id}>
-                <Link href={`/shipments/${sh.id}`} className="text-blue-700 hover:underline">{shipmentNumberLabel(sh.number)}</Link>
+                <Link href={`/shipments/${sh.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{shipmentNumberLabel(sh.number)}</Link>
                 {" "}· {fmtDue(sh.shipDate)} · {sh.quantity.toLocaleString("en-US")} pcs
                 {sh.finalShipment && " · final"}
                 {sh.status === "VOIDED" && <span className="ml-1 text-slate-500">(void)</span>}

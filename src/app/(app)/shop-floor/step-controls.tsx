@@ -46,7 +46,7 @@ export function StepControls({ jobId, step }: { jobId: string; step: Step }) {
     <div className="space-y-2">
       {step.status === "PENDING" && (
         <form action={start}>
-          <button disabled={busy} className={`${big} bg-blue-700 text-white hover:bg-blue-800`}>Start</button>
+          <button disabled={busy} className={`${big} bg-safety text-charcoal hover:bg-safety-dark`}>Start</button>
         </form>
       )}
       <form action={done} className="flex flex-wrap items-end gap-2">

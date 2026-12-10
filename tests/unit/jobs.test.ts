@@ -161,10 +161,18 @@ describe("jobs without a quote, and changes", () => {
   it("knows when a job is late", () => {
     const now = new Date("2027-01-10T15:00:00Z");
     const due = (d: string) => new Date(`${d}T00:00:00Z`);
-    expect(isLate({ status: "OPEN", dueDate: due("2027-01-09") }, now)).toBe(true);
-    expect(isLate({ status: "OPEN", dueDate: due("2027-01-10") }, now)).toBe(false); // due today is not late yet
-    expect(isLate({ status: "COMPLETE", dueDate: due("2027-01-01") }, now)).toBe(false);
-    expect(isLate({ status: "IN_PROGRESS", dueDate: due("2027-01-01") }, now)).toBe(true);
+    expect(isLate({ status: "OPEN", dueDate: due("2027-01-09") }, "UTC", now)).toBe(true);
+    expect(isLate({ status: "OPEN", dueDate: due("2027-01-10") }, "UTC", now)).toBe(false); // due today is not late yet
+    expect(isLate({ status: "COMPLETE", dueDate: due("2027-01-01") }, "UTC", now)).toBe(false);
+    expect(isLate({ status: "IN_PROGRESS", dueDate: due("2027-01-01") }, "UTC", now)).toBe(true);
+  });
+
+  it("uses the shop's time zone for 'today'", () => {
+    // 9 pm on Jan 10 in Chicago is already Jan 11 in UTC
+    const evening = new Date("2027-01-11T03:00:00Z");
+    const dueJan10 = { status: "OPEN" as const, dueDate: new Date("2027-01-10T00:00:00Z") };
+    expect(isLate(dueJan10, "UTC", evening)).toBe(true);
+    expect(isLate(dueJan10, "America/Chicago", evening)).toBe(false);
   });
 });
 

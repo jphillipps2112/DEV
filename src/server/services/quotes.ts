@@ -7,6 +7,7 @@ import { UserFacingError } from "./errors";
 import { decimalField, optionalDateField, optionalText } from "./validation";
 import { priceQuantity, type QuantityPrice } from "./quote-pricing";
 import { withNextNumber } from "./numbering";
+import { defaultMarkupPercent } from "./company";
 
 type Ctx = Pick<AuthContext, "companyId" | "userId" | "role">;
 
@@ -239,7 +240,13 @@ export async function addLine(ctx: Ctx, quoteId: string, partId: string) {
     select: { sortOrder: true },
   });
   return db.quoteLine.create({
-    data: { companyId: ctx.companyId, quoteId, partId, sortOrder: (last?.sortOrder ?? 0) + 1 },
+    data: {
+      companyId: ctx.companyId,
+      quoteId,
+      partId,
+      sortOrder: (last?.sortOrder ?? 0) + 1,
+      markupPercent: await defaultMarkupPercent(ctx.companyId), // from Company settings
+    },
   });
 }
 

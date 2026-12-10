@@ -4,7 +4,7 @@ import { NoAccess, PageHeader } from "@/components/ui";
 import { CustomerForm } from "../customer-form";
 import { createCustomerAction } from "../actions";
 
-export const metadata = { title: "New customer — Job Shop ERP" };
+export const metadata = { title: "New customer — WorkingMan ERP" };
 
 export default async function NewCustomerPage() {
   const auth = await requireAuth();

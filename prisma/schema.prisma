@@ -18,6 +18,24 @@ model Company {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // Company settings (Admin): letterhead on quotes and packing slips
+  addressLine1 String?
+  addressLine2 String?
+  city         String?
+  state        String?
+  postalCode   String?
+  country      String?
+  phone        String?
+  email        String?
+  website      String?
+  logo          Bytes? // small PNG/JPEG/WebP, max 512 KB
+  logoType      String? // e.g. "image/png"
+  logoUpdatedAt DateTime?
+
+  timeZone             String  @default("America/New_York") // decides "today" for late jobs etc.
+  defaultMarkupPercent Decimal @default(25) @db.Decimal(6, 2) // used for new quote lines
+  showWorkingManFooter Boolean @default(true) // "<name> is a WorkingMan Shop" on printed forms
+
   memberships   Membership[]
   sessions      Session[]
   customers     Customer[]

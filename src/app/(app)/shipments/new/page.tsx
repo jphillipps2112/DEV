@@ -5,13 +5,12 @@ import { getJob } from "@/server/services/jobs";
 import { customersReadyToShip, shippingCandidates } from "@/server/services/shipping";
 import { UserFacingError } from "@/server/services/errors";
 import { NoAccess, PageHeader } from "@/components/ui";
+import { todayIn } from "@/lib/dates";
 import { SelectField } from "@/components/form";
 import { NewShipmentForm } from "./new-shipment-form";
 
-export const metadata = { title: "New shipment — Job Shop ERP" };
+export const metadata = { title: "New shipment — WorkingMan ERP" };
 
-/** Today in the shop's calendar, as YYYY-MM-DD (UTC, like due dates). */
-const today = () => new Date().toISOString().slice(0, 10);
 
 export default async function NewShipmentPage({ searchParams }: { searchParams: Promise<{ customer?: string; job?: string }> }) {
   const auth = await requireAuth();
@@ -34,13 +33,13 @@ export default async function NewShipmentPage({ searchParams }: { searchParams: 
       <div className="max-w-xl space-y-5">
         <PageHeader title="New shipment" />
         {customers.length === 0 ? (
-          <p className="text-slate-600">No open jobs to ship. <Link href="/jobs" className="text-blue-700 hover:underline">Go to jobs</Link></p>
+          <p className="text-slate-600">No open jobs to ship. <Link href="/jobs" className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">Go to jobs</Link></p>
         ) : (
           <form className="flex items-end gap-2">
             <div className="flex-1">
               <SelectField label="Customer" name="customer" required options={customers.map((c) => ({ value: c.id, label: c.name }))} />
             </div>
-            <button className="rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800">Continue</button>
+            <button className="rounded-md bg-safety px-4 py-2 text-sm font-medium text-charcoal hover:bg-safety-dark">Continue</button>
           </form>
         )}
       </div>
@@ -51,20 +50,20 @@ export default async function NewShipmentPage({ searchParams }: { searchParams: 
   try {
     data = await shippingCandidates(auth, customerId);
   } catch (e) {
-    if (e instanceof UserFacingError) return <p>Customer not found. <Link href="/shipments/new" className="text-blue-700 hover:underline">Start again</Link></p>;
+    if (e instanceof UserFacingError) return <p>Customer not found. <Link href="/shipments/new" className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">Start again</Link></p>;
     throw e;
   }
   return (
     <div className="space-y-5">
       <PageHeader title={`New shipment — ${data.customer.name}`} />
-      <Link href="/shipments/new" className="text-sm text-blue-700 hover:underline">← Choose a different customer</Link>
+      <Link href="/shipments/new" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Choose a different customer</Link>
       {data.jobs.length === 0 ? (
         <p className="text-slate-600">This customer has no open jobs to ship.</p>
       ) : (
         <NewShipmentForm
           customerId={data.customer.id}
           shipTo={data.shipTo}
-          shipDate={today()}
+          shipDate={todayIn(auth.timeZone).toISOString().slice(0, 10)}
           preselectJobId={jobParam}
           jobs={data.jobs.map((j) => ({ ...j, dueDate: j.dueDate.toISOString().slice(0, 10) }))}
         />

@@ -15,7 +15,7 @@ export function Field({
       <input
         {...props}
         aria-invalid={error ? true : undefined}
-        className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-base focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+        className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-base focus:border-charcoal focus:outline-none focus:ring-2 focus:ring-safety/60"
       />
       {error && <span className="text-sm text-red-700">{error}</span>}
     </label>
@@ -36,7 +36,7 @@ export function SubmitButton({ pending, children }: { pending: boolean; children
     <button
       type="submit"
       disabled={pending}
-      className="w-full rounded-md bg-blue-700 px-4 py-2.5 font-medium text-white hover:bg-blue-800 disabled:opacity-60"
+      className="w-full rounded-md bg-safety px-4 py-2.5 font-medium text-charcoal hover:bg-safety-dark disabled:opacity-60"
     >
       {pending ? "Please wait…" : children}
     </button>
@@ -44,7 +44,7 @@ export function SubmitButton({ pending, children }: { pending: boolean; children
 }
 
 const inputClass =
-  "block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-base focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20";
+  "block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-base focus:border-charcoal focus:outline-none focus:ring-2 focus:ring-safety/60";
 
 export function SelectField({
   label,

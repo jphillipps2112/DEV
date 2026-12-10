@@ -9,7 +9,7 @@ import { ActionButton } from "@/components/action-button";
 import { fmtDue } from "../../jobs/job-badges";
 import { voidShipmentAction } from "../actions";
 
-export const metadata = { title: "Shipment — Job Shop ERP" };
+export const metadata = { title: "Shipment — WorkingMan ERP" };
 
 export default async function ShipmentPage({ params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAuth();
@@ -19,14 +19,14 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
     s = await getShipment(auth, id);
   } catch (e) {
     if (e instanceof UserFacingError) {
-      return <p>Shipment not found. <Link href="/shipments" className="text-blue-700 hover:underline">Back to shipping</Link></p>;
+      return <p>Shipment not found. <Link href="/shipments" className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">Back to shipping</Link></p>;
     }
     throw e;
   }
   const voided = s.status === "VOIDED";
   return (
     <div className="space-y-6">
-      <Link href="/shipments" className="text-sm text-blue-700 hover:underline">← Shipping</Link>
+      <Link href="/shipments" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Shipping</Link>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <h1 className="flex items-center gap-3 text-2xl font-semibold">
@@ -77,7 +77,7 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
           <tbody>
             {s.lines.map((l) => (
               <tr key={l.id} className="border-t border-slate-100" data-testid="shipment-line">
-                <td className="px-4 py-2"><Link href={`/jobs/${l.job.id}`} className="text-blue-700 hover:underline">{jobNumberLabel(l.job.number)}</Link></td>
+                <td className="px-4 py-2"><Link href={`/jobs/${l.job.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{jobNumberLabel(l.job.number)}</Link></td>
                 <td className="px-4 py-2">{partLabel(l.job.part)} — {l.job.part.description}</td>
                 <td className="px-4 py-2">{l.job.customerPo ?? "—"}</td>
                 <td className="px-4 py-2 text-right tabular-nums">{l.ordered}</td>

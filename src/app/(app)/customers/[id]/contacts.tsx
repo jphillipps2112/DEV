@@ -75,7 +75,7 @@ export function ContactRow({ customerId, contact }: { customerId: string; contac
         </div>
       </div>
       <div className="flex gap-2 text-sm">
-        <button onClick={() => setEditing(true)} className="rounded-md px-2 py-1 text-blue-700 hover:bg-blue-50">Edit</button>
+        <button onClick={() => setEditing(true)} className="rounded-md px-2 py-1 text-charcoal underline decoration-steel/50 underline-offset-2 hover:bg-safety/20">Edit</button>
         <form
           action={deleteContactAction.bind(null, customerId, contact.id)}
           onSubmit={(e) => { if (!confirm(`Delete contact ${contact.name}?`)) e.preventDefault(); }}

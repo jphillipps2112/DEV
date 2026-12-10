@@ -5,12 +5,11 @@ import type { AuthContext } from "../auth/sessions";
 import { listJobs } from "./jobs";
 import { listQuotes } from "./quotes";
 import { shopFloorQueue } from "./shop-floor";
+import { todayIn } from "@/lib/dates";
 
-type Ctx = Pick<AuthContext, "companyId" | "userId" | "userName" | "role">;
+type Ctx = Pick<AuthContext, "companyId" | "userId" | "userName" | "role"> & { timeZone?: string };
 
 const DAY = 24 * 60 * 60 * 1000;
-const todayUtc = (now: Date) =>
-  new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 
 /**
  * The numbers and short lists on the home page. Everyone sees the shop's workload;
@@ -18,7 +17,7 @@ const todayUtc = (now: Date) =>
  */
 export async function getDashboard(ctx: Ctx, now = new Date()) {
   requireRole(ctx, "ADMIN", "OFFICE", "SHOP_FLOOR");
-  const today = todayUtc(now);
+  const today = todayIn(ctx.timeZone, now);
   const weekOut = new Date(today.getTime() + 7 * DAY);
 
   const [jobs, queue] = await Promise.all([

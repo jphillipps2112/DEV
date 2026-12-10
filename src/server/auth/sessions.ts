@@ -11,6 +11,8 @@ export type AuthContext = {
   email: string;
   companyId: string;
   companyName: string;
+  /** The company's time zone (IANA name, e.g. "America/Chicago"); decides what "today" is. */
+  timeZone: string;
   role: Role;
 };
 
@@ -36,7 +38,7 @@ export async function getAuthContext(token: string | undefined): Promise<AuthCon
   if (!token) return null;
   const session = await db.session.findUnique({
     where: { tokenHash: hashToken(token) },
-    include: { user: true, company: true },
+    include: { user: true, company: { select: { name: true, timeZone: true } } },
   });
   if (!session) return null;
   if (session.expiresAt <= new Date()) {
@@ -55,6 +57,7 @@ export async function getAuthContext(token: string | undefined): Promise<AuthCon
     email: session.user.email,
     companyId: session.companyId,
     companyName: session.company.name,
+    timeZone: session.company.timeZone,
     role: membership.role,
   };
 }

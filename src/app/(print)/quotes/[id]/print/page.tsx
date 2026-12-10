@@ -6,6 +6,9 @@ import { partLabel } from "@/server/services/parts";
 import { UserFacingError } from "@/server/services/errors";
 import { formatMoney } from "@/lib/money";
 import { PrintButton } from "../../../print-button";
+import { getLetterhead } from "@/server/services/company";
+import { Letterhead, PrintFooter } from "@/components/print-footer";
+
 
 export const metadata = { title: "Quote — print" };
 
@@ -25,6 +28,7 @@ export default async function PrintQuotePage({ params }: { params: Promise<{ id:
   const c = q.customer;
   const billTo = [c.billingLine1, c.billingLine2, [c.billingCity, c.billingState, c.billingPostalCode].filter(Boolean).join(", "), c.billingCountry].filter(Boolean);
 
+  const letterhead = await getLetterhead(auth);
   return (
     <div className="space-y-8 text-sm text-slate-900">
       <div className="flex justify-end"><PrintButton /></div>
@@ -32,9 +36,7 @@ export default async function PrintQuotePage({ params }: { params: Promise<{ id:
         <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-900 print:border print:border-amber-400">DRAFT — not yet sent to the customer</p>
       )}
       <header className="flex items-start justify-between">
-        <div>
-          <p className="text-2xl font-bold">{auth.companyName}</p>
-        </div>
+        <Letterhead letterhead={letterhead} />
         <div className="text-right">
           <p className="text-2xl font-bold tracking-wide">QUOTE</p>
           <p className="text-base font-semibold">{quoteNumberLabel(q.number)}</p>
@@ -83,6 +85,7 @@ export default async function PrintQuotePage({ params }: { params: Promise<{ id:
           <p className="whitespace-pre-line">{q.notes}</p>
         </section>
       )}
+      <PrintFooter letterhead={letterhead} />
     </div>
   );
 }

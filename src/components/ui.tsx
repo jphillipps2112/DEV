@@ -12,7 +12,7 @@ export function PageHeader({ title, actions }: { title: string; actions?: ReactN
 
 export function ButtonLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <Link href={href} className="rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800">
+    <Link href={href} className="rounded-md bg-safety px-4 py-2 text-sm font-medium text-charcoal hover:bg-safety-dark">
       {children}
     </Link>
   );

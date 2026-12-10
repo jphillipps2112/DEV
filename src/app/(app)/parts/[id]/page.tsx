@@ -8,7 +8,7 @@ import { Badge, NoAccess, PageHeader } from "@/components/ui";
 import { PartForm, RevisionForm } from "../part-form";
 import { createRevisionAction, setPartActiveAction, updatePartAction } from "../actions";
 
-export const metadata = { title: "Part — Job Shop ERP" };
+export const metadata = { title: "Part — WorkingMan ERP" };
 
 export default async function PartPage({ params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAuth();
@@ -21,7 +21,7 @@ export default async function PartPage({ params }: { params: Promise<{ id: strin
     if (e instanceof UserFacingError) {
       return (
         <p>
-          Part not found. <Link href="/parts" className="text-blue-700 hover:underline">Back to parts</Link>
+          Part not found. <Link href="/parts" className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">Back to parts</Link>
         </p>
       );
     }
@@ -31,7 +31,7 @@ export default async function PartPage({ params }: { params: Promise<{ id: strin
 
   return (
     <div className="max-w-2xl space-y-6">
-      <Link href="/parts" className="text-sm text-blue-700 hover:underline">← Parts</Link>
+      <Link href="/parts" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Parts</Link>
       <PageHeader
         title={partLabel(part)}
         actions={
@@ -45,7 +45,7 @@ export default async function PartPage({ params }: { params: Promise<{ id: strin
       />
       <p className="text-slate-600">
         Customer:{" "}
-        <Link href={`/customers/${part.customer.id}`} className="text-blue-700 hover:underline">{part.customer.name}</Link>
+        <Link href={`/customers/${part.customer.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{part.customer.name}</Link>
       </p>
       {part.otherRevisions.length > 0 && (
         <p className="text-sm text-slate-700">
@@ -53,7 +53,7 @@ export default async function PartPage({ params }: { params: Promise<{ id: strin
           {part.otherRevisions.map((r, i) => (
             <span key={r.id}>
               {i > 0 && ", "}
-              <Link href={`/parts/${r.id}`} className="text-blue-700 hover:underline">{r.revision || "(none)"}</Link>
+              <Link href={`/parts/${r.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{r.revision || "(none)"}</Link>
               {!r.active && " (archived)"}
             </span>
           ))}

@@ -32,7 +32,7 @@ export function PartsTable({
           {parts.map((p) => (
             <tr key={p.id} className="border-t border-slate-100" data-testid="part-row">
               <td className="px-4 py-2">
-                <Link href={`/parts/${p.id}`} className="font-medium text-blue-700 hover:underline">{p.partNumber}</Link>
+                <Link href={`/parts/${p.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{p.partNumber}</Link>
                 {!p.active && <span className="ml-2"><Badge tone="amber">Archived</Badge></span>}
               </td>
               <td className="px-4 py-2">{p.revision || "—"}</td>

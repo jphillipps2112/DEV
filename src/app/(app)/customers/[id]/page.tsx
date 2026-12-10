@@ -10,7 +10,7 @@ import { CustomerForm } from "../customer-form";
 import { setCustomerActiveAction, updateCustomerAction } from "../actions";
 import { AddContactForm, ContactRow } from "./contacts";
 
-export const metadata = { title: "Customer — Job Shop ERP" };
+export const metadata = { title: "Customer — WorkingMan ERP" };
 
 export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAuth();
@@ -23,7 +23,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
     if (e instanceof UserFacingError) {
       return (
         <p>
-          Customer not found. <Link href="/customers" className="text-blue-700 hover:underline">Back to customers</Link>
+          Customer not found. <Link href="/customers" className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">Back to customers</Link>
         </p>
       );
     }
@@ -35,13 +35,13 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
 
   return (
     <div className="space-y-8">
-      <Link href="/customers" className="text-sm text-blue-700 hover:underline">← Customers</Link>
+      <Link href="/customers" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Customers</Link>
       <PageHeader
         title={customer.name}
         actions={
           <div className="flex items-center gap-2">
           {customer.active && (
-            <Link href={`/quotes/new?customer=${id}`} className="rounded-md bg-blue-700 px-3 py-2 text-sm font-medium text-white hover:bg-blue-800">
+            <Link href={`/quotes/new?customer=${id}`} className="rounded-md bg-safety px-3 py-2 text-sm font-medium text-charcoal hover:bg-safety-dark">
               New quote
             </Link>
           )}

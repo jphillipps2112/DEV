@@ -6,7 +6,7 @@ import { NoAccess, PageHeader } from "@/components/ui";
 import { WorkCenterForm } from "../work-center-form";
 import { updateWorkCenterAction } from "../actions";
 
-export const metadata = { title: "Edit work center — Job Shop ERP" };
+export const metadata = { title: "Edit work center — WorkingMan ERP" };
 
 export default async function EditWorkCenterPage({ params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAuth();
@@ -21,7 +21,7 @@ export default async function EditWorkCenterPage({ params }: { params: Promise<{
   }
   return (
     <div className="max-w-md space-y-5">
-      <Link href="/work-centers" className="text-sm text-blue-700 hover:underline">← Work centers</Link>
+      <Link href="/work-centers" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Work centers</Link>
       <PageHeader title={`Edit ${w.name}`} />
       <WorkCenterForm action={updateWorkCenterAction.bind(null, id)} values={w} submitLabel="Save changes" />
     </div>
