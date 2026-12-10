@@ -5,7 +5,7 @@ import { listParts, partLabel } from "@/server/services/parts";
 import { NoAccess, PageHeader } from "@/components/ui";
 import { NewJobForm } from "./new-job-form";
 
-export const metadata = { title: "New job — Job Shop ERP" };
+export const metadata = { title: "New job — WorkingMan ERP" };
 
 export default async function NewJobPage() {
   const auth = await requireAuth();
@@ -18,7 +18,7 @@ export default async function NewJobPage() {
         For a repeat order or work without a quote. To make a job from a quote, open the won quote and use “Create jobs”.
       </p>
       {parts.length === 0 ? (
-        <p><Link href="/parts/new" className="text-blue-700 hover:underline">Add a part first.</Link></p>
+        <p><Link href="/parts/new" className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">Add a part first.</Link></p>
       ) : (
         <NewJobForm
           parts={parts

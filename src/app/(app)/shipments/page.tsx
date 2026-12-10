@@ -6,7 +6,7 @@ import { listShipments, shipmentNumberLabel } from "@/server/services/shipping";
 import { ButtonLink, PageHeader } from "@/components/ui";
 import { fmtDue } from "../jobs/job-badges";
 
-export const metadata = { title: "Shipping — Job Shop ERP" };
+export const metadata = { title: "Shipping — WorkingMan ERP" };
 
 export default async function ShipmentsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const auth = await requireAuth();
@@ -39,7 +39,7 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
               {rows.map((s) => (
                 <tr key={s.id} className="border-t border-slate-100" data-testid="shipment-row">
                   <td className="px-4 py-2">
-                    <Link href={`/shipments/${s.id}`} className="font-medium text-blue-700 hover:underline">{shipmentNumberLabel(s.number)}</Link>
+                    <Link href={`/shipments/${s.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{shipmentNumberLabel(s.number)}</Link>
                     {s.status === "VOIDED" && <span className="ml-2 rounded bg-slate-300 px-2 py-0.5 text-xs text-slate-700">Void</span>}
                   </td>
                   <td className="px-4 py-2">{fmtDue(s.shipDate)}</td>

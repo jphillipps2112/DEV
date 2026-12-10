@@ -3,7 +3,7 @@ import { ROLE_LABELS } from "@/server/auth/permissions";
 import { listMembers } from "@/server/services/members";
 import { AddMemberForm, MemberActions } from "./member-forms";
 
-export const metadata = { title: "Users — Job Shop ERP" };
+export const metadata = { title: "Users — WorkingMan ERP" };
 
 export default async function UsersPage() {
   const auth = await requireAuth();

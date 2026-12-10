@@ -1,0 +1,107 @@
+import { z } from "zod";
+import { Prisma } from "@/generated/prisma/client";
+import { db } from "../db/client";
+import { requireRole } from "../auth/permissions";
+import type { AuthContext } from "../auth/sessions";
+import { UserFacingError } from "./errors";
+import { checkbox, decimalField, optionalEmail, optionalText } from "./validation";
+import { isValidTimeZone } from "@/lib/dates";
+
+// Company settings live on the Company row itself, so this account-level service uses the
+// platform client — always limited to the signed-in user's own company id.
+
+type Ctx = Pick<AuthContext, "companyId" | "role">;
+
+export const MAX_LOGO_BYTES = 512 * 1024;
+type LogoType = "image/png" | "image/jpeg" | "image/webp";
+
+export const companySettingsSchema = z.object({
+  name: z.string().trim().min(1, { error: "Company name is required." }).max(200),
+  addressLine1: optionalText(200),
+  addressLine2: optionalText(200),
+  city: optionalText(100),
+  state: optionalText(100),
+  postalCode: optionalText(20),
+  country: optionalText(100),
+  phone: optionalText(50),
+  email: optionalEmail,
+  website: optionalText(200),
+  timeZone: z.string().refine(isValidTimeZone, { error: "Choose a time zone." }),
+  defaultMarkupPercent: decimalField("default markup %", { places: 2, max: 1000, allowBlankAsZero: true }),
+  showWorkingManFooter: checkbox,
+});
+
+const settingsSelect = {
+  name: true, addressLine1: true, addressLine2: true, city: true, state: true, postalCode: true, country: true,
+  phone: true, email: true, website: true, timeZone: true, defaultMarkupPercent: true, showWorkingManFooter: true,
+  logoType: true, logoUpdatedAt: true,
+} satisfies Prisma.CompanySelect;
+
+/** Everything on the Company settings page (Admin only). */
+export async function getCompanySettings(ctx: Ctx) {
+  requireRole(ctx, "ADMIN");
+  const c = await db.company.findUniqueOrThrow({ where: { id: ctx.companyId }, select: settingsSelect });
+  return { ...c, defaultMarkupPercent: c.defaultMarkupPercent.toString(), hasLogo: Boolean(c.logoType) };
+}
+
+export async function updateCompanySettings(ctx: Ctx, input: z.input<typeof companySettingsSchema>) {
+  requireRole(ctx, "ADMIN");
+  const data = companySettingsSchema.parse(input);
+  await db.company.update({ where: { id: ctx.companyId }, data });
+}
+
+/** Checks the file really is the picture type it claims (by its first bytes). */
+function sniffImageType(bytes: Uint8Array): LogoType | null {
+  const starts = (...b: number[]) => b.every((v, i) => bytes[i] === v);
+  if (starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return "image/png";
+  if (starts(0xff, 0xd8, 0xff)) return "image/jpeg";
+  if (starts(0x52, 0x49, 0x46, 0x46) && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP") return "image/webp";
+  return null;
+}
+
+/** Saves the company logo. PNG, JPEG or WebP up to 512 KB (no SVG: it can carry scripts). */
+export async function setCompanyLogo(ctx: Ctx, bytes: Uint8Array) {
+  requireRole(ctx, "ADMIN");
+  if (bytes.length === 0) throw new UserFacingError("Choose a picture file to upload.");
+  if (bytes.length > MAX_LOGO_BYTES) throw new UserFacingError("That picture is too large. Use one under 512 KB.");
+  const type = sniffImageType(bytes);
+  if (!type) throw new UserFacingError("Use a PNG, JPEG or WebP picture.");
+  await db.company.update({
+    where: { id: ctx.companyId },
+    data: { logo: new Uint8Array(bytes), logoType: type, logoUpdatedAt: new Date() },
+  });
+}
+
+export async function removeCompanyLogo(ctx: Ctx) {
+  requireRole(ctx, "ADMIN");
+  await db.company.update({ where: { id: ctx.companyId }, data: { logo: null, logoType: null, logoUpdatedAt: new Date() } });
+}
+
+/** The logo picture, for any signed-in member of the company. */
+export async function getCompanyLogo(ctx: Ctx) {
+  requireRole(ctx, "ADMIN", "OFFICE", "SHOP_FLOOR");
+  const c = await db.company.findUniqueOrThrow({ where: { id: ctx.companyId }, select: { logo: true, logoType: true } });
+  return c.logo && c.logoType ? { bytes: c.logo, type: c.logoType } : null;
+}
+
+/** What printed forms need: letterhead, logo and whether to show the WorkingMan footer. */
+export async function getLetterhead(ctx: Ctx) {
+  requireRole(ctx, "ADMIN", "OFFICE", "SHOP_FLOOR");
+  const c = await db.company.findUniqueOrThrow({ where: { id: ctx.companyId }, select: settingsSelect });
+  const cityLine = [c.city, [c.state, c.postalCode].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  return {
+    name: c.name,
+    addressLines: [c.addressLine1, c.addressLine2, cityLine, c.country].filter((x): x is string => Boolean(x)),
+    contactLine: [c.phone, c.email, c.website].filter(Boolean).join(" · "),
+    logoUrl: c.logoType ? `/api/company-logo?v=${c.logoUpdatedAt?.getTime() ?? 0}` : null,
+    showWorkingManFooter: c.showWorkingManFooter,
+  };
+}
+
+export type Letterhead = Awaited<ReturnType<typeof getLetterhead>>;
+
+/** The markup new quote lines start with. */
+export async function defaultMarkupPercent(companyId: string) {
+  const c = await db.company.findUniqueOrThrow({ where: { id: companyId }, select: { defaultMarkupPercent: true } });
+  return c.defaultMarkupPercent;
+}

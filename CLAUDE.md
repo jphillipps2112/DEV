@@ -1,4 +1,4 @@
-# Job Shop ERP — Project Guide
+# WorkingMan ERP — Project Guide
 
 A cloud ERP for small and mid-size manufacturing job shops (make-to-order, high-mix/low-volume),
 sold as a monthly subscription. Target: 1,000+ customer companies. Competitors: JobBOSS, ProShop, Fulcrum.
@@ -16,7 +16,9 @@ and business decisions.
 3. **Small steps.** Work in small, testable pieces. Each piece ends with working code, tests
    passing, and a short summary for the owner.
 4. **Always save to GitHub.** The cloud session is temporary. Commit and push every finished
-   piece. Work happens on a feature branch; merging into `main` needs the owner's OK.
+   piece. Work happens on a feature branch. When a piece is finished and its tests pass,
+   Claude puts it on the test site (merges into `staging`) without asking, so the owner can
+   test and refine it there. Merging into `main` (the live site) needs the owner's OK.
 5. **Customer data isolation is non-negotiable.** Every table that holds customer data has a
    company (tenant) id, and every query is limited to the signed-in user's company. Tests must
    prove one company can never see another's data.
@@ -156,6 +158,21 @@ Online customers, invoices and items later.
   ERP testers. Next suggested work: company settings page (address/logo on quotes and packing
   slips, time zone, default markup); then pre-launch items (password reset + email
   invitations, login rate limiting, Postgres row-level security, security review).
+- **Branding + Company settings** (branch `company-settings-branding`, on the test site,
+  awaiting owner's OK for the live site): product renamed **WorkingMan ERP** with tagline;
+  brand colors (Charcoal menu bar with Safety Yellow stripe, yellow main buttons, Off White
+  background, Steel Gray secondary text; defined once in `src/app/globals.css`); wordmark in
+  `src/components/brand.tsx`. Admin-only **Company settings** page: name, address, phone,
+  email, website, logo (PNG/JPEG/WebP up to 512 KB, stored in the database, served only to
+  the company's own users at `/api/company-logo`), time zone (decides "today" for late jobs,
+  the dashboard and default ship dates), default markup for new quote lines, and the
+  **WorkingMan Shop footer** check box (on by default). Quotes and packing slips print the
+  letterhead; quotes, travelers and packing slips print the footer when it's on. Test site
+  banner is now orange so it doesn't clash with the brand yellow. 99 logic + 24 browser tests.
+- Notes: Render service names and the `.onrender.com` addresses still say "job-shop-erp"
+  (renaming them would create new services); a custom domain (e.g. app.workingmanerp.com)
+  can point at the live site later. The footer prints once at the end of each form, not on
+  every page of a multi-page form.
 - Shipping gaps to revisit: company address/logo on the packing slip (same company
   settings page as quotes); shipping can't be done by Shop Floor users; no shipping labels
   or carrier integration; no invoice from a shipment yet (invoicing is Phase 4).
@@ -177,7 +194,8 @@ Online customers, invoices and items later.
 
 ## Open decisions
 
-- **Product name.** "Job Shop ERP" is a placeholder.
+- **Footer discount.** Shops that keep the "is a WorkingMan Shop" footer on printed forms
+  will get a subscription discount (amount and terms to decide with Stripe billing, Phase 3).
 
 ## Decision log
 
@@ -209,4 +227,7 @@ Online customers, invoices and items later.
 | 2026-12-10 | Admin + Office create/void shipments; Shop Floor can view shipments and print packing slips. |
 | 2026-12-10 | Dashboard money figures: open order value = unshipped pieces × agreed job price; shipped this month = shipped pieces × job price by ship date (calendar month, UTC). Shop Floor sees no money. |
 | 2026-12-10 | Test site on Render (~$13/month, owner approved), deployed from the `staging` branch, separate database. |
+| 2026-12-10 | Owner OK: finished, tested work goes onto the test site (`staging`) without asking; the live site (`main`) still needs the owner's OK. |
+| 2026-12-10 | Product name: **WorkingMan ERP**. Tagline: "Spend Less on Software. Invest More in Your People." Website: www.workingmanerp.com. Colors: Charcoal, Safety Yellow, Steel Gray, Off White. |
+| 2026-12-10 | Printed forms can carry a "<company> is a WorkingMan Shop. www.workingmanerp.com" footer, switched in Company settings; shops that keep it will get a subscription discount (marketing). |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

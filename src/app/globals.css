@@ -1,9 +1,17 @@
 @import "tailwindcss";
 
+/* WorkingMan ERP brand colors */
 @theme {
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-charcoal: #2b2d2f;
+  --color-charcoal-light: #3d4043;
+  --color-safety: #ffc72c; /* Safety Yellow */
+  --color-safety-dark: #e8ae00;
+  --color-steel: #71797e; /* Steel Gray */
+  --color-steel-light: #c9cdd0;
+  --color-offwhite: #f7f6f2;
 }
 
 body {
-  @apply bg-slate-50 text-slate-900;
+  @apply bg-offwhite text-charcoal;
 }

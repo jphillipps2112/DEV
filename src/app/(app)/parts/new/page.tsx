@@ -6,7 +6,7 @@ import { NoAccess, PageHeader } from "@/components/ui";
 import { PartForm } from "../part-form";
 import { createPartAction } from "../actions";
 
-export const metadata = { title: "New part — Job Shop ERP" };
+export const metadata = { title: "New part — WorkingMan ERP" };
 
 export default async function NewPartPage({ searchParams }: { searchParams: Promise<{ customer?: string }> }) {
   const auth = await requireAuth();
@@ -18,7 +18,7 @@ export default async function NewPartPage({ searchParams }: { searchParams: Prom
       <PageHeader title="New part" />
       {customers.length === 0 ? (
         <p className="text-slate-600">
-          Parts belong to a customer. <Link href="/customers/new" className="text-blue-700 hover:underline">Add a customer first.</Link>
+          Parts belong to a customer. <Link href="/customers/new" className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">Add a customer first.</Link>
         </p>
       ) : (
         <section className="rounded-lg border border-slate-200 bg-white p-5">

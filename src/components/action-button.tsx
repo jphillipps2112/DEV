@@ -13,7 +13,7 @@ export function ActionButton({
   const cls = {
     plain: "border border-slate-300 bg-white hover:bg-slate-100",
     danger: "text-red-700 hover:bg-red-50",
-    primary: "bg-blue-700 text-white hover:bg-blue-800",
+    primary: "bg-safety text-charcoal hover:bg-safety-dark",
   }[tone];
   return (
     <form

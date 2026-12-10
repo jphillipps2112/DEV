@@ -4,7 +4,7 @@ import { hasRole } from "@/server/auth/permissions";
 import { listCustomers, PAYMENT_TERMS_LABELS } from "@/server/services/customers";
 import { Badge, ButtonLink, NoAccess, PageHeader } from "@/components/ui";
 
-export const metadata = { title: "Customers — Job Shop ERP" };
+export const metadata = { title: "Customers — WorkingMan ERP" };
 
 export default async function CustomersPage({
   searchParams,
@@ -51,7 +51,7 @@ export default async function CustomersPage({
               {customers.map((c) => (
                 <tr key={c.id} className="border-t border-slate-100" data-testid="customer-row">
                   <td className="px-4 py-2">
-                    <Link href={`/customers/${c.id}`} className="font-medium text-blue-700 hover:underline">{c.name}</Link>
+                    <Link href={`/customers/${c.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{c.name}</Link>
                     {!c.active && <span className="ml-2"><Badge tone="amber">Archived</Badge></span>}
                   </td>
                   <td className="px-4 py-2">{c.contacts[0]?.name ?? "—"}</td>

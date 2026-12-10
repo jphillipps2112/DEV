@@ -5,7 +5,7 @@ import { listCustomers } from "@/server/services/customers";
 import { NoAccess, PageHeader } from "@/components/ui";
 import { NewQuoteForm } from "./new-quote-form";
 
-export const metadata = { title: "New quote — Job Shop ERP" };
+export const metadata = { title: "New quote — WorkingMan ERP" };
 
 export default async function NewQuotePage({ searchParams }: { searchParams: Promise<{ customer?: string }> }) {
   const auth = await requireAuth();
@@ -17,7 +17,7 @@ export default async function NewQuotePage({ searchParams }: { searchParams: Pro
       <PageHeader title="New quote" />
       {customers.length === 0 ? (
         <p className="text-slate-600">
-          <Link href="/customers/new" className="text-blue-700 hover:underline">Add a customer first.</Link>
+          <Link href="/customers/new" className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">Add a customer first.</Link>
         </p>
       ) : (
         <NewQuoteForm customers={customers.map((c) => ({ value: c.id, label: c.name }))} defaultCustomer={customer} />

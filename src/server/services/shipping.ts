@@ -8,7 +8,7 @@ import { checkbox, dateField, optionalText } from "./validation";
 import { withNextNumber } from "./numbering";
 import { syncShippedStatus } from "./jobs";
 
-type Ctx = Pick<AuthContext, "companyId" | "userId" | "userName" | "role">;
+type Ctx = Pick<AuthContext, "companyId" | "userId" | "userName" | "role"> & { timeZone?: string };
 
 const CAN_MANAGE = ["ADMIN", "OFFICE"] as const;
 /** Everyone can look at shipments and print packing slips (they carry no prices). */

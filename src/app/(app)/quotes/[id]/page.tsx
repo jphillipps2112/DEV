@@ -12,7 +12,7 @@ import { AddLineForm, HeaderForm, LineCard, StatusButtons } from "./quote-editor
 import { ConvertQuoteForm } from "./convert-form";
 import { jobNumberLabel, jobsForQuote } from "@/server/services/jobs";
 
-export const metadata = { title: "Quote — Job Shop ERP" };
+export const metadata = { title: "Quote — WorkingMan ERP" };
 
 export default async function QuotePage({ params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAuth();
@@ -25,7 +25,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
     if (e instanceof UserFacingError) {
       return (
         <p>
-          Quote not found. <Link href="/quotes" className="text-blue-700 hover:underline">Back to quotes</Link>
+          Quote not found. <Link href="/quotes" className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">Back to quotes</Link>
         </p>
       );
     }
@@ -39,14 +39,14 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
 
   return (
     <div className="space-y-6">
-      <Link href="/quotes" className="text-sm text-blue-700 hover:underline">← Quotes</Link>
+      <Link href="/quotes" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Quotes</Link>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <h1 className="flex items-center gap-3 text-2xl font-semibold">
             {quoteNumberLabel(quote.number)} <QuoteStatusBadge status={quote.status} />
           </h1>
           <p className="text-slate-600">
-            For <Link href={`/customers/${quote.customer.id}`} className="text-blue-700 hover:underline">{quote.customer.name}</Link>
+            For <Link href={`/customers/${quote.customer.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{quote.customer.name}</Link>
             {quote.validUntil && <> · valid until {quote.validUntil.toLocaleDateString("en-US", { timeZone: "UTC" })}</>}
           </p>
         </div>
@@ -78,7 +78,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
               {jobs.map((j, i) => (
                 <span key={j.id}>
                   {i > 0 && ", "}
-                  <Link href={`/jobs/${j.id}`} className="text-blue-700 hover:underline">{jobNumberLabel(j.number)}</Link>
+                  <Link href={`/jobs/${j.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{jobNumberLabel(j.number)}</Link>
                   {` (${j.part.partNumber} × ${j.quantity})`}
                 </span>
               ))}
@@ -110,7 +110,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
           parts.length === 0 ? (
             <p className="text-sm text-slate-600">
               This customer has no parts yet.{" "}
-              <Link href={`/parts/new?customer=${quote.customerId}`} className="text-blue-700 hover:underline">Add a part</Link>
+              <Link href={`/parts/new?customer=${quote.customerId}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">Add a part</Link>
             </p>
           ) : (
             <AddLineForm quoteId={quote.id} parts={parts.map((p) => ({ value: p.id, label: `${partLabel(p)} — ${p.description}` }))} />

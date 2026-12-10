@@ -8,7 +8,7 @@ import { formatMoney } from "@/lib/money";
 import { ButtonLink, PageHeader } from "@/components/ui";
 import { fmtDue, JobStatusBadge, LateBadge } from "./job-badges";
 
-export const metadata = { title: "Jobs — Job Shop ERP" };
+export const metadata = { title: "Jobs — WorkingMan ERP" };
 
 const FILTERS = [
   ["ACTIVE", "Active"],
@@ -39,7 +39,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
               key={k}
               href={k === "ACTIVE" ? "/jobs" : `/jobs?status=${k}`}
               aria-current={filter === k ? "page" : undefined}
-              className={`rounded-md px-3 py-1.5 ${filter === k ? "bg-slate-800 text-white" : "bg-white text-slate-700 hover:bg-slate-100"}`}
+              className={`rounded-md px-3 py-1.5 ${filter === k ? "bg-charcoal text-offwhite" : "bg-white text-slate-700 hover:bg-slate-100"}`}
             >
               {label}
             </Link>
@@ -72,7 +72,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
               {rows.map((j) => (
                 <tr key={j.id} className="border-t border-slate-100" data-testid="job-row">
                   <td className="px-4 py-2">
-                    <Link href={`/jobs/${j.id}`} className="font-medium text-blue-700 hover:underline">{jobNumberLabel(j.number)}</Link>
+                    <Link href={`/jobs/${j.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{jobNumberLabel(j.number)}</Link>
                   </td>
                   <td className={`px-4 py-2 ${j.late ? "font-semibold text-red-700" : ""}`}>
                     {fmtDue(j.dueDate)} {j.late && <LateBadge />}

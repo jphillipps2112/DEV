@@ -1,0 +1,16 @@
+-- AlterTable
+ALTER TABLE "Company" ADD COLUMN     "addressLine1" TEXT,
+ADD COLUMN     "addressLine2" TEXT,
+ADD COLUMN     "city" TEXT,
+ADD COLUMN     "country" TEXT,
+ADD COLUMN     "defaultMarkupPercent" DECIMAL(6,2) NOT NULL DEFAULT 25,
+ADD COLUMN     "email" TEXT,
+ADD COLUMN     "logo" BYTEA,
+ADD COLUMN     "logoType" TEXT,
+ADD COLUMN     "logoUpdatedAt" TIMESTAMP(3),
+ADD COLUMN     "phone" TEXT,
+ADD COLUMN     "postalCode" TEXT,
+ADD COLUMN     "showWorkingManFooter" BOOLEAN NOT NULL DEFAULT true,
+ADD COLUMN     "state" TEXT,
+ADD COLUMN     "timeZone" TEXT NOT NULL DEFAULT 'America/New_York',
+ADD COLUMN     "website" TEXT;

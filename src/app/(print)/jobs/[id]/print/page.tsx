@@ -3,6 +3,8 @@ import { getJob, jobNumberLabel } from "@/server/services/jobs";
 import { partLabel } from "@/server/services/parts";
 import { UserFacingError } from "@/server/services/errors";
 import { PrintButton } from "../../../print-button";
+import { getLetterhead } from "@/server/services/company";
+import { PrintFooter } from "@/components/print-footer";
 
 export const metadata = { title: "Traveler — print" };
 
@@ -20,12 +22,13 @@ export default async function TravelerPage({ params }: { params: Promise<{ id: s
     throw e;
   }
   const cell = "border border-slate-400 px-2 py-2";
+  const letterhead = await getLetterhead(auth);
   return (
     <div className="space-y-6 text-sm text-slate-900">
       <div className="flex justify-end"><PrintButton /></div>
       <header className="flex items-start justify-between border-b-2 border-slate-800 pb-3">
         <div>
-          <p className="text-sm text-slate-600">{auth.companyName} · Job traveler</p>
+          <p className="text-sm text-slate-600">{letterhead.name} · Job traveler</p>
           <p className="text-4xl font-bold" data-testid="traveler-job">{jobNumberLabel(job.number)}</p>
         </div>
         <div className="text-right">
@@ -62,6 +65,7 @@ export default async function TravelerPage({ params }: { params: Promise<{ id: s
           ))}
         </tbody>
       </table>
+      <PrintFooter letterhead={letterhead} />
     </div>
   );
 }

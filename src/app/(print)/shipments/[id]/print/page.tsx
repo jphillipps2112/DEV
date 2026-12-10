@@ -4,6 +4,9 @@ import { partLabel } from "@/server/services/parts";
 import { getShipment, shipmentNumberLabel } from "@/server/services/shipping";
 import { UserFacingError } from "@/server/services/errors";
 import { PrintButton } from "../../../print-button";
+import { getLetterhead } from "@/server/services/company";
+import { Letterhead, PrintFooter } from "@/components/print-footer";
+
 
 export const metadata = { title: "Packing slip — print" };
 
@@ -22,13 +25,14 @@ export default async function PackingSlipPage({ params }: { params: Promise<{ id
   }
   if (s.status === "VOIDED") return <p>This shipment was voided; there is no packing slip.</p>;
   const cell = "border border-slate-400 px-2 py-2";
+  const letterhead = await getLetterhead(auth);
   return (
     <div className="space-y-6 text-sm text-slate-900">
       <div className="flex justify-end"><PrintButton /></div>
       <header className="flex items-start justify-between border-b-2 border-slate-800 pb-3">
         <div>
-          <p className="text-lg font-semibold">{auth.companyName}</p>
-          <p className="text-3xl font-bold">Packing slip</p>
+          <Letterhead letterhead={letterhead} />
+          <p className="mt-3 text-3xl font-bold">Packing slip</p>
         </div>
         <dl className="grid grid-cols-[auto_auto] gap-x-3 text-right">
           <dt className="font-semibold">Shipment</dt><dd data-testid="slip-number">{shipmentNumberLabel(s.number)}</dd>
@@ -66,6 +70,7 @@ export default async function PackingSlipPage({ params }: { params: Promise<{ id
       </table>
       {s.notes && <p className="whitespace-pre-line rounded border border-slate-400 p-2"><span className="font-semibold">Notes: </span>{s.notes}</p>}
       <p className="pt-8">Received by: ______________________________ &nbsp; Date: ____________</p>
+      <PrintFooter letterhead={letterhead} />
     </div>
   );
 }

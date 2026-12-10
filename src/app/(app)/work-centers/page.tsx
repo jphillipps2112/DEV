@@ -7,7 +7,7 @@ import { Badge, NoAccess, PageHeader } from "@/components/ui";
 import { WorkCenterForm } from "./work-center-form";
 import { createWorkCenterAction, setWorkCenterActiveAction } from "./actions";
 
-export const metadata = { title: "Work centers — Job Shop ERP" };
+export const metadata = { title: "Work centers — WorkingMan ERP" };
 
 export default async function WorkCentersPage() {
   const auth = await requireAuth();
@@ -46,7 +46,7 @@ export default async function WorkCentersPage() {
                   {isAdmin && (
                     <td className="px-4 py-2 text-right">
                       <div className="flex justify-end gap-2">
-                        <Link href={`/work-centers/${w.id}`} className="rounded-md px-2 py-1 text-blue-700 hover:bg-blue-50">Edit</Link>
+                        <Link href={`/work-centers/${w.id}`} className="rounded-md px-2 py-1 text-charcoal underline decoration-steel/50 underline-offset-2 hover:bg-safety/20">Edit</Link>
                         <form action={setWorkCenterActiveAction.bind(null, w.id, !w.active)}>
                           <button className="rounded-md px-2 py-1 text-slate-700 hover:bg-slate-100">
                             {w.active ? "Deactivate" : "Reactivate"}

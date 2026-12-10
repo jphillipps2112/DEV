@@ -7,7 +7,7 @@ import { formatMoney } from "@/lib/money";
 import { ButtonLink, NoAccess, PageHeader } from "@/components/ui";
 import { QuoteStatusBadge } from "./status-badge";
 
-export const metadata = { title: "Quotes — Job Shop ERP" };
+export const metadata = { title: "Quotes — WorkingMan ERP" };
 
 const FILTERS: (QuoteStatus | "ALL")[] = ["ALL", "DRAFT", "SENT", "WON", "LOST"];
 
@@ -35,7 +35,7 @@ export default async function QuotesPage({
                 key={f}
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={`rounded-md px-3 py-1.5 ${active ? "bg-slate-800 text-white" : "bg-white text-slate-700 hover:bg-slate-100"}`}
+                className={`rounded-md px-3 py-1.5 ${active ? "bg-charcoal text-offwhite" : "bg-white text-slate-700 hover:bg-slate-100"}`}
               >
                 {f === "ALL" ? "All" : QUOTE_STATUS_LABELS[f]}
               </Link>
@@ -67,7 +67,7 @@ export default async function QuotesPage({
               {rows.map((r) => (
                 <tr key={r.id} className="border-t border-slate-100" data-testid="quote-row">
                   <td className="px-4 py-2">
-                    <Link href={`/quotes/${r.id}`} className="font-medium text-blue-700 hover:underline">{quoteNumberLabel(r.number)}</Link>
+                    <Link href={`/quotes/${r.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{quoteNumberLabel(r.number)}</Link>
                   </td>
                   <td className="px-4 py-2">{r.customer.name}</td>
                   <td className="px-4 py-2"><QuoteStatusBadge status={r.status} /></td>

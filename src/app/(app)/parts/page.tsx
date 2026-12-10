@@ -4,7 +4,7 @@ import { listParts } from "@/server/services/parts";
 import { ButtonLink, NoAccess, PageHeader } from "@/components/ui";
 import { PartsTable } from "./parts-table";
 
-export const metadata = { title: "Parts — Job Shop ERP" };
+export const metadata = { title: "Parts — WorkingMan ERP" };
 
 export default async function PartsPage({
   searchParams,
