@@ -96,7 +96,7 @@ test("shop floor sees jobs and travelers without prices, and can't change them",
   await expect(admin.getByRole("heading", { name: /J-1001/ })).toBeVisible();
 
   const floor = await addUserAndLogIn(browser, admin, "SHOP_FLOOR");
-  await floor.getByRole("link", { name: "Jobs" }).click();
+  await floor.getByRole("link", { name: "Jobs", exact: true }).click();
   await expect(floor.getByTestId("job-row")).toHaveCount(1);
   await expect(floor.getByTestId("job-row")).not.toContainText("$");
   await expect(floor.getByRole("link", { name: "New job" })).toHaveCount(0);
