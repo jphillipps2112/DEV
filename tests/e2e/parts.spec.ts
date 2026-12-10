@@ -15,7 +15,7 @@ test("add a part from the customer page, edit it, and start a new revision", asy
 
   await page.getByRole("link", { name: "Add part" }).click();
   const form = formWith(page, "Create part");
-  await expect(form.getByLabel("Customer")).toHaveValue(/.+/); // pre-selected
+  await expect(form.getByLabel("Customer", { exact: true })).toHaveValue(/.+/); // pre-selected
   await form.getByLabel("Part number").fill("VB-1001");
   await form.getByLabel("Revision").fill("A");
   await form.getByLabel("Description").fill("Valve body");
@@ -38,7 +38,7 @@ test("add a part from the customer page, edit it, and start a new revision", asy
   const rev2 = formWith(page, "Create revision");
   await rev2.getByLabel("New revision").fill("a");
   await rev2.getByRole("button", { name: "Create revision" }).click();
-  await expect(page.getByText("This customer already has that part number and revision.")).toBeVisible();
+  await expect(page.getByText("That part number and revision already exists.")).toBeVisible();
 
   // Both revisions show in the parts list and on the customer page
   await page.getByRole("link", { name: "Parts", exact: true }).click();
@@ -63,4 +63,56 @@ test("one company cannot open another company's part", async ({ browser }) => {
   await expect(a.page.getByText("Part not found.")).toBeVisible();
   await a.page.goto("/parts?q=SECRET");
   await expect(a.page.getByTestId("part-row")).toHaveCount(0);
+});
+
+test("purchased part with buy and stock units, and a shop part used on a job", async ({ browser }) => {
+  const { page } = await signUpCompany(browser);
+  await addCustomer(page, "Dayton Hydraulics");
+
+  // Purchased bar stock: bought by the 12 ft bar, stocked in inches
+  await page.goto("/parts/new");
+  let form = formWith(page, "Create part");
+  await form.getByLabel(/^Purchased/).check();
+  await expect(form.getByLabel("Customer", { exact: true })).toHaveCount(0);
+  await form.getByLabel("Part number").fill("6061-RB-1.0");
+  await form.getByLabel("Description").fill("6061 round bar, 1.0 in");
+  await form.getByLabel("Stock unit").selectOption("in");
+  await form.getByLabel("Buy unit").selectOption("bar");
+  await form.getByLabel("in per bar").fill("144");
+  await form.getByLabel("Minimum order quantity").fill("2");
+  await form.getByLabel("Cost per bar ($)").fill("86.50");
+  await form.getByRole("button", { name: "Create part" }).click();
+  await expect(page.getByRole("heading", { name: "6061-RB-1.0" })).toBeVisible();
+  await expect(page.getByText("Purchased part · Bought in")).toBeVisible();
+  const edit = formWith(page, "Save changes");
+  await expect(edit.getByLabel("in per bar")).toHaveValue("144");
+  await expect(edit.getByLabel("Cost per bar ($)")).toHaveValue("86.5");
+
+  // A manufactured shop part with no customer
+  await page.goto("/parts/new");
+  form = formWith(page, "Create part");
+  await form.getByLabel("Customer", { exact: true }).selectOption({ label: "No customer (shop's own part)" });
+  await form.getByLabel("Part number").fill("PIN-1");
+  await form.getByLabel("Description").fill("Dowel pin");
+  await form.getByLabel("Standard make quantity").fill("500");
+  await form.getByRole("button", { name: "Create part" }).click();
+  await expect(page.getByText("Manufactured part · Shop part (no customer)")).toBeVisible();
+
+  // Parts list filters by type
+  await page.goto("/parts?type=PURCHASED");
+  await expect(page.getByTestId("part-row")).toHaveCount(1);
+  await expect(page.getByTestId("part-row")).toContainText("Purchased");
+
+  // The shop part can go on a job for any customer; bought-in parts are not offered
+  await page.goto("/jobs/new");
+  const f = formWith(page, "Create job");
+  await f.getByLabel("Customer", { exact: true }).selectOption({ label: "Dayton Hydraulics" });
+  const partSelect = f.getByLabel("Part", { exact: true });
+  await expect(partSelect.locator("option", { hasText: "6061-RB" })).toHaveCount(0);
+  await partSelect.selectOption({ label: "PIN-1 — Dowel pin (shop part)" });
+  await f.getByLabel("Quantity").fill("500");
+  await f.getByLabel("Unit price ($)").fill("0.85");
+  await f.getByLabel("Due date").fill("2099-06-01");
+  await f.getByRole("button", { name: "Create job" }).click();
+  await expect(page.getByRole("heading", { name: /J-1001/ })).toBeVisible();
 });

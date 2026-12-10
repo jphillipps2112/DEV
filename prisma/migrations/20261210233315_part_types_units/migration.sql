@@ -1,0 +1,13 @@
+-- CreateEnum
+CREATE TYPE "PartType" AS ENUM ('MANUFACTURED', 'PURCHASED');
+
+-- AlterTable
+ALTER TABLE "Part" ADD COLUMN     "buyToStockFactor" DECIMAL(14,6) NOT NULL DEFAULT 1,
+ADD COLUMN     "buyUnit" TEXT,
+ADD COLUMN     "makeLotQty" DECIMAL(14,4),
+ADD COLUMN     "minOrderQty" DECIMAL(14,4),
+ADD COLUMN     "reorderPoint" DECIMAL(14,4),
+ADD COLUMN     "stockUnit" TEXT NOT NULL DEFAULT 'ea',
+ADD COLUMN     "type" "PartType" NOT NULL DEFAULT 'MANUFACTURED',
+ADD COLUMN     "unitCost" DECIMAL(12,4),
+ALTER COLUMN "customerId" DROP NOT NULL;

@@ -7,6 +7,7 @@ import { UserFacingError } from "./errors";
 import { dateField, decimalField, optionalText } from "./validation";
 import { priceQuantity } from "./quote-pricing";
 import { withNextNumber } from "./numbering";
+import { partFitsCustomer } from "./parts";
 import { todayIn } from "@/lib/dates";
 
 type Ctx = Pick<AuthContext, "companyId" | "userId" | "role"> & { timeZone?: string };
@@ -342,9 +343,11 @@ export async function createJob(ctx: Ctx, input: z.input<typeof newJobSchema>) {
   requireRole(ctx, ...CAN_MANAGE);
   const data = newJobSchema.parse(input);
   const db = tenantDb(ctx.companyId);
+  const customer = await db.customer.findFirst({ where: { id: data.customerId } });
+  if (!customer) throw new UserFacingError("Customer not found.");
   const part = await db.part.findFirst({ where: { id: data.partId } });
-  if (!part || part.customerId !== data.customerId)
-    throw new UserFacingError("Choose a part that belongs to this customer.");
+  if (!part || !partFitsCustomer(part, data.customerId))
+    throw new UserFacingError("Choose a manufactured part of this customer's, or a shop part.");
   if (!part.active) throw new UserFacingError("That part is archived.");
   const [job] = await createJobsWithOps(ctx, [{ data, ops: [] }]);
   return job;

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui";
+import { PART_TYPE_LABELS } from "@/server/services/parts";
 
 export function PartsTable({
   parts,
@@ -12,7 +13,9 @@ export function PartsTable({
     description: string;
     material: string | null;
     active: boolean;
-    customer: { id: string; name: string };
+    type: "MANUFACTURED" | "PURCHASED";
+    stockUnit: string;
+    customer: { id: string; name: string } | null;
   }[];
   showCustomer?: boolean;
 }) {
@@ -24,8 +27,10 @@ export function PartsTable({
             <th className="px-4 py-2 font-medium">Part number</th>
             <th className="px-4 py-2 font-medium">Rev</th>
             <th className="px-4 py-2 font-medium">Description</th>
+            <th className="px-4 py-2 font-medium">Type</th>
             {showCustomer && <th className="px-4 py-2 font-medium">Customer</th>}
             <th className="px-4 py-2 font-medium">Material</th>
+            <th className="px-4 py-2 font-medium">Unit</th>
           </tr>
         </thead>
         <tbody>
@@ -37,8 +42,10 @@ export function PartsTable({
               </td>
               <td className="px-4 py-2">{p.revision || "—"}</td>
               <td className="px-4 py-2">{p.description}</td>
-              {showCustomer && <td className="px-4 py-2">{p.customer.name}</td>}
+              <td className="px-4 py-2">{PART_TYPE_LABELS[p.type]}</td>
+              {showCustomer && <td className="px-4 py-2">{p.customer?.name ?? "—"}</td>}
               <td className="px-4 py-2">{p.material ?? "—"}</td>
+              <td className="px-4 py-2">{p.stockUnit}</td>
             </tr>
           ))}
         </tbody>

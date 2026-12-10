@@ -2,13 +2,20 @@ import Link from "next/link";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { listCustomers } from "@/server/services/customers";
-import { getPart, partLabel } from "@/server/services/parts";
+import { getPart, partLabel, PART_TYPE_LABELS } from "@/server/services/parts";
 import { UserFacingError } from "@/server/services/errors";
 import { Badge, NoAccess, PageHeader } from "@/components/ui";
 import { PartForm, RevisionForm } from "../part-form";
 import { createRevisionAction, setPartActiveAction, updatePartAction } from "../actions";
 
 export const metadata = { title: "Part — WorkingMan ERP" };
+
+/** Decimal -> plain string without trailing zeros ("12.5000" -> "12.5"). */
+function dec(v: { toString(): string } | null) {
+  if (v === null) return null;
+  const s = v.toString();
+  return s.includes(".") ? s.replace(/\.?0+$/, "") : s;
+}
 
 export default async function PartPage({ params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAuth();
@@ -44,8 +51,17 @@ export default async function PartPage({ params }: { params: Promise<{ id: strin
         }
       />
       <p className="text-slate-600">
-        Customer:{" "}
-        <Link href={`/customers/${part.customer.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{part.customer.name}</Link>
+        {PART_TYPE_LABELS[part.type]} part ·{" "}
+        {part.customer ? (
+          <>
+            Customer:{" "}
+            <Link href={`/customers/${part.customer.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{part.customer.name}</Link>
+          </>
+        ) : part.type === "PURCHASED" ? (
+          "Bought in"
+        ) : (
+          "Shop part (no customer)"
+        )}
       </p>
       {part.otherRevisions.length > 0 && (
         <p className="text-sm text-slate-700">
@@ -63,7 +79,22 @@ export default async function PartPage({ params }: { params: Promise<{ id: strin
         <PartForm
           action={updatePartAction.bind(null, id)}
           customers={customers.map((c) => ({ id: c.id, name: c.name }))}
-          values={part}
+          values={{
+            type: part.type,
+            customerId: part.customerId,
+            partNumber: part.partNumber,
+            revision: part.revision,
+            description: part.description,
+            material: part.material,
+            notes: part.notes,
+            stockUnit: part.stockUnit,
+            buyUnit: part.buyUnit,
+            buyToStockFactor: dec(part.buyToStockFactor),
+            minOrderQty: dec(part.minOrderQty),
+            makeLotQty: dec(part.makeLotQty),
+            reorderPoint: dec(part.reorderPoint),
+            unitCost: dec(part.unitCost),
+          }}
           submitLabel="Save changes"
         />
       </section>

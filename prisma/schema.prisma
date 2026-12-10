@@ -195,21 +195,37 @@ model WorkCenter {
 
 /// A part the shop makes, identified by the customer's part number and revision.
 /// Each revision is its own row so old quotes and jobs keep the revision they used.
+enum PartType {
+  MANUFACTURED // made in the shop (has a routing and, later, a bill of material)
+  PURCHASED // bought in: bar stock, sheet, hardware, ...
+}
+
 model Part {
   id          String   @id @default(cuid())
   companyId   String
-  customerId  String
+  type        PartType @default(MANUFACTURED)
+  customerId  String? // the customer's own part number; none for purchased or shop-standard parts
   partNumber  String
   revision    String   @default("") // blank = no revision
   description String
   material    String?
   notes       String?
   active      Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+
+  // Units and quantities (exact decimals)
+  stockUnit        String   @default("ea") // the unit it is counted and used in
+  buyUnit          String? // purchased parts: the unit it is bought in (e.g. "bar")
+  buyToStockFactor Decimal  @default(1) @db.Decimal(14, 6) // stock units in one buy unit (e.g. 144 in per bar)
+  minOrderQty      Decimal? @db.Decimal(14, 4) // purchased: smallest order, in buy units
+  makeLotQty       Decimal? @db.Decimal(14, 4) // manufactured: standard quantity made at a time, in stock units
+  reorderPoint     Decimal? @db.Decimal(14, 4) // reorder when stock falls to this, in stock units
+  unitCost         Decimal? @db.Decimal(12, 4) // purchased: current cost per buy unit
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  customer   Customer    @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
+  customer   Customer?   @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
   quoteLines QuoteLine[]
   jobs       Job[]
 

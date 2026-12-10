@@ -64,16 +64,12 @@ export async function createJobsFromQuoteAction(quoteId: string, lineIds: string
 
 export async function createJobAction(_p: FormState, fd: FormData): Promise<FormState> {
   const auth = await requireAuth();
-  const [customerId = "", partId = ""] = String(fd.get("part") ?? "").split("|");
   let id: string;
   try {
-    id = (await jobs.createJob(auth, { ...form<Record<string, string>>(fd), customerId, partId } as never)).id;
+    id = (await jobs.createJob(auth, form(fd))).id;
   } catch (e) {
     const k = known(e);
-    if (k) {
-      if (k.fields?.partId || k.fields?.customerId) k.fields.part = k.fields.partId ?? k.fields.customerId;
-      return k;
-    }
+    if (k) return k;
     throw e;
   }
   revalidatePath("/jobs");

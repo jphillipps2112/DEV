@@ -1,0 +1,31 @@
+/** Units of measure offered for parts. Stored as the short code. */
+export const UNITS: { code: string; label: string }[] = [
+  { code: "ea", label: "Each (ea)" },
+  { code: "in", label: "Inches (in)" },
+  { code: "ft", label: "Feet (ft)" },
+  { code: "mm", label: "Millimeters (mm)" },
+  { code: "m", label: "Meters (m)" },
+  { code: "sq in", label: "Square inches (sq in)" },
+  { code: "sq ft", label: "Square feet (sq ft)" },
+  { code: "lb", label: "Pounds (lb)" },
+  { code: "oz", label: "Ounces (oz)" },
+  { code: "kg", label: "Kilograms (kg)" },
+  { code: "g", label: "Grams (g)" },
+  { code: "gal", label: "Gallons (gal)" },
+  { code: "qt", label: "Quarts (qt)" },
+  { code: "L", label: "Liters (L)" },
+  { code: "bar", label: "Bar" },
+  { code: "sheet", label: "Sheet" },
+  { code: "plate", label: "Plate" },
+  { code: "tube", label: "Tube" },
+  { code: "coil", label: "Coil" },
+  { code: "roll", label: "Roll" },
+  { code: "box", label: "Box" },
+  { code: "bag", label: "Bag" },
+  { code: "pk", label: "Pack (pk)" },
+  { code: "set", label: "Set" },
+  { code: "pr", label: "Pair (pr)" },
+  { code: "hr", label: "Hours (hr)" },
+];
+
+export const UNIT_CODES = UNITS.map((u) => u.code);
