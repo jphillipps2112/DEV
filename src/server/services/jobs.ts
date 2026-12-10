@@ -384,6 +384,38 @@ export async function syncJobStatus(tx: Tx, companyId: string, jobId: string) {
     await tx.job.update({ where: { id: jobId, companyId }, data: { status } });
 }
 
+/**
+ * After a shipment is made or voided: a job is Shipped once everything ordered has gone out,
+ * or a shipment was marked final (closing it short). Otherwise its status follows its steps.
+ * Cancelled jobs are left alone.
+ */
+export async function syncShippedStatus(
+  tx: Tx,
+  companyId: string,
+  jobId: string,
+) {
+  const job = await tx.job.findFirst({
+    where: { id: jobId, companyId },
+    include: { shipmentLines: { where: { shipment: { status: "SHIPPED" } } } },
+  });
+  if (!job || job.status === "CANCELLED") return;
+  const shipped = job.shipmentLines.reduce((n, l) => n + l.quantity, 0);
+  const closed = job.shipmentLines.some((l) => l.finalShipment);
+  if (shipped >= job.quantity || closed) {
+    if (job.status !== "SHIPPED")
+      await tx.job.update({
+        where: { id: jobId, companyId },
+        data: { status: "SHIPPED" },
+      });
+  } else if (job.status === "SHIPPED") {
+    await tx.job.update({
+      where: { id: jobId, companyId },
+      data: { status: "OPEN" },
+    });
+    await syncJobStatus(tx, companyId, jobId);
+  }
+}
+
 async function getOpenJob(ctx: Ctx, id: string) {
   requireRole(ctx, ...CAN_MANAGE);
   const job = await tenantDb(ctx.companyId).job.findFirst({

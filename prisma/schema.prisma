@@ -18,19 +18,21 @@ model Company {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  memberships Membership[]
-  sessions    Session[]
-  customers   Customer[]
-  contacts    Contact[]
-  workCenters WorkCenter[]
-  parts       Part[]
-  quotes      Quote[]
-  quoteLines  QuoteLine[]
-  quoteOps    QuoteOperation[]
-  quoteOsps   QuoteOutsideService[]
-  quoteQtys   QuoteQuantity[]
-  jobs        Job[]
-  jobOps      JobOperation[]
+  memberships   Membership[]
+  sessions      Session[]
+  customers     Customer[]
+  contacts      Contact[]
+  workCenters   WorkCenter[]
+  parts         Part[]
+  quotes        Quote[]
+  quoteLines    QuoteLine[]
+  quoteOps      QuoteOperation[]
+  quoteOsps     QuoteOutsideService[]
+  quoteQtys     QuoteQuantity[]
+  jobs          Job[]
+  jobOps        JobOperation[]
+  shipments     Shipment[]
+  shipmentLines ShipmentLine[]
 }
 
 /// A person who can sign in. A user reaches company data only through a Membership.
@@ -122,11 +124,12 @@ model Customer {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  company  Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  contacts Contact[]
-  parts    Part[]
-  quotes   Quote[]
-  jobs     Job[]
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contacts  Contact[]
+  parts     Part[]
+  quotes    Quote[]
+  jobs      Job[]
+  shipments Shipment[]
 
   @@unique([companyId, name])
   @@unique([companyId, id]) // lets child rows prove they belong to the same company
@@ -145,7 +148,7 @@ model Contact {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   // Composite key: the database itself refuses a contact whose customer belongs to another company.
   customer Customer @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: Cascade)
 
@@ -187,7 +190,7 @@ model Part {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
   customer   Customer    @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
   quoteLines QuoteLine[]
   jobs       Job[]
@@ -334,11 +337,12 @@ model Job {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
-  company    Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  customer   Customer       @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
-  part       Part           @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
-  quote      Quote?         @relation(fields: [companyId, quoteId], references: [companyId, id], onDelete: NoAction)
-  operations JobOperation[]
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer      Customer       @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
+  part          Part           @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
+  quote         Quote?         @relation(fields: [companyId, quoteId], references: [companyId, id], onDelete: NoAction)
+  operations    JobOperation[]
+  shipmentLines ShipmentLine[]
 
   @@unique([companyId, number])
   @@unique([companyId, id])
@@ -382,4 +386,58 @@ model JobOperation {
 
   @@index([companyId, jobId])
   @@index([companyId, workCenterId, status])
+}
+
+enum ShipmentStatus {
+  SHIPPED
+  VOIDED // a mistake undone; its quantities no longer count
+}
+
+/// A packing slip: one customer, one or more of their jobs.
+model Shipment {
+  id             String         @id @default(cuid())
+  companyId      String
+  number         Int // per-company sequence: S-1001, ...
+  customerId     String
+  shipDate       DateTime       @db.Date
+  // Ship-to address copied from the customer when shipped, so old slips never change
+  shipToName     String
+  shipToLine1    String?
+  shipToLine2    String?
+  shipToCity     String?
+  shipToState    String?
+  shipToPostal   String?
+  shipToCountry  String?
+  carrier        String?
+  trackingNumber String?
+  notes          String?
+  status         ShipmentStatus @default(SHIPPED)
+  createdByName  String?
+  voidedAt       DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  company  Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer Customer       @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
+  lines    ShipmentLine[]
+
+  @@unique([companyId, number])
+  @@unique([companyId, id])
+  @@index([companyId, shipDate])
+}
+
+model ShipmentLine {
+  id            String  @id @default(cuid())
+  companyId     String
+  shipmentId    String
+  jobId         String
+  quantity      Int
+  finalShipment Boolean @default(false) // "nothing more will ship": closes the job even if short
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  shipment Shipment @relation(fields: [companyId, shipmentId], references: [companyId, id], onDelete: Cascade)
+  job      Job      @relation(fields: [companyId, jobId], references: [companyId, id], onDelete: NoAction)
+
+  @@unique([companyId, shipmentId, jobId])
+  @@index([companyId, jobId])
 }

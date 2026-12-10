@@ -137,17 +137,23 @@ Online customers, invoices and items later.
   out fresh); jobs without a quote for repeat orders; routing copied from the quote and
   editable; jobs list with Active/Late/status filters and search; Late badge; cancel/reopen;
   printable traveler (no prices). Shop Floor users see jobs without prices.
-- **Phase 1 step 5 (shop floor tracking)** built on branch `phase-1-shop-floor`, awaiting
-  owner's OK to merge: tablet-friendly "Shop floor" screen for every role — pick a station
-  (each active work center, or Outside services) to see its queue, earliest due first, with
-  big Start / Save count / Complete buttons and a "good pieces" box (pre-filled with what came
-  off the previous step). Steps whose earlier steps aren't done are marked "Waiting on step
-  N" but can still be worked (shops overlap operations). Undo for a finished step. The same
-  buttons are on the job page. Job status follows its steps automatically: none started =
-  Open, some = In progress, all done = Complete (adding a step reopens a finished job).
-  Each step records start time, finish time and who finished it. If two people tap at once,
-  only one change wins and the other is told to refresh. 77 logic + 17 browser tests pass.
-  Next step: shipping.
+- **Phase 1 step 5 (shop floor tracking)** merged to `main`: tablet "Shop floor" screen with a
+  queue per station (work centers + outside services); Start / Save count / Complete / Undo;
+  job status follows its steps (Open → In progress → Complete); steps record start/finish
+  times and who finished them; same controls on the job page.
+- **Phase 1 step 6 (shipping)** built on branch `phase-1-shipping`, awaiting owner's OK to
+  merge: numbered shipments (S-1001…) = packing slips; one customer per shipment, any number
+  of that customer's open jobs on it, partial quantities allowed; ship-to address copied
+  from the customer (shipping address, else billing) and editable; carrier, tracking, notes;
+  "Final" per line closes a job short; a job becomes Shipped when all ordered pieces have
+  shipped (over-shipping allowed) or a final line ships; Void undoes a shipment and jobs go
+  back to their step-based status; printable packing slip (ordered / shipped before / this
+  shipment / backordered; no prices); "Ship" button and shipped-so-far on the job page;
+  Shipping list with search. Admin + Office ship and void; Shop Floor can view and print.
+  87 logic + 20 browser tests pass. Next step: dashboard (last step of version 1).
+- Shipping gaps to revisit: company address/logo on the packing slip (same company
+  settings page as quotes); shipping can't be done by Shop Floor users; no shipping labels
+  or carrier integration; no invoice from a shipment yet (invoicing is Phase 4).
 - Quote gaps to revisit: company address/logo on the printout (needs a company settings
   page); emailing quotes; copying a quote; editing a step in place (today: remove + re-add);
   default markup is a fixed 25%.
@@ -193,4 +199,7 @@ Online customers, invoices and items later.
 | 2026-12-10 | Job traveler = printable page (same approach as the quote PDF). |
 | 2026-12-10 | Shop floor tracking: everyone in the company can start/complete steps; job status is set by its steps, not by hand. Steps can be worked out of order (only flagged as "waiting"). Completing with fewer good pieces than ordered is allowed. |
 | 2026-12-10 | The name of whoever finished a step is copied onto the step, so it stays if the user is later removed. |
+| 2026-12-10 | Shipping: one customer per shipment, several jobs per shipment, partial shipments; job is Shipped when fully shipped or a line is marked final; over-shipping allowed; shipments are voided, never deleted. |
+| 2026-12-10 | Ship-to address is copied onto each shipment so old packing slips never change. Packing slips carry no prices. |
+| 2026-12-10 | Admin + Office create/void shipments; Shop Floor can view shipments and print packing slips. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

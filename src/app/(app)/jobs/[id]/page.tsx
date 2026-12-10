@@ -11,6 +11,7 @@ import { fmtDue, JobStatusBadge, LateBadge } from "../job-badges";
 import { AddStepForm, JobDetailsForm, JobStatusButtons, RemoveStepButton } from "./job-editor";
 import { StepControls } from "../../shop-floor/step-controls";
 import { STEP_STATUS_LABELS, suggestedQuantity } from "@/server/services/shop-floor";
+import { shipmentNumberLabel, shipmentsForJob } from "@/server/services/shipping";
 
 export const metadata = { title: "Job — Job Shop ERP" };
 
@@ -29,7 +30,8 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   }
   const canManage = hasRole(auth, "ADMIN", "OFFICE");
   const changeable = canManage && job.status !== "SHIPPED" && job.status !== "CANCELLED";
-  const workCenters = changeable ? await listWorkCenters(auth) : [];
+  const [workCenters, shipping] = await Promise.all([changeable ? listWorkCenters(auth) : [], shipmentsForJob(auth, job.id)]);
+  const canShip = canManage && ["OPEN", "IN_PROGRESS", "COMPLETE"].includes(job.status);
   // Anyone (including Shop Floor) can work the steps until the job ships or is cancelled.
   const workable = job.status !== "SHIPPED" && job.status !== "CANCELLED";
 
@@ -127,6 +129,34 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
         )}
         {changeable && (
           <AddStepForm jobId={job.id} workCenters={workCenters.map((w) => ({ value: w.id, label: w.name }))} />
+        )}
+      </section>
+
+      <section className="space-y-3" data-testid="job-shipping">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold">
+            Shipping{" "}
+            <span className="text-base font-normal text-slate-600">
+              · {shipping.shipped.toLocaleString("en-US")} of {job.quantity.toLocaleString("en-US")} shipped
+            </span>
+          </h2>
+          {canShip && (
+            <Link href={`/shipments/new?job=${job.id}`} className="rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800">
+              Ship
+            </Link>
+          )}
+        </div>
+        {shipping.shipments.length > 0 && (
+          <ul className="space-y-1 text-sm">
+            {shipping.shipments.map((sh) => (
+              <li key={sh.id}>
+                <Link href={`/shipments/${sh.id}`} className="text-blue-700 hover:underline">{shipmentNumberLabel(sh.number)}</Link>
+                {" "}· {fmtDue(sh.shipDate)} · {sh.quantity.toLocaleString("en-US")} pcs
+                {sh.finalShipment && " · final"}
+                {sh.status === "VOIDED" && <span className="ml-1 text-slate-500">(void)</span>}
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 
