@@ -120,7 +120,7 @@ Online customers, invoices and items later.
 
 ## Current status
 
-- **Phase 0 complete:
+- **Phase 0 complete:**
   sign-up creates a company + Admin; log in/out; Admins add users with a starting password,
   change roles, remove users; tenant isolation layer with tests. 18 logic tests + 3 browser
   tests pass.
