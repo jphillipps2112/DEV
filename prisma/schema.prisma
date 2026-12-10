@@ -20,6 +20,9 @@ model Company {
 
   memberships Membership[]
   sessions    Session[]
+  customers   Customer[]
+  contacts    Contact[]
+  workCenters WorkCenter[]
 }
 
 /// A person who can sign in. A user reaches company data only through a Membership.
@@ -70,4 +73,88 @@ model Session {
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+/// Payment terms offered on customers. Shaped to map onto QuickBooks Online terms later.
+enum PaymentTerms {
+  DUE_ON_RECEIPT
+  NET_15
+  NET_30
+  NET_45
+  NET_60
+}
+
+/// A company the shop sells to. Archived (active = false) rather than deleted,
+/// so old quotes and jobs keep their customer.
+model Customer {
+  id           String       @id @default(cuid())
+  companyId    String
+  name         String
+  phone        String?
+  email        String?
+  website      String?
+  paymentTerms PaymentTerms @default(NET_30)
+  notes        String?
+  active       Boolean      @default(true)
+
+  billingLine1      String?
+  billingLine2      String?
+  billingCity       String?
+  billingState      String?
+  billingPostalCode String?
+  billingCountry    String?
+
+  shippingLine1      String?
+  shippingLine2      String?
+  shippingCity       String?
+  shippingState      String?
+  shippingPostalCode String?
+  shippingCountry    String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company  Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contacts Contact[]
+
+  @@unique([companyId, name])
+  @@unique([companyId, id]) // lets child rows prove they belong to the same company
+}
+
+/// A person at a customer.
+model Contact {
+  id         String   @id @default(cuid())
+  companyId  String
+  customerId String
+  name       String
+  title      String?
+  email      String?
+  phone      String?
+  isPrimary  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  // Composite key: the database itself refuses a contact whose customer belongs to another company.
+  customer Customer @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: Cascade)
+
+  @@index([companyId, customerId])
+}
+
+/// A machine or department that work is routed through, with the hourly rate
+/// used for quoting (labor + machine + overhead, i.e. the "shop rate").
+model WorkCenter {
+  id          String   @id @default(cuid())
+  companyId   String
+  name        String
+  description String?
+  hourlyRate  Decimal  @db.Decimal(10, 2)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, name])
+  @@unique([companyId, id])
 }

@@ -1,0 +1,28 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+export function PageHeader({ title, actions }: { title: string; actions?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h1 className="text-2xl font-semibold">{title}</h1>
+      {actions && <div className="flex gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+export function ButtonLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link href={href} className="rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800">
+      {children}
+    </Link>
+  );
+}
+
+export function NoAccess() {
+  return <p className="text-slate-700">You don&apos;t have access to this page. Ask an Admin if you need it.</p>;
+}
+
+export function Badge({ children, tone = "slate" }: { children: ReactNode; tone?: "slate" | "amber" }) {
+  const cls = tone === "amber" ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-700";
+  return <span className={`rounded px-2 py-0.5 text-xs font-medium ${cls}`}>{children}</span>;
+}

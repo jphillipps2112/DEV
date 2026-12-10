@@ -26,3 +26,26 @@ export function fieldErrors(error: z.ZodError): Record<string, string> {
   }
   return out;
 }
+
+/** Optional text: blank becomes null. */
+export const optionalText = (max = 200) =>
+  z
+    .string()
+    .trim()
+    .max(max, { error: `Must be ${max} characters or fewer.` })
+    .optional()
+    .transform((v) => (v ? v : null));
+
+export const optionalEmail = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .optional()
+  .transform((v) => (v ? v : null))
+  .pipe(z.email({ error: "Enter a valid email address." }).nullable());
+
+/** HTML checkboxes send "on" when ticked and nothing when not. */
+export const checkbox = z
+  .union([z.literal("on"), z.literal("true"), z.literal("false"), z.boolean()])
+  .optional()
+  .transform((v) => v === "on" || v === "true" || v === true);

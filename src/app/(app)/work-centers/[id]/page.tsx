@@ -1,0 +1,29 @@
+import Link from "next/link";
+import { requireAuth } from "@/server/auth/current";
+import { getWorkCenter } from "@/server/services/work-centers";
+import { UserFacingError } from "@/server/services/errors";
+import { NoAccess, PageHeader } from "@/components/ui";
+import { WorkCenterForm } from "../work-center-form";
+import { updateWorkCenterAction } from "../actions";
+
+export const metadata = { title: "Edit work center — Job Shop ERP" };
+
+export default async function EditWorkCenterPage({ params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAuth();
+  if (auth.role !== "ADMIN") return <NoAccess />;
+  const { id } = await params;
+  let w;
+  try {
+    w = await getWorkCenter(auth, id);
+  } catch (e) {
+    if (e instanceof UserFacingError) return <p>Work center not found.</p>;
+    throw e;
+  }
+  return (
+    <div className="max-w-md space-y-5">
+      <Link href="/work-centers" className="text-sm text-blue-700 hover:underline">← Work centers</Link>
+      <PageHeader title={`Edit ${w.name}`} />
+      <WorkCenterForm action={updateWorkCenterAction.bind(null, id)} values={w} submitLabel="Save changes" />
+    </div>
+  );
+}

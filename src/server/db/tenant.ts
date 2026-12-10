@@ -5,7 +5,12 @@ import { db } from "./client";
  * column. A test (tenant-models.test.ts) fails if a model with `companyId`
  * is missing from this list.
  */
-export const TENANT_MODELS: ReadonlySet<string> = new Set(["Membership"]);
+export const TENANT_MODELS: ReadonlySet<string> = new Set([
+  "Membership",
+  "Customer",
+  "Contact",
+  "WorkCenter",
+]);
 
 const READ_AND_BULK_OPS = new Set([
   "findUnique",
@@ -47,7 +52,8 @@ function assertNoForeignCompany(data: unknown, companyId: string) {
  * It adds `companyId` to every query and write on tenant models, and refuses
  * to touch any other model.
  *
- * Writes must use plain id fields (e.g. `userId`), not nested relation
+ * Creates pass `companyId: ctx.companyId` (Prisma's types require it); this
+ * client checks it matches. Writes must use plain id fields (e.g. `userId`), not nested relation
  * objects, because Prisma cannot mix the two with the injected `companyId`.
  */
 export function tenantDb(companyId: string) {

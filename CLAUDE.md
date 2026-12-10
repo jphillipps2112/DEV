@@ -54,6 +54,12 @@ and business decisions.
   company, and refuses non-tenant tables. New tenant tables go in `TENANT_MODELS`
   (a test fails if you forget). Tenant writes use plain id fields (`customerId`), not nested
   relation objects.
+- **Child tables link to parents with a composite key** `(companyId, parentId)` →
+  `(companyId, id)` (parents declare `@@unique([companyId, id])`). The database then refuses
+  any row that points at another company's record. See `Contact` → `Customer`.
+- Money: exact decimal strings at the edges (`src/lib/money.ts`), `Prisma.Decimal` in maths,
+  `Decimal(10,2)` columns. Services return money as strings like `"95.50"`.
+- Records with history (customers, work centers) are archived/deactivated, not deleted.
 - `src/server/db/client.ts` — the unrestricted platform client. Only for account-level code
   (`services/accounts.ts`, sessions, creating users in `services/members.ts`).
 - `src/server/services/` — business logic, plain functions taking an auth context. Tested
@@ -114,13 +120,18 @@ Online customers, invoices and items later.
 
 ## Current status
 
-- **Phase 0 code complete** on branch `phase-0-foundation` (awaiting owner's OK to merge):
+- **Phase 0 complete:
   sign-up creates a company + Admin; log in/out; Admins add users with a starting password,
   change roles, remove users; tenant isolation layer with tests. 18 logic tests + 3 browser
   tests pass.
+- **Phase 1, step 1 (customers & work centers)** built on branch
+  `phase-1-customers-work-centers`, awaiting owner's OK to merge: customers (addresses,
+  payment terms, notes, archive), contacts (one primary), work centers (hourly shop rate,
+  Admin-only edits, Office read-only). Shop Floor has no access to either. 33 logic tests +
+  7 browser tests pass. Next step: parts.
 - Phase 0 merged to `main` and deployed on Render (2026-12-10):
   https://job-shop-erp.onrender.com (web service + Postgres both reported "success").
-  Remaining: owner's click-through check of the live site. Note: Claude's cloud session
+  Owner's click-through check of the live site passed. Note: Claude's cloud session
   cannot reach render.com/onrender.com; deploy results are visible via GitHub deployments
   (`gh api repos/jphillipps2112/DEV/deployments`).
 - Known limits, planned for later: no password reset or email invitations yet (needs an
@@ -148,4 +159,6 @@ Online customers, invoices and items later.
 | 2026-12-10 | Auth built on the Next.js guide's pattern rather than an auth library, to keep full control of the company/role model. |
 | 2026-12-10 | Tenant isolation enforced in code by `tenantDb`; Postgres row-level security added before launch. |
 | 2026-12-10 | Hosting: Render (app + Postgres on one bill). |
+| 2026-12-10 | Work centers carry one all-in hourly "shop rate" (labor + machine + overhead) for quoting; separate setup/labor rates can come later if pilots need them. |
+| 2026-12-10 | Customers/contacts: Admin + Office. Work centers: Admin edits, Office views. Shop Floor: neither. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

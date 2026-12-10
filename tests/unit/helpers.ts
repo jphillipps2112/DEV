@@ -7,7 +7,7 @@ export async function resetDb() {
     throw new Error("resetDb only runs against a *_test database");
   }
   await db.$executeRawUnsafe(
-    'TRUNCATE "Session", "Membership", "User", "Company" RESTART IDENTITY CASCADE',
+    'TRUNCATE "Contact", "Customer", "WorkCenter", "Session", "Membership", "User", "Company" RESTART IDENTITY CASCADE',
   );
 }
 
