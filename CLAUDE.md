@@ -141,16 +141,17 @@ Online customers, invoices and items later.
   queue per station (work centers + outside services); Start / Save count / Complete / Undo;
   job status follows its steps (Open → In progress → Complete); steps record start/finish
   times and who finished them; same controls on the job page.
-- **Phase 1 step 6 (shipping)** built on branch `phase-1-shipping`, awaiting owner's OK to
-  merge: numbered shipments (S-1001…) = packing slips; one customer per shipment, any number
-  of that customer's open jobs on it, partial quantities allowed; ship-to address copied
-  from the customer (shipping address, else billing) and editable; carrier, tracking, notes;
-  "Final" per line closes a job short; a job becomes Shipped when all ordered pieces have
-  shipped (over-shipping allowed) or a final line ships; Void undoes a shipment and jobs go
-  back to their step-based status; printable packing slip (ordered / shipped before / this
-  shipment / backordered; no prices); "Ship" button and shipped-so-far on the job page;
-  Shipping list with search. Admin + Office ship and void; Shop Floor can view and print.
-  87 logic + 20 browser tests pass. Next step: dashboard (last step of version 1).
+- **Phase 1 step 6 (shipping)** merged to `main`: numbered shipments (S-1001…) = packing
+  slips; several of one customer's jobs per shipment, partial quantities; ship-to copied from
+  the customer; "Final" closes a job short; jobs become Shipped automatically; Void reverses;
+  printable packing slip without prices. Admin + Office ship; Shop Floor views and prints.
+- **Phase 1 step 7 (dashboard)** built on branch `phase-1-dashboard`, awaiting owner's OK to
+  merge. This completes version 1. Tiles: late jobs, due in the next 7 days, jobs in
+  progress, steps ready to work (everyone); ready to ship, open order value (still to ship
+  on open jobs at the agreed price), shipped this month ($ and shipment count), open quotes
+  with sent/draft value (Admin + Office only). Lists: late jobs, due this week, ready to ship
+  (with Ship button), sent quotes waiting on the customer (oldest first). Shop Floor sees no
+  money or quotes. 91 logic + 21 browser tests pass.
 - Shipping gaps to revisit: company address/logo on the packing slip (same company
   settings page as quotes); shipping can't be done by Shop Floor users; no shipping labels
   or carrier integration; no invoice from a shipment yet (invoicing is Phase 4).
@@ -202,4 +203,5 @@ Online customers, invoices and items later.
 | 2026-12-10 | Shipping: one customer per shipment, several jobs per shipment, partial shipments; job is Shipped when fully shipped or a line is marked final; over-shipping allowed; shipments are voided, never deleted. |
 | 2026-12-10 | Ship-to address is copied onto each shipment so old packing slips never change. Packing slips carry no prices. |
 | 2026-12-10 | Admin + Office create/void shipments; Shop Floor can view shipments and print packing slips. |
+| 2026-12-10 | Dashboard money figures: open order value = unshipped pieces × agreed job price; shipped this month = shipped pieces × job price by ship date (calendar month, UTC). Shop Floor sees no money. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

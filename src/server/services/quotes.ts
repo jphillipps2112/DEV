@@ -137,6 +137,8 @@ export async function listQuotes(ctx: Ctx, opts: { status?: QuoteStatus; search?
       status: q.status,
       customer: q.customer,
       createdAt: q.createdAt,
+      sentAt: q.sentAt,
+      validUntil: q.validUntil,
       lineCount: q.lines.length,
       value: value.toFixed(2),
     };
