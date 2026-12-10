@@ -4,8 +4,9 @@ import { tenantDb } from "../db/tenant";
 import { requireRole } from "../auth/permissions";
 import type { AuthContext } from "../auth/sessions";
 import { UserFacingError } from "./errors";
-import { decimalField, optionalText } from "./validation";
+import { decimalField, optionalDateField, optionalText } from "./validation";
 import { priceQuantity, type QuantityPrice } from "./quote-pricing";
+import { withNextNumber } from "./numbering";
 
 type Ctx = Pick<AuthContext, "companyId" | "userId" | "role">;
 
@@ -150,19 +151,11 @@ export async function createQuote(ctx: Ctx, customerId: string) {
   const customer = await db.customer.findFirst({ where: { id: customerId } });
   if (!customer) throw new UserFacingError("Customer not found.");
   if (!customer.active) throw new UserFacingError("That customer is archived. Restore it first.");
-  // Next number = highest + 1. Two people creating quotes at the same instant could
-  // collide; the unique index catches that and we simply try again.
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const last = await db.quote.findFirst({ orderBy: { number: "desc" }, select: { number: true } });
-    const number = last ? last.number + 1 : FIRST_QUOTE_NUMBER;
-    try {
-      return await db.quote.create({ data: { companyId: ctx.companyId, customerId, number } });
-    } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") continue;
-      throw e;
-    }
-  }
-  throw new Error("Could not allocate a quote number");
+  return withNextNumber(
+    async () => (await db.quote.findFirst({ orderBy: { number: "desc" }, select: { number: true } }))?.number,
+    FIRST_QUOTE_NUMBER,
+    (number) => db.quote.create({ data: { companyId: ctx.companyId, customerId, number } }),
+  );
 }
 
 async function getDraftQuote(ctx: Ctx, quoteId: string) {
@@ -176,18 +169,7 @@ async function getDraftQuote(ctx: Ctx, quoteId: string) {
 }
 
 export const quoteHeaderSchema = z.object({
-  validUntil: z
-    .string()
-    .optional()
-    .transform((v, ctx) => {
-      if (!v) return null;
-      const d = new Date(`${v}T00:00:00Z`);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(d.getTime())) {
-        ctx.addIssue({ code: "custom", message: "Enter a valid date." });
-        return z.NEVER;
-      }
-      return d;
-    }),
+  validUntil: optionalDateField("date"),
   notes: optionalText(4000),
   internalNotes: optionalText(4000),
 });

@@ -70,3 +70,22 @@ export const decimalField = (label: string, opts: { places: number; max: number;
       }
       return v;
     });
+
+/** A date from an <input type="date"> ("2026-12-31"), stored as midnight UTC. */
+export const dateField = (label: string) =>
+  z.string({ error: `Enter ${label}.` }).transform((v, ctx) => {
+    const d = new Date(`${v}T00:00:00Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) {
+      ctx.addIssue({ code: "custom", message: `Enter a valid ${label}.` });
+      return z.NEVER;
+    }
+    return d;
+  });
+
+export const optionalDateField = (label: string) =>
+  z
+    .string()
+    .optional()
+    .transform((v) => (v ? v : undefined))
+    .pipe(dateField(label).optional())
+    .transform((d) => d ?? null);

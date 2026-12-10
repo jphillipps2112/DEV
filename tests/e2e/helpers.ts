@@ -4,7 +4,7 @@ export const unique = () => `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 
 // Next.js keeps recently visited pages hidden in the page, so target forms by their submit button.
 export const formWith = (page: Page, button: string | RegExp) =>
-  page.locator("form").filter({ has: page.getByRole("button", { name: button }) });
+  page.locator("form").filter({ has: page.getByRole("button", { name: button }), visible: true });
 
 /** Signs up a fresh company in its own browser context and returns the logged-in page. */
 export async function signUpCompany(browser: Browser, name = "Acme") {
@@ -43,4 +43,73 @@ export async function addUserAndLogIn(browser: Browser, admin: Page, role: "OFFI
   await login.getByRole("button", { name: "Log in" }).click();
   await expect(page).toHaveURL(/\/dashboard/);
   return page;
+}
+
+/** Creates two work centers, a customer and a part; ends on the customer page. */
+export async function setUpShop(page: Page) {
+  // Work centers
+  await page.goto("/work-centers");
+  for (const [name, rate] of [["Mill", "95"], ["Deburr", "40"]]) {
+    const f = formWith(page, "Add work center");
+    await f.getByLabel("Work center name").fill(name);
+    await f.getByLabel("Hourly rate ($)").fill(rate);
+    await f.getByRole("button", { name: "Add work center" }).click();
+    await expect(page.getByRole("status")).toContainText(`${name} added`);
+  }
+  // Customer + part
+  await page.goto("/customers/new");
+  const c = formWith(page, "Create customer");
+  await c.getByLabel("Customer name").fill("Dayton Hydraulics");
+  await c.getByLabel("Address line 1").fill("100 Industrial Pkwy");
+  await c.getByLabel("City").fill("Dayton");
+  await c.getByRole("button", { name: "Create customer" }).click();
+  await expect(page.getByRole("heading", { name: "Dayton Hydraulics" })).toBeVisible();
+  await page.getByRole("link", { name: "Add part" }).click();
+  const p = formWith(page, "Create part");
+  await p.getByLabel("Part number").fill("VB-1");
+  await p.getByLabel("Revision").fill("A");
+  await p.getByLabel("Description").fill("Valve body");
+  await p.getByRole("button", { name: "Create part" }).click();
+  await expect(page.getByRole("heading", { name: "VB-1 Rev A" })).toBeVisible();
+  await page.getByRole("link", { name: "Dayton Hydraulics" }).click();
+}
+
+/** Builds a one-part quote (10 and 100 pcs) for the shop from setUpShop, then sends and wins it. */
+export async function buildWonQuote(page: Page) {
+  await page.getByRole("link", { name: "New quote" }).click();
+  await formWith(page, "Start quote").getByRole("button", { name: "Start quote" }).click();
+  await expect(page.getByRole("heading", { name: /Q-1001/ })).toBeVisible();
+  const addLine = formWith(page, "Add part");
+  await addLine.getByLabel("Add a part to this quote").selectOption({ label: "VB-1 Rev A — Valve body" });
+  await addLine.getByRole("button", { name: "Add part" }).click();
+  const line = page.getByTestId("quote-line");
+  const costs = formWith(page, "Update");
+  await costs.getByLabel("Material cost per piece ($)").fill("12.3456");
+  await costs.getByRole("button", { name: "Update" }).click();
+  await expect(line.getByRole("status")).toHaveText("Saved.");
+  for (const [wc, rate, setup, run] of [["Mill", "95", "1.5", "6"], ["Deburr", "40", "", "1.5"]]) {
+    const op = formWith(page, "Add step");
+    await op.getByLabel("Work center").selectOption({ label: `${wc} ($${rate}.00/h)` });
+    await op.getByLabel("Setup hours").fill(setup);
+    await op.getByLabel("Run min/pc").fill(run);
+    await op.getByRole("button", { name: "Add step" }).click();
+    await expect(line.getByTestId("operation-row").filter({ hasText: wc })).toBeVisible();
+  }
+  const osp = formWith(page, "Add service");
+  await osp.getByLabel("Service").fill("Anodize");
+  await osp.getByLabel("Vendor").fill("Plating Co");
+  await osp.getByLabel("Cost per piece ($)").fill("2.25");
+  await osp.getByLabel("Lot charge ($)").fill("75");
+  await osp.getByRole("button", { name: "Add service" }).click();
+  await expect(line.getByTestId("outside-row")).toContainText("Anodize");
+  for (const qty of ["10", "100"]) {
+    const f = formWith(page, "Add quantity");
+    await f.getByLabel("Add quantity").fill(qty);
+    await f.getByRole("button", { name: "Add quantity" }).click();
+    await expect(line.getByTestId("price-row").filter({ hasText: new RegExp(`^${qty}`) })).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Mark as sent" }).click();
+  await expect(page.getByText(/is sent and locked/)).toBeVisible();
+  await page.getByRole("button", { name: "Mark won" }).click();
+  await expect(page.getByText(/is won and locked/)).toBeVisible();
 }

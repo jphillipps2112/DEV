@@ -29,6 +29,8 @@ model Company {
   quoteOps    QuoteOperation[]
   quoteOsps   QuoteOutsideService[]
   quoteQtys   QuoteQuantity[]
+  jobs        Job[]
+  jobOps      JobOperation[]
 }
 
 /// A person who can sign in. A user reaches company data only through a Membership.
@@ -124,6 +126,7 @@ model Customer {
   contacts Contact[]
   parts    Part[]
   quotes   Quote[]
+  jobs     Job[]
 
   @@unique([companyId, name])
   @@unique([companyId, id]) // lets child rows prove they belong to the same company
@@ -163,6 +166,7 @@ model WorkCenter {
 
   company  Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
   quoteOps QuoteOperation[]
+  jobOps   JobOperation[]
 
   @@unique([companyId, name])
   @@unique([companyId, id])
@@ -186,6 +190,7 @@ model Part {
   company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   customer   Customer    @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
   quoteLines QuoteLine[]
+  jobs       Job[]
 
   @@unique([companyId, customerId, partNumber, revision])
   @@unique([companyId, id])
@@ -218,6 +223,7 @@ model Quote {
   company  Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
   customer Customer    @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
   lines    QuoteLine[]
+  jobs     Job[]
 
   @@unique([companyId, number])
   @@unique([companyId, id])
@@ -300,4 +306,77 @@ model QuoteQuantity {
 
   @@unique([quoteLineId, quantity])
   @@index([companyId, quoteLineId])
+}
+
+enum JobStatus {
+  OPEN // created, work not started
+  IN_PROGRESS // at least one step started (set by shop floor tracking)
+  COMPLETE // all steps done
+  SHIPPED
+  CANCELLED
+}
+
+/// An order to make one part in one quantity. Usually created from a won quote,
+/// or directly for repeat orders.
+model Job {
+  id         String    @id @default(cuid())
+  companyId  String
+  number     Int // per-company sequence: J-1001, ...
+  customerId String
+  partId     String
+  quoteId    String? // the quote it came from, if any
+  quantity   Int
+  unitPrice  Decimal   @db.Decimal(12, 2) // agreed price, copied from the quote
+  dueDate    DateTime  @db.Date
+  customerPo String?
+  notes      String?
+  status     JobStatus @default(OPEN)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  company    Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer   Customer       @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
+  part       Part           @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
+  quote      Quote?         @relation(fields: [companyId, quoteId], references: [companyId, id], onDelete: NoAction)
+  operations JobOperation[]
+
+  @@unique([companyId, number])
+  @@unique([companyId, id])
+  @@index([companyId, status, dueDate])
+}
+
+enum JobOperationKind {
+  WORK_CENTER
+  OUTSIDE
+}
+
+enum JobOperationStatus {
+  PENDING
+  IN_PROGRESS
+  DONE
+}
+
+/// One step of a job's routing: work on a work center, or a service sent outside.
+model JobOperation {
+  id                 String             @id @default(cuid())
+  companyId          String
+  jobId              String
+  sequence           Int
+  kind               JobOperationKind
+  workCenterId       String? // set for WORK_CENTER steps
+  vendor             String? // for OUTSIDE steps
+  description        String?
+  setupHours         Decimal            @default(0) @db.Decimal(8, 2) // planned
+  runMinutesPerPiece Decimal            @default(0) @db.Decimal(10, 2) // planned
+  status             JobOperationStatus @default(PENDING)
+  quantityDone       Int                @default(0)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  job        Job         @relation(fields: [companyId, jobId], references: [companyId, id], onDelete: Cascade)
+  workCenter WorkCenter? @relation(fields: [companyId, workCenterId], references: [companyId, id], onDelete: NoAction)
+
+  @@index([companyId, jobId])
+  @@index([companyId, workCenterId, status])
 }

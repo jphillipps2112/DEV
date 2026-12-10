@@ -16,6 +16,8 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   "QuoteOperation",
   "QuoteOutsideService",
   "QuoteQuantity",
+  "Job",
+  "JobOperation",
 ]);
 
 const READ_AND_BULK_OPS = new Set([

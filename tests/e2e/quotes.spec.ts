@@ -1,33 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { formWith, signUpCompany } from "./helpers";
-
-async function setUpShop(page: Page) {
-  // Work centers
-  await page.goto("/work-centers");
-  for (const [name, rate] of [["Mill", "95"], ["Deburr", "40"]]) {
-    const f = formWith(page, "Add work center");
-    await f.getByLabel("Work center name").fill(name);
-    await f.getByLabel("Hourly rate ($)").fill(rate);
-    await f.getByRole("button", { name: "Add work center" }).click();
-    await expect(page.getByRole("status")).toContainText(`${name} added`);
-  }
-  // Customer + part
-  await page.goto("/customers/new");
-  const c = formWith(page, "Create customer");
-  await c.getByLabel("Customer name").fill("Dayton Hydraulics");
-  await c.getByLabel("Address line 1").fill("100 Industrial Pkwy");
-  await c.getByLabel("City").fill("Dayton");
-  await c.getByRole("button", { name: "Create customer" }).click();
-  await expect(page.getByRole("heading", { name: "Dayton Hydraulics" })).toBeVisible();
-  await page.getByRole("link", { name: "Add part" }).click();
-  const p = formWith(page, "Create part");
-  await p.getByLabel("Part number").fill("VB-1");
-  await p.getByLabel("Revision").fill("A");
-  await p.getByLabel("Description").fill("Valve body");
-  await p.getByRole("button", { name: "Create part" }).click();
-  await expect(page.getByRole("heading", { name: "VB-1 Rev A" })).toBeVisible();
-  await page.getByRole("link", { name: "Dayton Hydraulics" }).click();
-}
+import { expect, test } from "@playwright/test";
+import { formWith, setUpShop, signUpCompany } from "./helpers";
 
 test("build, price, send, print and win a quote", async ({ browser }) => {
   const { page } = await signUpCompany(browser);

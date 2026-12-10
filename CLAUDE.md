@@ -126,14 +126,21 @@ Online customers, invoices and items later.
   tests pass.
 - **Phase 1 step 1 (customers & work centers)** merged to `main` and deployed.
 - **Phase 1 step 2 (parts)** merged to `main` and deployed.
-- **Phase 1 step 3 (quotes)** built on branch `phase-1-quotes`, awaiting owner's OK to merge:
-  numbered quotes (Q-1001…) per company; lines = customer's parts; routing steps on work
-  centers (rate copied at the time); material per piece; outside services (per piece + lot
-  charge); markup; quantity breaks with optional price override; cost/margin breakdown;
-  Draft → Sent → Won/Lost (only drafts editable); printable customer copy via the browser's
-  "Save as PDF" (prices only, no costs). Pricing formula lives in
-  `src/server/services/quote-pricing.ts` with hand-checked tests. 56 logic + 11 browser
-  tests pass. Next step: jobs (convert a won quote into a job).
+- **Phase 1 step 3 (quotes)** merged to `main`: numbered quotes (Q-1001…) per company;
+  lines = customer's parts; routing steps on work centers (rate copied at the time); material
+  per piece; outside services (per piece + lot charge); markup; quantity breaks with optional
+  price override; cost/margin breakdown; Draft → Sent → Won/Lost (only drafts editable);
+  printable customer copy via the browser's "Save as PDF" (prices only, no costs). Pricing
+  formula lives in `src/server/services/quote-pricing.ts` with hand-checked tests.
+- **Phase 1 step 4 (jobs)** built on branch `phase-1-jobs`, awaiting owner's OK to merge:
+  numbered jobs (J-1001…) per company; "Create jobs" on a won quote (pick lines, order
+  quantity, due date, customer PO — one job per part; price taken from the matching quantity
+  break, or worked out fresh for other quantities); jobs without a quote for repeat orders;
+  routing copied from the quote (work-center steps, then outside services) and editable
+  (add/remove steps that haven't started); jobs list with Active/Late/status filters and
+  search; Late badge; cancel/reopen; printable traveler (no prices) with blank columns for
+  qty good/operator/date. Shop Floor users can see jobs and travelers but no prices and
+  can't change anything. 67 logic + 15 browser tests pass. Next step: shop floor tracking.
 - Quote gaps to revisit: company address/logo on the printout (needs a company settings
   page); emailing quotes; copying a quote; editing a step in place (today: remove + re-add);
   default markup is a fixed 25%.
@@ -174,4 +181,7 @@ Online customers, invoices and items later.
 | 2026-12-10 | Quote pricing: setup once per order, run × qty, material × qty, outside (per piece × qty + lot charge); markup on cost; unit price rounded half-up to the cent; total = unit × qty. |
 | 2026-12-10 | Work-center rates are copied onto quote steps when added; sent quotes are locked. |
 | 2026-12-10 | Quote PDF = printable page saved via the browser (no PDF library yet). |
+| 2026-12-10 | One job per part per order; a quote line becomes a job when the quote is won. Job price is copied at creation. |
+| 2026-12-10 | Shop Floor sees jobs and travelers without prices; Admin + Office create and change jobs. |
+| 2026-12-10 | Job traveler = printable page (same approach as the quote PDF). |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |
