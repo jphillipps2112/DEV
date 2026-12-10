@@ -1,0 +1,42 @@
+import type { InputHTMLAttributes, ReactNode } from "react";
+
+export type FormState = { error?: string; fields?: Record<string, string>; ok?: string } | undefined;
+
+export function Field({
+  label,
+  error,
+  ...props
+}: InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string }) {
+  return (
+    <label className="block space-y-1">
+      <span className="text-sm font-medium text-slate-700">{label}</span>
+      <input
+        {...props}
+        aria-invalid={error ? true : undefined}
+        className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-base focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+      />
+      {error && <span className="text-sm text-red-700">{error}</span>}
+    </label>
+  );
+}
+
+export function FormError({ message }: { message?: string }) {
+  if (!message) return null;
+  return (
+    <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+      {message}
+    </p>
+  );
+}
+
+export function SubmitButton({ pending, children }: { pending: boolean; children: ReactNode }) {
+  return (
+    <button
+      type="submit"
+      disabled={pending}
+      className="w-full rounded-md bg-blue-700 px-4 py-2.5 font-medium text-white hover:bg-blue-800 disabled:opacity-60"
+    >
+      {pending ? "Please wait…" : children}
+    </button>
+  );
+}

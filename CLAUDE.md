@@ -36,11 +36,41 @@ and business decisions.
 - **Database:** PostgreSQL, accessed through Prisma (schema + migrations).
 - **Multi-tenancy:** one shared database, `companyId` on every tenant table, enforced in a
   single data-access layer (plus Postgres row-level security before launch).
-- **Auth:** a standard open-source auth library with email/password; roles per company.
+- **Auth:** email/password, following the Next.js authentication guide: Argon2id password
+  hashes, database sessions (cookie holds a random token; DB stores only its SHA-256 hash).
+  Roles per company: Admin, Office, Shop Floor.
 - **Styling:** Tailwind CSS. Must work on a shop-floor tablet.
 - **Tests:** Vitest (logic) and Playwright (clicking through the app).
-- **Hosting:** decided in Phase 0 with the owner (managed hosting with low monthly cost).
+- **Hosting:** owner to choose (see "Open decisions").
 - **Later:** Stripe for subscriptions; QuickBooks Online API for accounting sync.
+
+## How the code is organized
+
+- `prisma/schema.prisma` — database tables. `prisma/migrations/` — every change to them.
+- `src/server/db/tenant.ts` — **`tenantDb(companyId)`**: the only way business code reads or
+  writes company data. It adds `companyId` to every query, refuses queries naming another
+  company, and refuses non-tenant tables. New tenant tables go in `TENANT_MODELS`
+  (a test fails if you forget). Tenant writes use plain id fields (`customerId`), not nested
+  relation objects.
+- `src/server/db/client.ts` — the unrestricted platform client. Only for account-level code
+  (`services/accounts.ts`, sessions, creating users in `services/members.ts`).
+- `src/server/services/` — business logic, plain functions taking an auth context. Tested
+  directly; no Next.js imports.
+- `src/server/auth/` — passwords, sessions, roles. `current.ts` is the Next.js cookie glue.
+- `src/app/` — screens. `(auth)` = sign-up/log-in; `(app)` = signed-in pages. Every page and
+  server action calls `requireAuth()` itself and passes the context to a service.
+- Next.js here is v16 with Cache Components: pages that read the session must sit inside
+  `<Suspense>` (the `(app)` layout already wraps them). See `AGENTS.md` and the docs bundled
+  in `node_modules/next/dist/docs/` before using Next.js APIs.
+
+## Commands
+
+- `npm run dev` — run locally at http://localhost:3000 (needs Postgres and `.env`, see `.env.example`).
+- `npm test` — logic and isolation tests (uses the separate `erp_test` database).
+- `npm run test:e2e` — browser tests against a production build (run `npm run build` first;
+  uses `erp_e2e_test`).
+- `npm run lint`, `npm run typecheck`, `npm run db:migrate`.
+- GitHub Actions (`.github/workflows/ci.yml`) runs all of the above on every push.
 
 ## Plan
 
@@ -82,10 +112,24 @@ Online customers, invoices and items later.
 
 ## Current status
 
-- Phase 0 not started. Repository contains only this file.
+- **Phase 0 code complete** on branch `phase-0-foundation` (awaiting owner's OK to merge):
+  sign-up creates a company + Admin; log in/out; Admins add users with a starting password,
+  change roles, remove users; tenant isolation layer with tests. 18 logic tests + 3 browser
+  tests pass.
+- Phase 0 remaining: hosting choice and first deployment.
+- Known limits, planned for later: no password reset or email invitations yet (needs an
+  email service); no login rate limiting yet (add before launch); a user belongs to one
+  company in practice (no company switcher); Postgres row-level security still to add
+  before launch.
 - Housekeeping: a test branch `claude-push-test` exists and is currently GitHub's default branch.
   Owner to switch the default to `main` (Settings → General → Default branch), then delete
   `claude-push-test`.
+
+## Open decisions
+
+- **Hosting.** Recommendation: Render (app + Postgres on one bill, a normal always-on server,
+  roughly $15–35/month to start). Alternative: Vercel + Neon. Owner to choose.
+- **Product name.** "Job Shop ERP" is a placeholder.
 
 ## Decision log
 
@@ -96,3 +140,7 @@ Online customers, invoices and items later.
 | 2026-12-10 | Team = owner + Claude; choose mainstream tools so developers can be hired later. |
 | 2026-12-10 | Accounting integration target = QuickBooks Online (not in v1). |
 | 2026-12-10 | Stack: TypeScript, Next.js, PostgreSQL + Prisma, Tailwind, Vitest/Playwright. |
+| 2026-12-10 | Versions: Next.js 16 (Cache Components on), Prisma 7.10 (stable; 8.x was only a release candidate). |
+| 2026-12-10 | Auth built on the Next.js guide's pattern rather than an auth library, to keep full control of the company/role model. |
+| 2026-12-10 | Tenant isolation enforced in code by `tenantDb`; Postgres row-level security added before launch. |
+| 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |
