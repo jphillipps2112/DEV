@@ -30,19 +30,35 @@ export const jobNumberLabel = (n: number) => `J-${n}`;
 
 /** Today's date at midnight UTC, matching how due dates are stored. */
 function todayUtc(now = new Date()) {
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  return new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+  );
 }
 
 /** Late = due before today and not yet complete, shipped or cancelled. */
-export function isLate(job: { status: JobStatus; dueDate: Date }, now = new Date()) {
-  return (job.status === "OPEN" || job.status === "IN_PROGRESS") && job.dueDate < todayUtc(now);
+export function isLate(
+  job: { status: JobStatus; dueDate: Date },
+  now = new Date(),
+) {
+  return (
+    (job.status === "OPEN" || job.status === "IN_PROGRESS") &&
+    job.dueDate < todayUtc(now)
+  );
 }
 
 // ---------- reading ----------
 
 const jobInclude = {
   customer: { select: { id: true, name: true } },
-  part: { select: { id: true, partNumber: true, revision: true, description: true, material: true } },
+  part: {
+    select: {
+      id: true,
+      partNumber: true,
+      revision: true,
+      description: true,
+      material: true,
+    },
+  },
   quote: { select: { id: true, number: true } },
   operations: {
     orderBy: { sequence: "asc" as const },
@@ -82,6 +98,9 @@ function jobView(ctx: Ctx, j: JobRow) {
       runMinutesPerPiece: o.runMinutesPerPiece.toString(),
       status: o.status,
       quantityDone: o.quantityDone,
+      startedAt: o.startedAt,
+      completedAt: o.completedAt,
+      completedByName: o.completedByName,
     })),
   };
 }
@@ -97,7 +116,14 @@ export async function listJobs(
   const asNumber = search ? Number(search.replace(/^j-?/i, "")) : NaN;
   const statusFilter =
     opts.status === "ACTIVE" || opts.status === "LATE"
-      ? { status: { in: opts.status === "LATE" ? (["OPEN", "IN_PROGRESS"] as JobStatus[]) : ACTIVE_STATUSES } }
+      ? {
+          status: {
+            in:
+              opts.status === "LATE"
+                ? (["OPEN", "IN_PROGRESS"] as JobStatus[])
+                : ACTIVE_STATUSES,
+          },
+        }
       : opts.status
         ? { status: opts.status }
         : {};
@@ -108,9 +134,22 @@ export async function listJobs(
       ...(search
         ? {
             OR: [
-              { customer: { name: { contains: search, mode: "insensitive" as const } } },
-              { part: { partNumber: { contains: search, mode: "insensitive" as const } } },
-              { customerPo: { contains: search, mode: "insensitive" as const } },
+              {
+                customer: {
+                  name: { contains: search, mode: "insensitive" as const },
+                },
+              },
+              {
+                part: {
+                  partNumber: {
+                    contains: search,
+                    mode: "insensitive" as const,
+                  },
+                },
+              },
+              {
+                customerPo: { contains: search, mode: "insensitive" as const },
+              },
               ...(Number.isInteger(asNumber) ? [{ number: asNumber }] : []),
             ],
           }
@@ -125,7 +164,10 @@ export async function listJobs(
 
 export async function getJob(ctx: Ctx, id: string) {
   requireRole(ctx, ...CAN_VIEW);
-  const j = await tenantDb(ctx.companyId).job.findFirst({ where: { id }, include: jobInclude });
+  const j = await tenantDb(ctx.companyId).job.findFirst({
+    where: { id },
+    include: jobInclude,
+  });
   if (!j) throw new UserFacingError("Job not found.");
   return jobView(ctx, j);
 }
@@ -134,7 +176,13 @@ export async function jobsForQuote(ctx: Ctx, quoteId: string) {
   requireRole(ctx, ...CAN_MANAGE);
   return tenantDb(ctx.companyId).job.findMany({
     where: { quoteId },
-    select: { id: true, number: true, quantity: true, status: true, part: { select: { partNumber: true, revision: true } } },
+    select: {
+      id: true,
+      number: true,
+      quantity: true,
+      status: true,
+      part: { select: { partNumber: true, revision: true } },
+    },
     orderBy: { number: "asc" },
   });
 }
@@ -146,7 +194,13 @@ const quantityField = z
   .trim()
   .regex(/^\d+$/, { error: "Enter a whole number." })
   .transform(Number)
-  .pipe(z.number().int().min(1, { error: "Quantity must be at least 1." }).max(10_000_000));
+  .pipe(
+    z
+      .number()
+      .int()
+      .min(1, { error: "Quantity must be at least 1." })
+      .max(10_000_000),
+  );
 
 export const convertQuoteSchema = z.object({
   customerPo: optionalText(100),
@@ -161,25 +215,43 @@ export const convertQuoteSchema = z.object({
     .min(1, { error: "Choose at least one part to make." }),
 });
 
-type NewOp = Omit<Prisma.JobOperationUncheckedCreateInput, "companyId" | "jobId">;
+type NewOp = Omit<
+  Prisma.JobOperationUncheckedCreateInput,
+  "companyId" | "jobId"
+>;
 
 /** Creates jobs, numbered one after another, all-or-nothing. */
 async function createJobsWithOps(
   ctx: Ctx,
-  jobs: { data: Omit<Prisma.JobUncheckedCreateInput, "companyId" | "number">; ops: NewOp[] }[],
+  jobs: {
+    data: Omit<Prisma.JobUncheckedCreateInput, "companyId" | "number">;
+    ops: NewOp[];
+  }[],
 ) {
   const db = tenantDb(ctx.companyId);
   return withNextNumber(
-    async () => (await db.job.findFirst({ orderBy: { number: "desc" }, select: { number: true } }))?.number,
+    async () =>
+      (
+        await db.job.findFirst({
+          orderBy: { number: "desc" },
+          select: { number: true },
+        })
+      )?.number,
     FIRST_JOB_NUMBER,
     (first) =>
       db.$transaction(async (tx) => {
         const created = [];
         for (const [i, j] of jobs.entries()) {
-          const job = await tx.job.create({ data: { ...j.data, companyId: ctx.companyId, number: first + i } });
+          const job = await tx.job.create({
+            data: { ...j.data, companyId: ctx.companyId, number: first + i },
+          });
           if (j.ops.length) {
             await tx.jobOperation.createMany({
-              data: j.ops.map((o) => ({ ...o, companyId: ctx.companyId, jobId: job.id })),
+              data: j.ops.map((o) => ({
+                ...o,
+                companyId: ctx.companyId,
+                jobId: job.id,
+              })),
             });
           }
           created.push(job);
@@ -193,7 +265,11 @@ async function createJobsWithOps(
  * Turns a won quote into jobs: one per chosen part, with the quote's routing and
  * outside services copied in as steps, and the quoted price for that quantity.
  */
-export async function createJobsFromQuote(ctx: Ctx, quoteId: string, input: z.input<typeof convertQuoteSchema>) {
+export async function createJobsFromQuote(
+  ctx: Ctx,
+  quoteId: string,
+  input: z.input<typeof convertQuoteSchema>,
+) {
   requireRole(ctx, ...CAN_MANAGE);
   const data = convertQuoteSchema.parse(input);
   const quote = await tenantDb(ctx.companyId).quote.findFirst({
@@ -210,14 +286,19 @@ export async function createJobsFromQuote(ctx: Ctx, quoteId: string, input: z.in
     },
   });
   if (!quote) throw new UserFacingError("Quote not found.");
-  if (quote.status !== "WON") throw new UserFacingError("Only won quotes can be turned into jobs.");
+  if (quote.status !== "WON")
+    throw new UserFacingError("Only won quotes can be turned into jobs.");
 
   const jobs = data.lines.map((chosen) => {
     const line = quote.lines.find((l) => l.id === chosen.lineId);
     if (!line) throw new UserFacingError("That part is not on this quote.");
     // The quoted price for this quantity (including any override); otherwise price it fresh.
     const brk = line.quantities.find((q) => q.quantity === chosen.quantity);
-    const unitPrice = priceQuantity(line, chosen.quantity, brk?.unitPriceOverride ?? null).unitPrice;
+    const unitPrice = priceQuantity(
+      line,
+      chosen.quantity,
+      brk?.unitPriceOverride ?? null,
+    ).unitPrice;
     let seq = 0;
     const ops: NewOp[] = [
       ...line.operations.map((o) => ({
@@ -267,7 +348,8 @@ export async function createJob(ctx: Ctx, input: z.input<typeof newJobSchema>) {
   const data = newJobSchema.parse(input);
   const db = tenantDb(ctx.companyId);
   const part = await db.part.findFirst({ where: { id: data.partId } });
-  if (!part || part.customerId !== data.customerId) throw new UserFacingError("Choose a part that belongs to this customer.");
+  if (!part || part.customerId !== data.customerId)
+    throw new UserFacingError("Choose a part that belongs to this customer.");
   if (!part.active) throw new UserFacingError("That part is archived.");
   const [job] = await createJobsWithOps(ctx, [{ data, ops: [] }]);
   return job;
@@ -275,12 +357,44 @@ export async function createJob(ctx: Ctx, input: z.input<typeof newJobSchema>) {
 
 // ---------- changing ----------
 
+/** A transaction on the company-limited client (from `tenantDb(...).$transaction`). */
+type Tx = Parameters<
+  Parameters<ReturnType<typeof tenantDb>["$transaction"]>[0]
+>[0];
+
+/**
+ * Keeps the job's status in line with its steps: no steps started = Open,
+ * some started = In progress, every step done = Complete.
+ * Shipped and cancelled jobs are left alone.
+ */
+export async function syncJobStatus(tx: Tx, companyId: string, jobId: string) {
+  const job = await tx.job.findFirst({
+    where: { id: jobId, companyId },
+    include: { operations: true },
+  });
+  if (!job || job.status === "SHIPPED" || job.status === "CANCELLED") return;
+  const ops = job.operations;
+  const status: JobStatus =
+    ops.length > 0 && ops.every((o) => o.status === "DONE")
+      ? "COMPLETE"
+      : ops.some((o) => o.status !== "PENDING")
+        ? "IN_PROGRESS"
+        : "OPEN";
+  if (status !== job.status)
+    await tx.job.update({ where: { id: jobId, companyId }, data: { status } });
+}
+
 async function getOpenJob(ctx: Ctx, id: string) {
   requireRole(ctx, ...CAN_MANAGE);
-  const job = await tenantDb(ctx.companyId).job.findFirst({ where: { id }, include: { operations: true } });
+  const job = await tenantDb(ctx.companyId).job.findFirst({
+    where: { id },
+    include: { operations: true },
+  });
   if (!job) throw new UserFacingError("Job not found.");
   if (CLOSED_STATUSES.includes(job.status)) {
-    throw new UserFacingError(`This job is ${JOB_STATUS_LABELS[job.status].toLowerCase()} and can't be changed.`);
+    throw new UserFacingError(
+      `This job is ${JOB_STATUS_LABELS[job.status].toLowerCase()} and can't be changed.`,
+    );
   }
   return job;
 }
@@ -291,7 +405,11 @@ export const jobDetailsSchema = z.object({
   notes: optionalText(4000),
 });
 
-export async function updateJobDetails(ctx: Ctx, id: string, input: z.input<typeof jobDetailsSchema>) {
+export async function updateJobDetails(
+  ctx: Ctx,
+  id: string,
+  input: z.input<typeof jobDetailsSchema>,
+) {
   const data = jobDetailsSchema.parse(input);
   await getOpenJob(ctx, id);
   await tenantDb(ctx.companyId).job.update({ where: { id }, data });
@@ -299,16 +417,28 @@ export async function updateJobDetails(ctx: Ctx, id: string, input: z.input<type
 
 export async function cancelJob(ctx: Ctx, id: string) {
   await getOpenJob(ctx, id);
-  await tenantDb(ctx.companyId).job.update({ where: { id }, data: { status: "CANCELLED" } });
+  await tenantDb(ctx.companyId).job.update({
+    where: { id },
+    data: { status: "CANCELLED" },
+  });
 }
 
 export async function reopenJob(ctx: Ctx, id: string) {
   requireRole(ctx, ...CAN_MANAGE);
-  const job = await tenantDb(ctx.companyId).job.findFirst({ where: { id }, include: { operations: true } });
+  const job = await tenantDb(ctx.companyId).job.findFirst({
+    where: { id },
+    include: { operations: true },
+  });
   if (!job) throw new UserFacingError("Job not found.");
-  if (job.status !== "CANCELLED") throw new UserFacingError("Only cancelled jobs can be reopened.");
-  const started = job.operations.some((o) => o.status !== "PENDING");
-  await tenantDb(ctx.companyId).job.update({ where: { id }, data: { status: started ? "IN_PROGRESS" : "OPEN" } });
+  if (job.status !== "CANCELLED")
+    throw new UserFacingError("Only cancelled jobs can be reopened.");
+  await tenantDb(ctx.companyId).$transaction(async (tx) => {
+    await tx.job.update({
+      where: { id, companyId: ctx.companyId },
+      data: { status: "OPEN" },
+    });
+    await syncJobStatus(tx, ctx.companyId, id);
+  });
 }
 
 export const jobOperationSchema = z
@@ -317,48 +447,82 @@ export const jobOperationSchema = z
     workCenterId: optionalText(100),
     vendor: optionalText(200),
     description: optionalText(200),
-    setupHours: decimalField("setup hours", { places: 2, max: 9999, allowBlankAsZero: true }),
-    runMinutesPerPiece: decimalField("run minutes per piece", { places: 2, max: 99_999, allowBlankAsZero: true }),
+    setupHours: decimalField("setup hours", {
+      places: 2,
+      max: 9999,
+      allowBlankAsZero: true,
+    }),
+    runMinutesPerPiece: decimalField("run minutes per piece", {
+      places: 2,
+      max: 99_999,
+      allowBlankAsZero: true,
+    }),
   })
   .superRefine((o, ctx) => {
     if (o.kind === "WORK_CENTER" && !o.workCenterId) {
-      ctx.addIssue({ code: "custom", path: ["workCenterId"], message: "Choose a work center." });
+      ctx.addIssue({
+        code: "custom",
+        path: ["workCenterId"],
+        message: "Choose a work center.",
+      });
     }
     if (o.kind === "OUTSIDE" && !o.description) {
-      ctx.addIssue({ code: "custom", path: ["description"], message: "Describe the outside service." });
+      ctx.addIssue({
+        code: "custom",
+        path: ["description"],
+        message: "Describe the outside service.",
+      });
     }
   });
 
-export async function addJobOperation(ctx: Ctx, jobId: string, input: z.input<typeof jobOperationSchema>) {
+export async function addJobOperation(
+  ctx: Ctx,
+  jobId: string,
+  input: z.input<typeof jobOperationSchema>,
+) {
   const data = jobOperationSchema.parse(input);
   const job = await getOpenJob(ctx, jobId);
   if (data.kind === "WORK_CENTER") {
-    const wc = await tenantDb(ctx.companyId).workCenter.findFirst({ where: { id: data.workCenterId! } });
+    const wc = await tenantDb(ctx.companyId).workCenter.findFirst({
+      where: { id: data.workCenterId! },
+    });
     if (!wc) throw new UserFacingError("Work center not found.");
     if (!wc.active) throw new UserFacingError("That work center is inactive.");
   }
   const last = Math.max(0, ...job.operations.map((o) => o.sequence));
   const isOutside = data.kind === "OUTSIDE";
-  return tenantDb(ctx.companyId).jobOperation.create({
-    data: {
-      companyId: ctx.companyId,
-      jobId,
-      sequence: last + 10,
-      kind: data.kind,
-      workCenterId: isOutside ? null : data.workCenterId,
-      vendor: isOutside ? data.vendor : null,
-      description: data.description,
-      setupHours: isOutside ? "0" : data.setupHours,
-      runMinutesPerPiece: isOutside ? "0" : data.runMinutesPerPiece,
-    },
+  return tenantDb(ctx.companyId).$transaction(async (tx) => {
+    const op = await tx.jobOperation.create({
+      data: {
+        companyId: ctx.companyId,
+        jobId,
+        sequence: last + 10,
+        kind: data.kind,
+        workCenterId: isOutside ? null : data.workCenterId,
+        vendor: isOutside ? data.vendor : null,
+        description: data.description,
+        setupHours: isOutside ? "0" : data.setupHours,
+        runMinutesPerPiece: isOutside ? "0" : data.runMinutesPerPiece,
+      },
+    });
+    await syncJobStatus(tx, ctx.companyId, jobId); // a new step on a finished job reopens it
+    return op;
   });
 }
 
 export async function removeJobOperation(ctx: Ctx, operationId: string) {
   requireRole(ctx, ...CAN_MANAGE);
-  const op = await tenantDb(ctx.companyId).jobOperation.findFirst({ where: { id: operationId } });
+  const op = await tenantDb(ctx.companyId).jobOperation.findFirst({
+    where: { id: operationId },
+  });
   if (!op) throw new UserFacingError("Step not found.");
   await getOpenJob(ctx, op.jobId);
-  if (op.status !== "PENDING") throw new UserFacingError("Steps that have been started can't be removed.");
-  await tenantDb(ctx.companyId).jobOperation.delete({ where: { id: operationId } });
+  if (op.status !== "PENDING")
+    throw new UserFacingError("Steps that have been started can't be removed.");
+  await tenantDb(ctx.companyId).$transaction(async (tx) => {
+    await tx.jobOperation.delete({
+      where: { id: operationId, companyId: ctx.companyId },
+    });
+    await syncJobStatus(tx, ctx.companyId, op.jobId); // removing the last open step finishes the job
+  });
 }

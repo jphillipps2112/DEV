@@ -28,9 +28,10 @@ async function AppNav() {
   const auth = await requireAuth();
   return (
     <>
-      <nav className="flex flex-1 gap-4 text-sm font-medium text-slate-700">
+      <nav className="flex flex-1 flex-wrap gap-x-4 gap-y-1 whitespace-nowrap text-sm font-medium text-slate-700">
         <Link href="/dashboard" className="hover:text-blue-700">Dashboard</Link>
         <Link href="/jobs" className="hover:text-blue-700">Jobs</Link>
+        <Link href="/shop-floor" className="hover:text-blue-700">Shop floor</Link>
         {(auth.role === "ADMIN" || auth.role === "OFFICE") && (
           <>
             <Link href="/quotes" className="hover:text-blue-700">Quotes</Link>

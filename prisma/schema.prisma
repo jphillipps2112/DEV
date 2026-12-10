@@ -370,6 +370,9 @@ model JobOperation {
   runMinutesPerPiece Decimal            @default(0) @db.Decimal(10, 2) // planned
   status             JobOperationStatus @default(PENDING)
   quantityDone       Int                @default(0)
+  startedAt          DateTime?
+  completedAt        DateTime?
+  completedByName    String? // who marked it done (name copied, so it stays if the user is removed)
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 

@@ -132,15 +132,22 @@ Online customers, invoices and items later.
   price override; cost/margin breakdown; Draft → Sent → Won/Lost (only drafts editable);
   printable customer copy via the browser's "Save as PDF" (prices only, no costs). Pricing
   formula lives in `src/server/services/quote-pricing.ts` with hand-checked tests.
-- **Phase 1 step 4 (jobs)** built on branch `phase-1-jobs`, awaiting owner's OK to merge:
-  numbered jobs (J-1001…) per company; "Create jobs" on a won quote (pick lines, order
-  quantity, due date, customer PO — one job per part; price taken from the matching quantity
-  break, or worked out fresh for other quantities); jobs without a quote for repeat orders;
-  routing copied from the quote (work-center steps, then outside services) and editable
-  (add/remove steps that haven't started); jobs list with Active/Late/status filters and
-  search; Late badge; cancel/reopen; printable traveler (no prices) with blank columns for
-  qty good/operator/date. Shop Floor users can see jobs and travelers but no prices and
-  can't change anything. 67 logic + 15 browser tests pass. Next step: shop floor tracking.
+- **Phase 1 step 4 (jobs)** merged to `main`: numbered jobs (J-1001…) per company; "Create
+  jobs" on a won quote (one job per part; price from the matching quantity break, or worked
+  out fresh); jobs without a quote for repeat orders; routing copied from the quote and
+  editable; jobs list with Active/Late/status filters and search; Late badge; cancel/reopen;
+  printable traveler (no prices). Shop Floor users see jobs without prices.
+- **Phase 1 step 5 (shop floor tracking)** built on branch `phase-1-shop-floor`, awaiting
+  owner's OK to merge: tablet-friendly "Shop floor" screen for every role — pick a station
+  (each active work center, or Outside services) to see its queue, earliest due first, with
+  big Start / Save count / Complete buttons and a "good pieces" box (pre-filled with what came
+  off the previous step). Steps whose earlier steps aren't done are marked "Waiting on step
+  N" but can still be worked (shops overlap operations). Undo for a finished step. The same
+  buttons are on the job page. Job status follows its steps automatically: none started =
+  Open, some = In progress, all done = Complete (adding a step reopens a finished job).
+  Each step records start time, finish time and who finished it. If two people tap at once,
+  only one change wins and the other is told to refresh. 77 logic + 17 browser tests pass.
+  Next step: shipping.
 - Quote gaps to revisit: company address/logo on the printout (needs a company settings
   page); emailing quotes; copying a quote; editing a step in place (today: remove + re-add);
   default markup is a fixed 25%.
@@ -184,4 +191,6 @@ Online customers, invoices and items later.
 | 2026-12-10 | One job per part per order; a quote line becomes a job when the quote is won. Job price is copied at creation. |
 | 2026-12-10 | Shop Floor sees jobs and travelers without prices; Admin + Office create and change jobs. |
 | 2026-12-10 | Job traveler = printable page (same approach as the quote PDF). |
+| 2026-12-10 | Shop floor tracking: everyone in the company can start/complete steps; job status is set by its steps, not by hand. Steps can be worked out of order (only flagged as "waiting"). Completing with fewer good pieces than ordered is allowed. |
+| 2026-12-10 | The name of whoever finished a step is copied onto the step, so it stays if the user is later removed. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |
