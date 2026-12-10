@@ -49,3 +49,24 @@ export const checkbox = z
   .union([z.literal("on"), z.literal("true"), z.literal("false"), z.boolean()])
   .optional()
   .transform((v) => v === "on" || v === "true" || v === true);
+
+/**
+ * A non-negative decimal typed by a person ("1.5", "$1,200", "0.125"), returned as
+ * an exact string. `places` = max decimal places, `max` = largest allowed value.
+ */
+export const decimalField = (label: string, opts: { places: number; max: number; allowBlankAsZero?: boolean }) =>
+  z
+    .string({ error: `Enter ${label}.` })
+    .transform((raw, ctx) => {
+      const v = raw.trim().replace(/[$,\s]/g, "");
+      if (v === "" && opts.allowBlankAsZero) return "0";
+      const re = new RegExp(`^\\d+(\\.\\d{1,${opts.places}})?$`);
+      if (!re.test(v) || Number(v) > opts.max) {
+        ctx.addIssue({
+          code: "custom",
+          message: `Enter ${label} as a number from 0 to ${opts.max.toLocaleString("en-US")} (up to ${opts.places} decimal places).`,
+        });
+        return z.NEVER;
+      }
+      return v;
+    });

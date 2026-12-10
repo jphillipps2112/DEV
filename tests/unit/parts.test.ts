@@ -100,6 +100,6 @@ describe("parts data isolation", () => {
     const custB = await createCustomer(b, { name: "B Customer", paymentTerms: "NET_30" });
     await expect(
       db.part.create({ data: { companyId: a.companyId, customerId: custB.id, partNumber: "X", description: "X" } }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/foreign key/i);
   });
 });

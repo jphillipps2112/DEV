@@ -1,0 +1,88 @@
+import { requireAuth } from "@/server/auth/current";
+import { hasRole } from "@/server/auth/permissions";
+import { getQuote, quoteNumberLabel } from "@/server/services/quotes";
+import { PAYMENT_TERMS_LABELS } from "@/server/services/customers";
+import { partLabel } from "@/server/services/parts";
+import { UserFacingError } from "@/server/services/errors";
+import { formatMoney } from "@/lib/money";
+import { PrintButton } from "../../../print-button";
+
+export const metadata = { title: "Quote — print" };
+
+const fmtDate = (d: Date) => d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+
+export default async function PrintQuotePage({ params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAuth();
+  if (!hasRole(auth, "ADMIN", "OFFICE")) return <p>You don&apos;t have access to this page.</p>;
+  const { id } = await params;
+  let q;
+  try {
+    q = await getQuote(auth, id);
+  } catch (e) {
+    if (e instanceof UserFacingError) return <p>Quote not found.</p>;
+    throw e;
+  }
+  const c = q.customer;
+  const billTo = [c.billingLine1, c.billingLine2, [c.billingCity, c.billingState, c.billingPostalCode].filter(Boolean).join(", "), c.billingCountry].filter(Boolean);
+
+  return (
+    <div className="space-y-8 text-sm text-slate-900">
+      <div className="flex justify-end"><PrintButton /></div>
+      {q.status === "DRAFT" && (
+        <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-900 print:border print:border-amber-400">DRAFT — not yet sent to the customer</p>
+      )}
+      <header className="flex items-start justify-between">
+        <div>
+          <p className="text-2xl font-bold">{auth.companyName}</p>
+        </div>
+        <div className="text-right">
+          <p className="text-2xl font-bold tracking-wide">QUOTE</p>
+          <p className="text-base font-semibold">{quoteNumberLabel(q.number)}</p>
+          <p>Date: {fmtDate(q.sentAt ?? q.createdAt)}</p>
+          {q.validUntil && <p>Valid until: {fmtDate(q.validUntil)}</p>}
+        </div>
+      </header>
+      <section>
+        <p className="font-semibold uppercase text-slate-500">Prepared for</p>
+        <p className="font-semibold">{c.name}</p>
+        {billTo.map((l) => <p key={l}>{l}</p>)}
+        <p className="mt-2">Payment terms: {PAYMENT_TERMS_LABELS[c.paymentTerms]}</p>
+      </section>
+      <table className="w-full border-collapse text-left">
+        <thead>
+          <tr className="border-b-2 border-slate-800">
+            <th className="py-2 pr-2">Part</th>
+            <th className="py-2 pr-2">Description</th>
+            <th className="py-2 pr-2 text-right">Quantity</th>
+            <th className="py-2 pr-2 text-right">Unit price</th>
+            <th className="py-2 text-right">Extended</th>
+          </tr>
+        </thead>
+        <tbody>
+          {q.lines.map((line) =>
+            line.quantities.map((qty, i) => (
+              <tr key={qty.id} className={i === line.quantities.length - 1 ? "border-b border-slate-300" : ""} data-testid="print-row">
+                <td className="py-2 pr-2 align-top font-medium">{i === 0 ? partLabel(line.part) : ""}</td>
+                <td className="py-2 pr-2 align-top">
+                  {i === 0 ? <>{line.part.description}{line.part.material && <span className="block text-slate-600">{line.part.material}</span>}</> : ""}
+                </td>
+                <td className="py-2 pr-2 text-right align-top tabular-nums">{qty.quantity.toLocaleString("en-US")}</td>
+                <td className="py-2 pr-2 text-right align-top tabular-nums">{formatMoney(qty.price.unitPrice)}</td>
+                <td className="py-2 text-right align-top tabular-nums">{formatMoney(qty.price.total)}</td>
+              </tr>
+            )),
+          )}
+        </tbody>
+      </table>
+      {q.lines.some((l) => l.quantities.length > 1) && (
+        <p className="text-slate-600">Prices are shown for each quantity requested; order the quantity that suits you.</p>
+      )}
+      {q.notes && (
+        <section>
+          <p className="font-semibold uppercase text-slate-500">Notes</p>
+          <p className="whitespace-pre-line">{q.notes}</p>
+        </section>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,112 @@
+import Link from "next/link";
+import { requireAuth } from "@/server/auth/current";
+import { hasRole } from "@/server/auth/permissions";
+import { getQuote, quoteNumberLabel, STATUS_CHANGES } from "@/server/services/quotes";
+import { listParts, partLabel } from "@/server/services/parts";
+import { listWorkCenters } from "@/server/services/work-centers";
+import { UserFacingError } from "@/server/services/errors";
+import { formatMoney } from "@/lib/money";
+import { NoAccess } from "@/components/ui";
+import { QuoteStatusBadge } from "../status-badge";
+import { AddLineForm, HeaderForm, LineCard, StatusButtons } from "./quote-editor";
+
+export const metadata = { title: "Quote — Job Shop ERP" };
+
+export default async function QuotePage({ params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAuth();
+  if (!hasRole(auth, "ADMIN", "OFFICE")) return <NoAccess />;
+  const { id } = await params;
+  let quote;
+  try {
+    quote = await getQuote(auth, id);
+  } catch (e) {
+    if (e instanceof UserFacingError) {
+      return (
+        <p>
+          Quote not found. <Link href="/quotes" className="text-blue-700 hover:underline">Back to quotes</Link>
+        </p>
+      );
+    }
+    throw e;
+  }
+  const editable = quote.status === "DRAFT";
+  const [parts, workCenters] = editable
+    ? await Promise.all([listParts(auth, { customerId: quote.customerId }), listWorkCenters(auth)])
+    : [[], []];
+
+  return (
+    <div className="space-y-6">
+      <Link href="/quotes" className="text-sm text-blue-700 hover:underline">← Quotes</Link>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="flex items-center gap-3 text-2xl font-semibold">
+            {quoteNumberLabel(quote.number)} <QuoteStatusBadge status={quote.status} />
+          </h1>
+          <p className="text-slate-600">
+            For <Link href={`/customers/${quote.customer.id}`} className="text-blue-700 hover:underline">{quote.customer.name}</Link>
+            {quote.validUntil && <> · valid until {quote.validUntil.toLocaleDateString("en-US", { timeZone: "UTC" })}</>}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-start gap-2">
+          <Link href={`/quotes/${quote.id}/print`} target="_blank" className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">
+            Print / PDF
+          </Link>
+          {/* Re-created whenever the quote's contents change, so an old warning clears itself. */}
+          <StatusButtons
+            key={`${quote.status}:${quote.lines.map((l) => `${l.id}/${l.quantities.length}`).join(",")}`}
+            quoteId={quote.id}
+            changes={STATUS_CHANGES[quote.status]}
+          />
+        </div>
+      </div>
+      {!editable && (
+        <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          This quote is {quote.status.toLowerCase()} and locked, so it stays exactly as the customer saw it.
+          {quote.status === "SENT" && " Use “Back to draft” to change it."}
+        </p>
+      )}
+
+      <div className="space-y-4">
+        {quote.lines.map((line) => (
+          <LineCard
+            key={line.id}
+            quoteId={quote.id}
+            line={line}
+            editable={editable}
+            workCenters={workCenters.map((w) => ({ value: w.id, label: `${w.name} (${formatMoney(w.hourlyRate)}/h)` }))}
+          />
+        ))}
+        {quote.lines.length === 0 && <p className="text-slate-600">No parts on this quote yet.</p>}
+        {editable && (
+          parts.length === 0 ? (
+            <p className="text-sm text-slate-600">
+              This customer has no parts yet.{" "}
+              <Link href={`/parts/new?customer=${quote.customerId}`} className="text-blue-700 hover:underline">Add a part</Link>
+            </p>
+          ) : (
+            <AddLineForm quoteId={quote.id} parts={parts.map((p) => ({ value: p.id, label: `${partLabel(p)} — ${p.description}` }))} />
+          )
+        )}
+      </div>
+
+      <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-5">
+        <h2 className="text-lg font-semibold">Notes</h2>
+        {editable ? (
+          <HeaderForm
+            quoteId={quote.id}
+            values={{
+              validUntil: quote.validUntil ? quote.validUntil.toISOString().slice(0, 10) : "",
+              notes: quote.notes ?? "",
+              internalNotes: quote.internalNotes ?? "",
+            }}
+          />
+        ) : (
+          <div className="space-y-2 text-sm">
+            <p><span className="font-medium">For the customer:</span> {quote.notes ?? "—"}</p>
+            <p><span className="font-medium">Internal:</span> {quote.internalNotes ?? "—"}</p>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

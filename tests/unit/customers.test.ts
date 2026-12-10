@@ -106,6 +106,6 @@ describe("customer data isolation", () => {
     const cb = await createCustomer(b, base);
     await expect(
       db.contact.create({ data: { companyId: a.companyId, customerId: cb.id, name: "Bad link" } }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/foreign key/i);
   });
 });

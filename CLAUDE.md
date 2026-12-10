@@ -125,11 +125,18 @@ Online customers, invoices and items later.
   change roles, remove users; tenant isolation layer with tests. 18 logic tests + 3 browser
   tests pass.
 - **Phase 1 step 1 (customers & work centers)** merged to `main` and deployed.
-- **Phase 1 step 2 (parts)** built on branch `phase-1-parts`, awaiting owner's OK to merge:
-  parts belong to a customer; part number + revision unique per customer (case-insensitive);
-  "Create revision" copies a part to a new revision; archive/restore; search by number,
-  description or customer; parts listed on the customer page. 40 logic tests + 9 browser
-  tests pass. Next step: quotes.
+- **Phase 1 step 2 (parts)** merged to `main` and deployed.
+- **Phase 1 step 3 (quotes)** built on branch `phase-1-quotes`, awaiting owner's OK to merge:
+  numbered quotes (Q-1001…) per company; lines = customer's parts; routing steps on work
+  centers (rate copied at the time); material per piece; outside services (per piece + lot
+  charge); markup; quantity breaks with optional price override; cost/margin breakdown;
+  Draft → Sent → Won/Lost (only drafts editable); printable customer copy via the browser's
+  "Save as PDF" (prices only, no costs). Pricing formula lives in
+  `src/server/services/quote-pricing.ts` with hand-checked tests. 56 logic + 11 browser
+  tests pass. Next step: jobs (convert a won quote into a job).
+- Quote gaps to revisit: company address/logo on the printout (needs a company settings
+  page); emailing quotes; copying a quote; editing a step in place (today: remove + re-add);
+  default markup is a fixed 25%.
 - Phase 0 merged to `main` and deployed on Render (2026-12-10):
   https://job-shop-erp.onrender.com (web service + Postgres both reported "success").
   Owner's click-through check of the live site passed. Note: Claude's cloud session
@@ -164,4 +171,7 @@ Online customers, invoices and items later.
 | 2026-12-10 | Customers/contacts: Admin + Office. Work centers: Admin edits, Office views. Shop Floor: neither. |
 | 2026-12-10 | Every part belongs to a customer (shop's own parts: create a customer for the shop). Keeps the database-level same-company link. |
 | 2026-12-10 | Each part revision is its own record, so quotes/jobs keep the revision they were made to. |
+| 2026-12-10 | Quote pricing: setup once per order, run × qty, material × qty, outside (per piece × qty + lot charge); markup on cost; unit price rounded half-up to the cent; total = unit × qty. |
+| 2026-12-10 | Work-center rates are copied onto quote steps when added; sent quotes are locked. |
+| 2026-12-10 | Quote PDF = printable page saved via the browser (no PDF library yet). |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

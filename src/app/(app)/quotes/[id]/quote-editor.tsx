@@ -1,0 +1,325 @@
+"use client";
+
+import { useActionState, type ReactNode } from "react";
+import type { QuoteStatus } from "@/generated/prisma/client";
+import { Field, FormError, FormSuccess, SelectField, SubmitButton, TextAreaField, type FormState } from "@/components/form";
+import { formatMoney } from "@/lib/money";
+import type { QuoteLineView } from "@/server/services/quotes";
+import {
+  addLineAction, addOperationAction, addOutsideAction, addQuantityAction, removeLineAction,
+  removeOperationAction, removeOutsideAction, removeQuantityAction, setOverrideAction,
+  setStatusAction, updateHeaderAction, updateLineCostsAction,
+} from "../actions";
+
+type Action = (prev: FormState, fd: FormData) => Promise<FormState>;
+type Option = { value: string; label: string };
+
+/** A one-button form (remove, status change) that shows its own error. */
+function ActionButton({
+  action, children, confirmText, tone = "plain",
+}: { action: Action; children: ReactNode; confirmText?: string; tone?: "plain" | "danger" | "primary" }) {
+  const [state, formAction, pending] = useActionState(action, undefined);
+  const cls = {
+    plain: "border border-slate-300 bg-white hover:bg-slate-100",
+    danger: "text-red-700 hover:bg-red-50",
+    primary: "bg-blue-700 text-white hover:bg-blue-800",
+  }[tone];
+  return (
+    <form
+      action={formAction}
+      onSubmit={(e) => { if (confirmText && !confirm(confirmText)) e.preventDefault(); }}
+      className="inline-block"
+    >
+      <button disabled={pending} className={`rounded-md px-3 py-1.5 text-sm disabled:opacity-60 ${cls}`}>{children}</button>
+      {state?.error && <p role="alert" className="mt-1 text-sm text-red-700">{state.error}</p>}
+    </form>
+  );
+}
+
+// ---------- header ----------
+
+export function StatusButtons({ quoteId, changes }: { quoteId: string; changes: { to: QuoteStatus; label: string }[] }) {
+  return (
+    <div className="flex flex-wrap items-start gap-2">
+      {changes.map((c) => (
+        <ActionButton key={c.to} action={setStatusAction.bind(null, quoteId, c.to)} tone={c.to === "SENT" ? "primary" : "plain"}>
+          {c.label}
+        </ActionButton>
+      ))}
+    </div>
+  );
+}
+
+export function HeaderForm({
+  quoteId, values,
+}: { quoteId: string; values: { validUntil: string; notes: string; internalNotes: string } }) {
+  const [state, action, pending] = useActionState(updateHeaderAction.bind(null, quoteId), undefined);
+  return (
+    <form action={action} className="space-y-3">
+      <FormError message={state?.error} />
+      <FormSuccess message={state?.ok} />
+      <div className="max-w-xs">
+        <Field label="Valid until" name="validUntil" type="date" defaultValue={values.validUntil} error={state?.fields?.validUntil} />
+      </div>
+      <TextAreaField label="Notes for the customer (printed)" name="notes" defaultValue={values.notes} error={state?.fields?.notes} />
+      <TextAreaField label="Internal notes (not printed)" name="internalNotes" defaultValue={values.internalNotes} error={state?.fields?.internalNotes} />
+      <div className="w-40"><SubmitButton pending={pending}>Save notes</SubmitButton></div>
+    </form>
+  );
+}
+
+export function AddLineForm({ quoteId, parts }: { quoteId: string; parts: Option[] }) {
+  const [state, action, pending] = useActionState(addLineAction.bind(null, quoteId), undefined);
+  return (
+    <form action={action} className="flex flex-wrap items-end gap-3 rounded-lg border border-dashed border-slate-300 bg-white p-4">
+      <div className="min-w-72 flex-1">
+        <SelectField
+          label="Add a part to this quote"
+          name="partId"
+          defaultValue=""
+          error={state?.fields?.partId ?? state?.error}
+          options={[{ value: "", label: "Choose a part…" }, ...parts]}
+        />
+      </div>
+      <div className="w-40"><SubmitButton pending={pending}>Add part</SubmitButton></div>
+    </form>
+  );
+}
+
+// ---------- one line ----------
+
+export function LineCard({
+  quoteId, line, workCenters, editable,
+}: { quoteId: string; line: QuoteLineView; workCenters: Option[]; editable: boolean }) {
+  const label = line.part.revision ? `${line.part.partNumber} Rev ${line.part.revision}` : line.part.partNumber;
+  return (
+    <article className="space-y-5 rounded-lg border border-slate-200 bg-white p-5" data-testid="quote-line">
+      <header className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 className="text-lg font-semibold">{label}</h3>
+          <p className="text-sm text-slate-600">{line.part.description}{line.part.material ? ` · ${line.part.material}` : ""}</p>
+        </div>
+        {editable && (
+          <ActionButton action={removeLineAction.bind(null, quoteId, line.id)} tone="danger" confirmText={`Remove ${label} from this quote?`}>
+            Remove part
+          </ActionButton>
+        )}
+      </header>
+
+      <LineCosts quoteId={quoteId} line={line} editable={editable} />
+      <Operations quoteId={quoteId} line={line} workCenters={workCenters} editable={editable} />
+      <OutsideServices quoteId={quoteId} line={line} editable={editable} />
+      <Pricing quoteId={quoteId} line={line} editable={editable} />
+    </article>
+  );
+}
+
+function LineCosts({ quoteId, line, editable }: { quoteId: string; line: QuoteLineView; editable: boolean }) {
+  const [state, action, pending] = useActionState(updateLineCostsAction.bind(null, quoteId, line.id), undefined);
+  if (!editable) {
+    return (
+      <p className="text-sm">
+        Material: <strong>{formatMoney(line.materialCostPerPiece)}</strong> per piece · Markup: <strong>{line.markupPercent}%</strong>
+      </p>
+    );
+  }
+  return (
+    <form action={action} className="flex flex-wrap items-end gap-3">
+      <div className="w-48">
+        <Field label="Material cost per piece ($)" name="materialCostPerPiece" inputMode="decimal" defaultValue={line.materialCostPerPiece} error={state?.fields?.materialCostPerPiece} />
+      </div>
+      <div className="w-32">
+        <Field label="Markup %" name="markupPercent" inputMode="decimal" defaultValue={line.markupPercent} error={state?.fields?.markupPercent} />
+      </div>
+      <div className="w-32"><SubmitButton pending={pending}>Update</SubmitButton></div>
+      {state?.error && !state.fields && <FormError message={state.error} />}
+      {state?.ok && <span role="status" className="pb-2 text-sm text-green-800">{state.ok}</span>}
+    </form>
+  );
+}
+
+const th = "px-3 py-2 font-medium";
+const td = "px-3 py-2";
+
+function Operations({
+  quoteId, line, workCenters, editable,
+}: { quoteId: string; line: QuoteLineView; workCenters: Option[]; editable: boolean }) {
+  const [state, action, pending] = useActionState(addOperationAction.bind(null, quoteId, line.id), undefined);
+  return (
+    <section className="space-y-2">
+      <h4 className="font-semibold">Routing</h4>
+      {line.operations.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-slate-50 text-slate-600">
+              <tr>
+                <th className={th}>Seq</th><th className={th}>Work center</th><th className={th}>Description</th>
+                <th className={`${th} text-right`}>Setup hrs</th><th className={`${th} text-right`}>Run min/pc</th>
+                <th className={`${th} text-right`}>Rate</th>{editable && <th className={th} />}
+              </tr>
+            </thead>
+            <tbody>
+              {line.operations.map((o) => (
+                <tr key={o.id} className="border-t border-slate-100" data-testid="operation-row">
+                  <td className={td}>{o.sequence}</td>
+                  <td className={td}>{o.workCenter.name}</td>
+                  <td className={td}>{o.description ?? "—"}</td>
+                  <td className={`${td} text-right tabular-nums`}>{o.setupHours}</td>
+                  <td className={`${td} text-right tabular-nums`}>{o.runMinutesPerPiece}</td>
+                  <td className={`${td} text-right tabular-nums`}>{formatMoney(o.hourlyRate)}/h</td>
+                  {editable && (
+                    <td className={`${td} text-right`}>
+                      <ActionButton action={removeOperationAction.bind(null, quoteId, o.id)} tone="danger">Remove</ActionButton>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {line.operations.length === 0 && <p className="text-sm text-slate-600">No steps yet.</p>}
+      {editable && (
+        workCenters.length === 0 ? (
+          <p className="text-sm text-slate-600">An Admin needs to add work centers before steps can be added.</p>
+        ) : (
+          <form action={action} key={line.operations.length} className="grid items-end gap-3 sm:grid-cols-[2fr_2fr_1fr_1fr_auto]">
+            <SelectField label="Work center" name="workCenterId" defaultValue="" error={state?.fields?.workCenterId}
+              options={[{ value: "", label: "Choose…" }, ...workCenters]} />
+            <Field label="Step description" name="description" placeholder="e.g. Mill op 1" error={state?.fields?.description} />
+            <Field label="Setup hours" name="setupHours" inputMode="decimal" placeholder="0" error={state?.fields?.setupHours} />
+            <Field label="Run min/pc" name="runMinutesPerPiece" inputMode="decimal" placeholder="0" error={state?.fields?.runMinutesPerPiece} />
+            <div className="w-32"><SubmitButton pending={pending}>Add step</SubmitButton></div>
+            {state?.error && !state.fields && <div className="sm:col-span-5"><FormError message={state.error} /></div>}
+          </form>
+        )
+      )}
+    </section>
+  );
+}
+
+function OutsideServices({ quoteId, line, editable }: { quoteId: string; line: QuoteLineView; editable: boolean }) {
+  const [state, action, pending] = useActionState(addOutsideAction.bind(null, quoteId, line.id), undefined);
+  if (!editable && line.outside.length === 0) return null;
+  return (
+    <section className="space-y-2">
+      <h4 className="font-semibold">Outside services</h4>
+      {line.outside.length > 0 && (
+        <table className="w-full text-left text-sm">
+          <thead className="bg-slate-50 text-slate-600">
+            <tr>
+              <th className={th}>Service</th><th className={th}>Vendor</th>
+              <th className={`${th} text-right`}>Per piece</th><th className={`${th} text-right`}>Lot charge</th>
+              {editable && <th className={th} />}
+            </tr>
+          </thead>
+          <tbody>
+            {line.outside.map((o) => (
+              <tr key={o.id} className="border-t border-slate-100" data-testid="outside-row">
+                <td className={td}>{o.description}</td>
+                <td className={td}>{o.vendor ?? "—"}</td>
+                <td className={`${td} text-right tabular-nums`}>${o.costPerPiece}</td>
+                <td className={`${td} text-right tabular-nums`}>{formatMoney(o.lotCharge)}</td>
+                {editable && (
+                  <td className={`${td} text-right`}>
+                    <ActionButton action={removeOutsideAction.bind(null, quoteId, o.id)} tone="danger">Remove</ActionButton>
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {editable && (
+        <form action={action} key={line.outside.length} className="grid items-end gap-3 sm:grid-cols-[2fr_2fr_1fr_1fr_auto]">
+          <Field label="Service" name="description" placeholder="e.g. Anodize black" error={state?.fields?.description} />
+          <Field label="Vendor" name="vendor" error={state?.fields?.vendor} />
+          <Field label="Cost per piece ($)" name="costPerPiece" inputMode="decimal" placeholder="0" error={state?.fields?.costPerPiece} />
+          <Field label="Lot charge ($)" name="lotCharge" inputMode="decimal" placeholder="0" error={state?.fields?.lotCharge} />
+          <div className="w-36"><SubmitButton pending={pending}>Add service</SubmitButton></div>
+          {state?.error && !state.fields && <div className="sm:col-span-5"><FormError message={state.error} /></div>}
+        </form>
+      )}
+    </section>
+  );
+}
+
+function OverrideForm({ quoteId, q }: { quoteId: string; q: QuoteLineView["quantities"][number] }) {
+  const [state, action, pending] = useActionState(setOverrideAction.bind(null, quoteId, q.id), undefined);
+  return (
+    <form action={action} className="flex items-center justify-end gap-1">
+      <input
+        name="unitPriceOverride"
+        defaultValue={q.unitPriceOverride ?? ""}
+        placeholder="auto"
+        inputMode="decimal"
+        aria-label={`Price override for quantity ${q.quantity}`}
+        className="w-24 rounded-md border border-slate-300 px-2 py-1 text-right"
+      />
+      <button disabled={pending} className="rounded-md border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100">Set</button>
+      {(state?.error || state?.fields) && (
+        <span role="alert" className="text-xs text-red-700">{state.error ?? Object.values(state.fields ?? {})[0]}</span>
+      )}
+    </form>
+  );
+}
+
+function Pricing({ quoteId, line, editable }: { quoteId: string; line: QuoteLineView; editable: boolean }) {
+  const [state, action, pending] = useActionState(addQuantityAction.bind(null, quoteId, line.id), undefined);
+  return (
+    <section className="space-y-2">
+      <h4 className="font-semibold">Quantities &amp; pricing</h4>
+      {line.quantities.length === 0 ? (
+        <p className="text-sm text-slate-600">Add the quantities the customer asked for to see prices.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 text-right text-slate-600">
+              <tr>
+                <th className={th}>Qty</th><th className={th}>Material</th><th className={th}>Setup</th><th className={th}>Run</th>
+                <th className={th}>Outside</th><th className={th}>Cost</th><th className={th}>Unit price</th>
+                <th className={th}>Total</th><th className={th}>Margin</th>
+                {editable && <th className={th}>Price override</th>}{editable && <th className={th} />}
+              </tr>
+            </thead>
+            <tbody className="text-right tabular-nums">
+              {line.quantities.map((q) => (
+                <tr key={q.id} className="border-t border-slate-100" data-testid="price-row">
+                  <td className={`${td} font-medium`}>{q.quantity.toLocaleString("en-US")}</td>
+                  <td className={td}>{formatMoney(q.price.material)}</td>
+                  <td className={td}>{formatMoney(q.price.setup)}</td>
+                  <td className={td}>{formatMoney(q.price.run)}</td>
+                  <td className={td}>{formatMoney(q.price.outside)}</td>
+                  <td className={td}>{formatMoney(q.price.cost)}</td>
+                  <td className={`${td} font-semibold`}>
+                    {formatMoney(q.price.unitPrice)}
+                    {q.price.overridden && <span className="block text-xs font-normal text-slate-500">calc. {formatMoney(q.price.calculatedUnitPrice)}</span>}
+                  </td>
+                  <td className={`${td} font-semibold`}>{formatMoney(q.price.total)}</td>
+                  <td className={`${td} ${q.price.marginPercent && Number(q.price.marginPercent) < 0 ? "text-red-700" : ""}`}>
+                    {q.price.marginPercent === null ? "—" : `${q.price.marginPercent}%`}
+                  </td>
+                  {editable && <td className={td}><OverrideForm quoteId={quoteId} q={q} /></td>}
+                  {editable && (
+                    <td className={td}>
+                      <ActionButton action={removeQuantityAction.bind(null, quoteId, q.id)} tone="danger">Remove</ActionButton>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {editable && (
+        <form action={action} key={line.quantities.length} className="flex flex-wrap items-end gap-3">
+          <div className="w-36">
+            <Field label="Add quantity" name="quantity" inputMode="numeric" placeholder="e.g. 25" error={state?.fields?.quantity} />
+          </div>
+          <div className="w-40"><SubmitButton pending={pending}>Add quantity</SubmitButton></div>
+          {state?.error && !state.fields && <FormError message={state.error} />}
+        </form>
+      )}
+    </section>
+  );
+}

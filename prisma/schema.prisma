@@ -24,6 +24,11 @@ model Company {
   contacts    Contact[]
   workCenters WorkCenter[]
   parts       Part[]
+  quotes      Quote[]
+  quoteLines  QuoteLine[]
+  quoteOps    QuoteOperation[]
+  quoteOsps   QuoteOutsideService[]
+  quoteQtys   QuoteQuantity[]
 }
 
 /// A person who can sign in. A user reaches company data only through a Membership.
@@ -118,6 +123,7 @@ model Customer {
   company  Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   contacts Contact[]
   parts    Part[]
+  quotes   Quote[]
 
   @@unique([companyId, name])
   @@unique([companyId, id]) // lets child rows prove they belong to the same company
@@ -155,7 +161,8 @@ model WorkCenter {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company  Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  quoteOps QuoteOperation[]
 
   @@unique([companyId, name])
   @@unique([companyId, id])
@@ -177,9 +184,120 @@ model Part {
   updatedAt   DateTime @updatedAt
 
   company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  customer Customer @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
+  customer   Customer    @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
+  quoteLines QuoteLine[]
 
   @@unique([companyId, customerId, partNumber, revision])
   @@unique([companyId, id])
   @@index([companyId, partNumber])
+}
+
+enum QuoteStatus {
+  DRAFT
+  SENT
+  WON
+  LOST
+}
+
+/// A price quote to a customer. Only editable while DRAFT, so a sent quote
+/// stays exactly as the customer saw it.
+model Quote {
+  id            String      @id @default(cuid())
+  companyId     String
+  number        Int // per-company sequence: Q-1001, Q-1002, ...
+  customerId    String
+  status        QuoteStatus @default(DRAFT)
+  validUntil    DateTime?   @db.Date
+  notes         String? // printed on the quote
+  internalNotes String? // never printed
+  sentAt        DateTime?
+  decidedAt     DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  company  Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer Customer    @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
+  lines    QuoteLine[]
+
+  @@unique([companyId, number])
+  @@unique([companyId, id])
+  @@index([companyId, status])
+}
+
+/// One part on a quote, with its costing inputs.
+model QuoteLine {
+  id                   String   @id @default(cuid())
+  companyId            String
+  quoteId              String
+  partId               String
+  sortOrder            Int
+  materialCostPerPiece Decimal  @default(0) @db.Decimal(12, 4)
+  markupPercent        Decimal  @default(25) @db.Decimal(6, 2)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  company    Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  quote      Quote                 @relation(fields: [companyId, quoteId], references: [companyId, id], onDelete: Cascade)
+  part       Part                  @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
+  operations QuoteOperation[]
+  outside    QuoteOutsideService[]
+  quantities QuoteQuantity[]
+
+  @@unique([companyId, id])
+  @@index([companyId, quoteId])
+}
+
+/// A step on a work center. The hourly rate is copied from the work center when
+/// the step is added, so later rate changes don't alter existing quotes.
+model QuoteOperation {
+  id                 String   @id @default(cuid())
+  companyId          String
+  quoteLineId        String
+  workCenterId       String
+  sequence           Int
+  description        String?
+  setupHours         Decimal  @db.Decimal(8, 2)
+  runMinutesPerPiece Decimal  @db.Decimal(10, 2)
+  hourlyRate         Decimal  @db.Decimal(10, 2)
+  createdAt          DateTime @default(now())
+
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  line       QuoteLine  @relation(fields: [companyId, quoteLineId], references: [companyId, id], onDelete: Cascade)
+  workCenter WorkCenter @relation(fields: [companyId, workCenterId], references: [companyId, id], onDelete: NoAction)
+
+  @@index([companyId, quoteLineId])
+}
+
+/// Work sent to a vendor (plating, heat treat, ...).
+model QuoteOutsideService {
+  id           String   @id @default(cuid())
+  companyId    String
+  quoteLineId  String
+  description  String
+  vendor       String?
+  costPerPiece Decimal  @db.Decimal(12, 4)
+  lotCharge    Decimal  @default(0) @db.Decimal(10, 2) // fixed charge per order, e.g. a minimum
+  createdAt    DateTime @default(now())
+
+  company Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  line    QuoteLine @relation(fields: [companyId, quoteLineId], references: [companyId, id], onDelete: Cascade)
+
+  @@index([companyId, quoteLineId])
+}
+
+/// A quantity the customer wants priced (price breaks). The price is calculated;
+/// unitPriceOverride lets the estimator set a rounder number.
+model QuoteQuantity {
+  id                String   @id @default(cuid())
+  companyId         String
+  quoteLineId       String
+  quantity          Int
+  unitPriceOverride Decimal? @db.Decimal(12, 2)
+  createdAt         DateTime @default(now())
+
+  company Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  line    QuoteLine @relation(fields: [companyId, quoteLineId], references: [companyId, id], onDelete: Cascade)
+
+  @@unique([quoteLineId, quantity])
+  @@index([companyId, quoteLineId])
 }
