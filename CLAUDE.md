@@ -49,6 +49,9 @@ and business decisions.
 - **Test site (staging):** a second web service + database in `render.yaml`
   (`job-shop-erp-staging`, ~$13/month), deployed from the `staging` branch, with a yellow
   "TEST SITE" banner (`APP_ENV=staging`) and hidden from search engines. Separate data.
+  Note: GitHub's deployment records for the test site show ref `main` and an old commit even
+  when it deployed `staging` correctly (owner confirmed 2026-12-10), so don't rely on them for
+  the test site; ask the owner to look at the site instead.
 - **Later:** Stripe for subscriptions; QuickBooks Online API for accounting sync.
 
 ## How the code is organized
