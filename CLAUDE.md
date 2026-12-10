@@ -41,7 +41,9 @@ and business decisions.
   Roles per company: Admin, Office, Shop Floor.
 - **Styling:** Tailwind CSS. Must work on a shop-floor tablet.
 - **Tests:** Vitest (logic) and Playwright (clicking through the app).
-- **Hosting:** owner to choose (see "Open decisions").
+- **Hosting:** Render, defined in `render.yaml` (web service "starter" + Postgres 16
+  "basic-256mb", Ohio region). Every push to `main` deploys; database migrations run
+  automatically before each new version goes live (`preDeployCommand`).
 - **Later:** Stripe for subscriptions; QuickBooks Online API for accounting sync.
 
 ## How the code is organized
@@ -116,7 +118,8 @@ Online customers, invoices and items later.
   sign-up creates a company + Admin; log in/out; Admins add users with a starting password,
   change roles, remove users; tenant isolation layer with tests. 18 logic tests + 3 browser
   tests pass.
-- Phase 0 remaining: hosting choice and first deployment.
+- Phase 0 merged to `main`. Remaining: owner creates the Render account and imports the
+  Blueprint (steps in README "Deploy to Render"); then Claude checks the live site.
 - Known limits, planned for later: no password reset or email invitations yet (needs an
   email service); no login rate limiting yet (add before launch); a user belongs to one
   company in practice (no company switcher); Postgres row-level security still to add
@@ -127,8 +130,6 @@ Online customers, invoices and items later.
 
 ## Open decisions
 
-- **Hosting.** Recommendation: Render (app + Postgres on one bill, a normal always-on server,
-  roughly $15–35/month to start). Alternative: Vercel + Neon. Owner to choose.
 - **Product name.** "Job Shop ERP" is a placeholder.
 
 ## Decision log
@@ -143,4 +144,5 @@ Online customers, invoices and items later.
 | 2026-12-10 | Versions: Next.js 16 (Cache Components on), Prisma 7.10 (stable; 8.x was only a release candidate). |
 | 2026-12-10 | Auth built on the Next.js guide's pattern rather than an auth library, to keep full control of the company/role model. |
 | 2026-12-10 | Tenant isolation enforced in code by `tenantDb`; Postgres row-level security added before launch. |
+| 2026-12-10 | Hosting: Render (app + Postgres on one bill). |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |
