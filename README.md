@@ -21,3 +21,13 @@ See [CLAUDE.md](CLAUDE.md) for the plan, rules, code layout and commands.
 4. The first deploy takes a few minutes. Render then shows the site address (ending in `.onrender.com`).
 
 After that, every push to `main` deploys automatically.
+
+## Test site (staging)
+
+`render.yaml` also defines a test site, `job-shop-erp-staging`, with its own database
+`job-shop-erp-staging-db`. It deploys every push to the `staging` branch and shows a yellow
+"TEST SITE" banner (it sets `APP_ENV=staging`). Testers sign up their own test companies there;
+its data is separate from the live site and may be wiped.
+
+If Render doesn't create it on its own after `render.yaml` changes, open the Blueprint in the
+Render dashboard and press **Manual Sync**, then approve the new resources.

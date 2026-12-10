@@ -42,8 +42,11 @@ and business decisions.
 - **Styling:** Tailwind CSS. Must work on a shop-floor tablet.
 - **Tests:** Vitest (logic) and Playwright (clicking through the app).
 - **Hosting:** Render, defined in `render.yaml` (web service "starter" + Postgres 16
-  "basic-256mb", Ohio region). Every push to `main` deploys; database migrations run
-  automatically before each new version goes live (`preDeployCommand`).
+  "basic-256mb", Ohio region). Every push to `main` deploys the live site; database migrations
+  run automatically before each new version goes live (`preDeployCommand`).
+- **Test site (staging):** a second web service + database in `render.yaml`
+  (`job-shop-erp-staging`, ~$13/month), deployed from the `staging` branch, with a yellow
+  "TEST SITE" banner (`APP_ENV=staging`) and hidden from search engines. Separate data.
 - **Later:** Stripe for subscriptions; QuickBooks Online API for accounting sync.
 
 ## How the code is organized
@@ -145,13 +148,14 @@ Online customers, invoices and items later.
   slips; several of one customer's jobs per shipment, partial quantities; ship-to copied from
   the customer; "Final" closes a job short; jobs become Shipped automatically; Void reverses;
   printable packing slip without prices. Admin + Office ship; Shop Floor views and prints.
-- **Phase 1 step 7 (dashboard)** built on branch `phase-1-dashboard`, awaiting owner's OK to
-  merge. This completes version 1. Tiles: late jobs, due in the next 7 days, jobs in
-  progress, steps ready to work (everyone); ready to ship, open order value (still to ship
-  on open jobs at the agreed price), shipped this month ($ and shipment count), open quotes
-  with sent/draft value (Admin + Office only). Lists: late jobs, due this week, ready to ship
-  (with Ship button), sent quotes waiting on the customer (oldest first). Shop Floor sees no
-  money or quotes. 91 logic + 21 browser tests pass.
+- **Phase 1 step 7 (dashboard)** merged to `main`. **Version 1 (Quote → Job → Ship) is complete
+  and live** (2026-12-10). Dashboard tiles: late jobs, due in the next 7 days, jobs in progress,
+  steps ready (everyone); ready to ship, open order value, shipped this month, open quotes
+  (Admin + Office). Shop Floor sees no money or quotes. 91 logic + 21 browser tests.
+- **Test site** added to `render.yaml` with a `staging` branch (2026-12-10), for the owner's
+  ERP testers. Next suggested work: company settings page (address/logo on quotes and packing
+  slips, time zone, default markup); then pre-launch items (password reset + email
+  invitations, login rate limiting, Postgres row-level security, security review).
 - Shipping gaps to revisit: company address/logo on the packing slip (same company
   settings page as quotes); shipping can't be done by Shop Floor users; no shipping labels
   or carrier integration; no invoice from a shipment yet (invoicing is Phase 4).
@@ -204,4 +208,5 @@ Online customers, invoices and items later.
 | 2026-12-10 | Ship-to address is copied onto each shipment so old packing slips never change. Packing slips carry no prices. |
 | 2026-12-10 | Admin + Office create/void shipments; Shop Floor can view shipments and print packing slips. |
 | 2026-12-10 | Dashboard money figures: open order value = unshipped pieces × agreed job price; shipped this month = shipped pieces × job price by ship date (calendar month, UTC). Shop Floor sees no money. |
+| 2026-12-10 | Test site on Render (~$13/month, owner approved), deployed from the `staging` branch, separate database. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |
