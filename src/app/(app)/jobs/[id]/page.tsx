@@ -1,0 +1,129 @@
+import Link from "next/link";
+import { requireAuth } from "@/server/auth/current";
+import { hasRole } from "@/server/auth/permissions";
+import { getJob, jobNumberLabel } from "@/server/services/jobs";
+import { partLabel } from "@/server/services/parts";
+import { quoteNumberLabel } from "@/server/services/quotes";
+import { listWorkCenters } from "@/server/services/work-centers";
+import { UserFacingError } from "@/server/services/errors";
+import { formatMoney } from "@/lib/money";
+import { fmtDue, JobStatusBadge, LateBadge } from "../job-badges";
+import { AddStepForm, JobDetailsForm, JobStatusButtons, RemoveStepButton } from "./job-editor";
+
+export const metadata = { title: "Job — Job Shop ERP" };
+
+const STEP_STATUS = { PENDING: "Not started", IN_PROGRESS: "In progress", DONE: "Done" } as const;
+
+export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAuth();
+  const { id } = await params;
+  let job;
+  try {
+    job = await getJob(auth, id);
+  } catch (e) {
+    if (e instanceof UserFacingError) {
+      return <p>Job not found. <Link href="/jobs" className="text-blue-700 hover:underline">Back to jobs</Link></p>;
+    }
+    throw e;
+  }
+  const canManage = hasRole(auth, "ADMIN", "OFFICE");
+  const changeable = canManage && job.status !== "SHIPPED" && job.status !== "CANCELLED";
+  const workCenters = changeable ? await listWorkCenters(auth) : [];
+
+  return (
+    <div className="space-y-6">
+      <Link href="/jobs" className="text-sm text-blue-700 hover:underline">← Jobs</Link>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="flex flex-wrap items-center gap-3 text-2xl font-semibold">
+            {jobNumberLabel(job.number)} <JobStatusBadge status={job.status} /> {job.late && <LateBadge />}
+          </h1>
+          <p className="text-lg">{partLabel(job.part)} — {job.part.description}</p>
+          <p className="text-slate-600">
+            {canManage ? <Link href={`/customers/${job.customer.id}`} className="text-blue-700 hover:underline">{job.customer.name}</Link> : job.customer.name}
+            {job.quote && canManage && (
+              <> · from <Link href={`/quotes/${job.quote.id}`} className="text-blue-700 hover:underline">{quoteNumberLabel(job.quote.number)}</Link></>
+            )}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-start gap-2">
+          <Link href={`/jobs/${job.id}/print`} target="_blank" className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">
+            Print traveler
+          </Link>
+          {canManage && (
+            <JobStatusButtons jobId={job.id} canCancel={changeable} canReopen={job.status === "CANCELLED"} />
+          )}
+        </div>
+      </div>
+
+      <dl className="grid gap-4 rounded-lg border border-slate-200 bg-white p-5 sm:grid-cols-4">
+        <div><dt className="text-sm text-slate-500">Quantity</dt><dd className="text-lg font-semibold">{job.quantity.toLocaleString("en-US")}</dd></div>
+        <div><dt className="text-sm text-slate-500">Due</dt><dd className={`text-lg font-semibold ${job.late ? "text-red-700" : ""}`}>{fmtDue(job.dueDate)}</dd></div>
+        <div><dt className="text-sm text-slate-500">Material</dt><dd className="text-lg">{job.part.material ?? "—"}</dd></div>
+        {canManage ? (
+          <div>
+            <dt className="text-sm text-slate-500">Price</dt>
+            <dd className="text-lg font-semibold">{formatMoney(job.unitPrice!)} each · {formatMoney(job.total!)}</dd>
+          </div>
+        ) : (
+          <div><dt className="text-sm text-slate-500">Customer PO</dt><dd className="text-lg">{job.customerPo ?? "—"}</dd></div>
+        )}
+      </dl>
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">Routing</h2>
+        {job.operations.length === 0 ? (
+          <p className="text-slate-600">No steps yet.</p>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-slate-600">
+                <tr>
+                  <th className="px-4 py-2 font-medium">Seq</th>
+                  <th className="px-4 py-2 font-medium">Where</th>
+                  <th className="px-4 py-2 font-medium">Description</th>
+                  <th className="px-4 py-2 text-right font-medium">Setup hrs</th>
+                  <th className="px-4 py-2 text-right font-medium">Run min/pc</th>
+                  <th className="px-4 py-2 font-medium">Status</th>
+                  {changeable && <th className="px-4 py-2" />}
+                </tr>
+              </thead>
+              <tbody>
+                {job.operations.map((o) => (
+                  <tr key={o.id} className="border-t border-slate-100" data-testid="job-step-row">
+                    <td className="px-4 py-2">{o.sequence}</td>
+                    <td className="px-4 py-2">
+                      {o.kind === "OUTSIDE" ? <>Outside{o.vendor ? `: ${o.vendor}` : ""}</> : o.workCenter?.name}
+                    </td>
+                    <td className="px-4 py-2">{o.description ?? "—"}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{o.kind === "OUTSIDE" ? "—" : o.setupHours}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{o.kind === "OUTSIDE" ? "—" : o.runMinutesPerPiece}</td>
+                    <td className="px-4 py-2">{STEP_STATUS[o.status]}</td>
+                    {changeable && (
+                      <td className="px-4 py-2 text-right">{o.status === "PENDING" && <RemoveStepButton jobId={job.id} opId={o.id} />}</td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {changeable && (
+          <AddStepForm jobId={job.id} workCenters={workCenters.map((w) => ({ value: w.id, label: w.name }))} />
+        )}
+      </section>
+
+      {changeable ? (
+        <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-5">
+          <h2 className="text-lg font-semibold">Details</h2>
+          <JobDetailsForm
+            jobId={job.id}
+            values={{ dueDate: job.dueDate.toISOString().slice(0, 10), customerPo: job.customerPo ?? "", notes: job.notes ?? "" }}
+          />
+        </section>
+      ) : (
+        job.notes && <p className="whitespace-pre-line"><span className="font-medium">Notes:</span> {job.notes}</p>
+      )}
+    </div>
+  );
+}

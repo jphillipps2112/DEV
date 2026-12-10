@@ -9,6 +9,8 @@ import { formatMoney } from "@/lib/money";
 import { NoAccess } from "@/components/ui";
 import { QuoteStatusBadge } from "../status-badge";
 import { AddLineForm, HeaderForm, LineCard, StatusButtons } from "./quote-editor";
+import { ConvertQuoteForm } from "./convert-form";
+import { jobNumberLabel, jobsForQuote } from "@/server/services/jobs";
 
 export const metadata = { title: "Quote — Job Shop ERP" };
 
@@ -30,6 +32,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
     throw e;
   }
   const editable = quote.status === "DRAFT";
+  const jobs = quote.status === "WON" ? await jobsForQuote(auth, quote.id) : [];
   const [parts, workCenters] = editable
     ? await Promise.all([listParts(auth, { customerId: quote.customerId }), listWorkCenters(auth)])
     : [[], []];
@@ -64,6 +67,32 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
           This quote is {quote.status.toLowerCase()} and locked, so it stays exactly as the customer saw it.
           {quote.status === "SENT" && " Use “Back to draft” to change it."}
         </p>
+      )}
+
+      {quote.status === "WON" && (
+        <section className="space-y-4 rounded-lg border-2 border-green-200 bg-green-50/40 p-5">
+          <h2 className="text-lg font-semibold">Create jobs</h2>
+          {jobs.length > 0 && (
+            <p className="text-sm" data-testid="quote-jobs">
+              Jobs already created from this quote:{" "}
+              {jobs.map((j, i) => (
+                <span key={j.id}>
+                  {i > 0 && ", "}
+                  <Link href={`/jobs/${j.id}`} className="text-blue-700 hover:underline">{jobNumberLabel(j.number)}</Link>
+                  {` (${j.part.partNumber} × ${j.quantity})`}
+                </span>
+              ))}
+            </p>
+          )}
+          <ConvertQuoteForm
+            quoteId={quote.id}
+            lines={quote.lines.map((l) => ({
+              id: l.id,
+              label: l.part.revision ? `${l.part.partNumber} Rev ${l.part.revision}` : l.part.partNumber,
+              quantities: l.quantities.map((q) => ({ quantity: q.quantity, unitPrice: q.price.unitPrice })),
+            }))}
+          />
+        </section>
       )}
 
       <div className="space-y-4">

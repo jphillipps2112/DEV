@@ -1,5 +1,6 @@
 import type React from "react";
 import type { InputHTMLAttributes, ReactNode } from "react";
+import { useId } from "react";
 
 export type FormState = { error?: string; fields?: Record<string, string>; ok?: string } | undefined;
 
@@ -55,16 +56,18 @@ export function SelectField({
   error?: string;
   options: { value: string; label: string }[];
 }) {
+  const autoId = useId();
+  const id = props.id ?? autoId;
   return (
-    <label className="block space-y-1">
-      <span className="text-sm font-medium text-slate-700">{label}</span>
-      <select {...props} aria-invalid={error ? true : undefined} className={inputClass}>
+    <div className="block space-y-1">
+      <label htmlFor={id} className="block text-sm font-medium text-slate-700">{label}</label>
+      <select {...props} id={id} aria-invalid={error ? true : undefined} className={inputClass}>
         {options.map((o) => (
           <option key={o.value} value={o.value}>{o.label}</option>
         ))}
       </select>
       {error && <span className="text-sm text-red-700">{error}</span>}
-    </label>
+    </div>
   );
 }
 

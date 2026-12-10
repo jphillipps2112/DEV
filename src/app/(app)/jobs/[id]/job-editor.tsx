@@ -1,0 +1,80 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import { ActionButton } from "@/components/action-button";
+import { Field, FormError, FormSuccess, SelectField, SubmitButton, TextAreaField } from "@/components/form";
+import { addJobOperationAction, cancelJobAction, removeJobOperationAction, reopenJobAction, updateJobDetailsAction } from "../actions";
+
+export function JobStatusButtons({ jobId, canCancel, canReopen }: { jobId: string; canCancel: boolean; canReopen: boolean }) {
+  return (
+    <div className="flex gap-2">
+      {canCancel && (
+        <ActionButton action={cancelJobAction.bind(null, jobId)} confirmText="Cancel this job?">Cancel job</ActionButton>
+      )}
+      {canReopen && <ActionButton action={reopenJobAction.bind(null, jobId)}>Reopen job</ActionButton>}
+    </div>
+  );
+}
+
+export function JobDetailsForm({
+  jobId, values,
+}: { jobId: string; values: { dueDate: string; customerPo: string; notes: string } }) {
+  const [state, action, pending] = useActionState(updateJobDetailsAction.bind(null, jobId), undefined);
+  return (
+    <form action={action} className="space-y-3">
+      <FormError message={state?.fields ? undefined : state?.error} />
+      <FormSuccess message={state?.ok} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Due date" name="dueDate" type="date" required defaultValue={values.dueDate} error={state?.fields?.dueDate} />
+        <Field label="Customer PO" name="customerPo" defaultValue={values.customerPo} error={state?.fields?.customerPo} />
+      </div>
+      <TextAreaField label="Notes (printed on the traveler)" name="notes" defaultValue={values.notes} error={state?.fields?.notes} />
+      <div className="w-40"><SubmitButton pending={pending}>Save</SubmitButton></div>
+    </form>
+  );
+}
+
+export function RemoveStepButton({ jobId, opId }: { jobId: string; opId: string }) {
+  return (
+    <ActionButton action={removeJobOperationAction.bind(null, jobId, opId)} tone="danger">Remove</ActionButton>
+  );
+}
+
+export function AddStepForm({ jobId, workCenters }: { jobId: string; workCenters: { value: string; label: string }[] }) {
+  const [state, action, pending] = useActionState(addJobOperationAction.bind(null, jobId), undefined);
+  const [kind, setKind] = useState<"WORK_CENTER" | "OUTSIDE">("WORK_CENTER");
+  const err = (k: string) => state?.fields?.[k];
+  return (
+    <form action={action} key={state?.ok ?? JSON.stringify(state)} className="space-y-3 rounded-lg border border-dashed border-slate-300 p-4">
+      <fieldset className="flex gap-4 text-sm">
+        <legend className="mb-1 font-medium">Add a step</legend>
+        <label className="flex items-center gap-2">
+          <input type="radio" name="kind" value="WORK_CENTER" checked={kind === "WORK_CENTER"} onChange={() => setKind("WORK_CENTER")} />
+          In-house work center
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="radio" name="kind" value="OUTSIDE" checked={kind === "OUTSIDE"} onChange={() => setKind("OUTSIDE")} />
+          Outside service
+        </label>
+      </fieldset>
+      {state?.error && !state.fields && <FormError message={state.error} />}
+      {kind === "WORK_CENTER" ? (
+        <div className="grid items-end gap-3 sm:grid-cols-[2fr_2fr_1fr_1fr]">
+          <SelectField label="Work center" name="workCenterId" defaultValue="" error={err("workCenterId")}
+            options={[{ value: "", label: "Choose…" }, ...workCenters]} />
+          <Field label="Step description" name="description" error={err("description")} />
+          <Field label="Setup hours" name="setupHours" inputMode="decimal" placeholder="0" error={err("setupHours")} />
+          <Field label="Run min/pc" name="runMinutesPerPiece" inputMode="decimal" placeholder="0" error={err("runMinutesPerPiece")} />
+        </div>
+      ) : (
+        <div className="grid items-end gap-3 sm:grid-cols-2">
+          <Field label="Service" name="description" placeholder="e.g. Heat treat" error={err("description")} />
+          <Field label="Vendor" name="vendor" error={err("vendor")} />
+          <input type="hidden" name="setupHours" value="" />
+          <input type="hidden" name="runMinutesPerPiece" value="" />
+        </div>
+      )}
+      <div className="w-36"><SubmitButton pending={pending}>Add step</SubmitButton></div>
+    </form>
+  );
+}
