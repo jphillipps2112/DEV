@@ -4,7 +4,7 @@ export const unique = () => `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 
 // Next.js keeps recently visited pages hidden in the page, so target forms by their submit button.
 export const formWith = (page: Page, button: string | RegExp) =>
-  page.locator("form").filter({ has: page.getByRole("button", { name: button }), visible: true });
+  page.locator("form").filter({ has: page.getByRole("button", { name: button, exact: true }), visible: true });
 
 /** Signs up a fresh company in its own browser context and returns the logged-in page. */
 export async function signUpCompany(browser: Browser, name = "Acme") {

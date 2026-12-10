@@ -9,10 +9,11 @@ import { UserFacingError } from "@/server/services/errors";
 import { formatMoney } from "@/lib/money";
 import { fmtDue, JobStatusBadge, LateBadge } from "../job-badges";
 import { AddStepForm, JobDetailsForm, JobStatusButtons, RemoveStepButton } from "./job-editor";
+import { StepControls } from "../../shop-floor/step-controls";
+import { STEP_STATUS_LABELS, suggestedQuantity } from "@/server/services/shop-floor";
 
 export const metadata = { title: "Job — Job Shop ERP" };
 
-const STEP_STATUS = { PENDING: "Not started", IN_PROGRESS: "In progress", DONE: "Done" } as const;
 
 export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAuth();
@@ -29,6 +30,8 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   const canManage = hasRole(auth, "ADMIN", "OFFICE");
   const changeable = canManage && job.status !== "SHIPPED" && job.status !== "CANCELLED";
   const workCenters = changeable ? await listWorkCenters(auth) : [];
+  // Anyone (including Shop Floor) can work the steps until the job ships or is cancelled.
+  const workable = job.status !== "SHIPPED" && job.status !== "CANCELLED";
 
   return (
     <div className="space-y-6">
@@ -84,7 +87,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                   <th className="px-4 py-2 font-medium">Description</th>
                   <th className="px-4 py-2 text-right font-medium">Setup hrs</th>
                   <th className="px-4 py-2 text-right font-medium">Run min/pc</th>
-                  <th className="px-4 py-2 font-medium">Status</th>
+                  <th className="px-4 py-2 font-medium">Progress</th>
                   {changeable && <th className="px-4 py-2" />}
                 </tr>
               </thead>
@@ -98,7 +101,21 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                     <td className="px-4 py-2">{o.description ?? "—"}</td>
                     <td className="px-4 py-2 text-right tabular-nums">{o.kind === "OUTSIDE" ? "—" : o.setupHours}</td>
                     <td className="px-4 py-2 text-right tabular-nums">{o.kind === "OUTSIDE" ? "—" : o.runMinutesPerPiece}</td>
-                    <td className="px-4 py-2">{STEP_STATUS[o.status]}</td>
+                    <td className="px-4 py-2">
+                      {workable ? (
+                        <StepControls
+                          key={`${o.id}-${o.status}-${o.quantityDone}`}
+                          jobId={job.id}
+                          step={{ ...o, suggestedQuantity: suggestedQuantity(job.operations, o.id, job.quantity) }}
+                        />
+                      ) : (
+                        <>
+                          {STEP_STATUS_LABELS[o.status]}
+                          {o.status !== "PENDING" && ` · ${o.quantityDone} pcs`}
+                          {o.completedByName && ` · ${o.completedByName}`}
+                        </>
+                      )}
+                    </td>
                     {changeable && (
                       <td className="px-4 py-2 text-right">{o.status === "PENDING" && <RemoveStepButton jobId={job.id} opId={o.id} />}</td>
                     )}
@@ -127,3 +144,4 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
     </div>
   );
 }
+

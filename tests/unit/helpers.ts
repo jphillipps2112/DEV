@@ -21,5 +21,5 @@ export async function makeCompany(name = "Acme Machining") {
     email: `admin${n}-${Date.now()}@example.com`,
     password: "correct horse battery",
   });
-  return { companyId, userId, role: "ADMIN" as const };
+  return { companyId, userId, userName: `Admin ${n}`, role: "ADMIN" as const };
 }
