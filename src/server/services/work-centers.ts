@@ -5,7 +5,7 @@ import { tenantDb } from "../db/tenant";
 import { requireRole } from "../auth/permissions";
 import type { AuthContext } from "../auth/sessions";
 import { UserFacingError } from "./errors";
-import { nameSchema, optionalText } from "./validation";
+import { decimalField, nameSchema, optionalText } from "./validation";
 
 type Ctx = Pick<AuthContext, "companyId" | "userId" | "role">;
 
@@ -25,6 +25,13 @@ export const workCenterSchema = z.object({
       }
       return n;
     }),
+  machineRate: z
+    .string()
+    .optional()
+    .transform((v) => (v?.trim() ? v : undefined))
+    .pipe(decimalField("a machine and overhead rate", { places: 2, max: 100000 }).optional())
+    .transform((v) => v ?? null),
+  groupId: optionalText(100),
 });
 
 export type WorkCenterInput = z.input<typeof workCenterSchema>;
@@ -34,6 +41,9 @@ export type WorkCenterView = {
   name: string;
   description: string | null;
   hourlyRate: string; // exact decimal, e.g. "95.50"
+  machineRate: string | null;
+  groupId: string | null;
+  groupName: string | null;
   active: boolean;
 };
 
@@ -42,9 +52,27 @@ function toView(w: {
   name: string;
   description: string | null;
   hourlyRate: Prisma.Decimal;
+  machineRate: Prisma.Decimal | null;
+  groupId: string | null;
+  group?: { name: string } | null;
   active: boolean;
 }): WorkCenterView {
-  return { ...w, hourlyRate: w.hourlyRate.toFixed(2) };
+  return {
+    id: w.id,
+    name: w.name,
+    description: w.description,
+    hourlyRate: w.hourlyRate.toFixed(2),
+    machineRate: w.machineRate ? w.machineRate.toFixed(2) : null,
+    groupId: w.groupId,
+    groupName: w.group?.name ?? null,
+    active: w.active,
+  };
+}
+
+async function checkGroup(ctx: Ctx, groupId: string | null) {
+  if (groupId && !(await tenantDb(ctx.companyId).workCenterGroup.findFirst({ where: { id: groupId } }))) {
+    throw new UserFacingError("Choose a group from the list.");
+  }
 }
 
 function duplicateName(e: unknown) {
@@ -55,6 +83,7 @@ export async function listWorkCenters(ctx: Ctx, opts: { includeInactive?: boolea
   requireRole(ctx, ...CAN_VIEW);
   const rows = await tenantDb(ctx.companyId).workCenter.findMany({
     where: opts.includeInactive ? {} : { active: true },
+    include: { group: { select: { name: true } } },
     orderBy: { name: "asc" },
   });
   return rows.map(toView);
@@ -62,7 +91,7 @@ export async function listWorkCenters(ctx: Ctx, opts: { includeInactive?: boolea
 
 export async function getWorkCenter(ctx: Ctx, id: string) {
   requireRole(ctx, ...CAN_VIEW);
-  const w = await tenantDb(ctx.companyId).workCenter.findFirst({ where: { id } });
+  const w = await tenantDb(ctx.companyId).workCenter.findFirst({ where: { id }, include: { group: { select: { name: true } } } });
   if (!w) throw new UserFacingError("Work center not found.");
   return toView(w);
 }
@@ -70,6 +99,7 @@ export async function getWorkCenter(ctx: Ctx, id: string) {
 export async function createWorkCenter(ctx: Ctx, input: WorkCenterInput) {
   requireRole(ctx, "ADMIN");
   const data = workCenterSchema.parse(input);
+  await checkGroup(ctx, data.groupId);
   try {
     return toView(await tenantDb(ctx.companyId).workCenter.create({ data: { ...data, companyId: ctx.companyId } }));
   } catch (e) {
@@ -82,6 +112,7 @@ export async function updateWorkCenter(ctx: Ctx, id: string, input: WorkCenterIn
   requireRole(ctx, "ADMIN");
   const data = workCenterSchema.parse(input);
   await getWorkCenter(ctx, id);
+  await checkGroup(ctx, data.groupId);
   try {
     return toView(await tenantDb(ctx.companyId).workCenter.update({ where: { id }, data }));
   } catch (e) {

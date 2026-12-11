@@ -289,6 +289,24 @@ Online customers, invoices and items later.
   with issues can't be removed (return it first). The planned-cost box shows **Material used so
   far** (stock issued + typed-in PO lines received for the job). Logic in
   `services/job-stock.ts`. 176 logic + 35 browser tests.
+- **Labor plan (owner OK 2026-12-11)**, each to the test site when done: (1) employees, pay classes,
+  burden, qualifications, work center groups and machine rates; (2) time tracking on job steps at the
+  shop tablet (badge + PIN, qualification check with manager override) and actual labor + machine
+  cost on jobs; (3) capacity (hours per day per work center) and a load view; (4) scheduling board
+  (drag and drop to a machine or its alternate; automatic suggestions later).
+- **Labor step 1 — employees** (branch `employees`, on the test site). **Employees** page (menu;
+  Admin + Office view, Admin changes): badge number (unique), name, base pay rate (Admins only see
+  it), optional link to one login, optional 4–8 digit **PIN** for the shop tablet (Argon2id hash;
+  blank keeps it; can be removed), and the **work centers they may run**. Deactivated, not deleted.
+  Removing a user keeps their employee record (the login link is cleared). **Pay classes & burden**
+  page (Admin): classes are multipliers on the base rate, starting as Regular ×1, Overtime ×1.5,
+  Double time ×2 (renamed, changed, added, switched off; at least one stays); labor burden % on the
+  company. **Work centers** gain a **machine and overhead rate** (without operator wages, for actual
+  cost; the all-in rate stays for quotes) and an **alternates group** (e.g. "3-axis mills"); groups
+  are added, renamed and deleted on the Work centers page. Tables `Employee`, `EmployeeWorkCenter`,
+  `RateClass`, `WorkCenterGroup`; logic in `services/employees.ts` (includes `identifyEmployee`,
+  `isQualified`, `alternatesFor` for step 2 and the scheduler). Nothing uses time or pay yet.
+  185 logic + 37 browser tests.
 - **Piece 5 plan (owner answers 2026-12-11)**, each to the test site when done: (5a) the
   customer shortcuts above; (5b) BOM lines linked to the routing step that uses them, and a
   per-part choice: issue by hand or backflush (use up automatically when that step completes);
@@ -369,4 +387,5 @@ Online customers, invoices and items later.
 | 2026-12-11 | Owner: be able to start at tables (customers, parts) or at transactions (quotes, jobs) and create the other from there. |
 | 2026-12-11 | Inventory: valuation method is the shop's choice (average, FIFO or standard); lot/heat numbers tracked; per part, material is issued by hand or backflushed at the routing step its BOM line is linked to. |
 | 2026-12-11 | Material bought on a PO for a job is charged to the job at the price paid (not the average). Backflush takes what's on hand and shows any shortfall instead of stopping the operator. Anyone in the company can issue/return material. |
+| 2026-12-11 | Labor costing: employees are separate from logins and sign in at a shared shop tablet with badge number + PIN; only Admins see pay rates; work centers keep the all-in rate for quotes and gain a machine + overhead rate for actual cost (actual = hours × pay × pay-class multiplier × (1 + burden) + hours × machine rate). Pay classes are multipliers (Regular ×1, Overtime ×1.5, Double time ×2 to start). Alternates are work center groups, not machine-to-machine pairs. Employees list which work centers they may run. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

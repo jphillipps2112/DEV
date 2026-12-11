@@ -36,6 +36,7 @@ model Company {
   defaultMarkupPercent Decimal            @default(25) @db.Decimal(6, 2) // used for new quote lines
   showWorkingManFooter Boolean            @default(true) // "<name> is a WorkingMan Shop" on printed forms
   inventoryValuation   InventoryValuation @default(AVERAGE) // how stock is valued; fixed once stock has moved
+  laborBurdenPercent   Decimal            @default(0) @db.Decimal(6, 2) // payroll taxes, insurance, benefits on top of wages
 
   memberships    Membership[]
   sessions       Session[]
@@ -61,6 +62,10 @@ model Company {
   poLines        PurchaseOrderLine[]
   poReceipts     PoReceipt[]
   jobMaterials   JobMaterial[]
+  employees      Employee[]
+  employeeWcs    EmployeeWorkCenter[]
+  rateClasses    RateClass[]
+  wcGroups       WorkCenterGroup[]
 }
 
 /// A person who can sign in. A user reaches company data only through a Membership.
@@ -91,10 +96,12 @@ model Membership {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  employees Employee[]
 
   @@unique([companyId, userId])
+  @@unique([companyId, id])
   @@index([userId])
 }
 
@@ -190,15 +197,91 @@ model WorkCenter {
   companyId   String
   name        String
   description String?
-  hourlyRate  Decimal  @db.Decimal(10, 2)
+  hourlyRate  Decimal  @db.Decimal(10, 2) // all-in shop rate, used for quoting
+  machineRate Decimal? @db.Decimal(10, 2) // machine + overhead per hour, without operator wages (actual cost)
+  groupId     String? // machines in one group can stand in for each other
   active      Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  company  Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  quoteOps QuoteOperation[]
-  jobOps   JobOperation[]
-  partOps  PartOperation[]
+  company   Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  group     WorkCenterGroup?     @relation(fields: [companyId, groupId], references: [companyId, id])
+  quoteOps  QuoteOperation[]
+  jobOps    JobOperation[]
+  partOps   PartOperation[]
+  operators EmployeeWorkCenter[]
+
+  @@unique([companyId, name])
+  @@unique([companyId, id])
+  @@index([companyId, groupId])
+}
+
+/// Work centers that are alternates for each other (e.g. "3-axis mills").
+model WorkCenterGroup {
+  id          String   @id @default(cuid())
+  companyId   String
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  workCenters WorkCenter[]
+
+  @@unique([companyId, name])
+  @@unique([companyId, id])
+}
+
+/// A person who works in the shop. Not the same as a login: many operators have none.
+/// Pay rate is seen by Admins only.
+model Employee {
+  id           String   @id @default(cuid())
+  companyId    String
+  number       String // badge / employee number, typed or scanned at the shop tablet
+  name         String
+  payRate      Decimal? @db.Decimal(10, 2) // base wage per hour
+  pinHash      String? // Argon2id hash of a 4–8 digit PIN for the shop tablet
+  membershipId String? // their login, if they have one
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  company     Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  membership  Membership?          @relation(fields: [companyId, membershipId], references: [companyId, id], onDelete: NoAction)
+  workCenters EmployeeWorkCenter[]
+
+  @@unique([companyId, number])
+  @@unique([companyId, id])
+  @@unique([membershipId])
+}
+
+/// Work centers an employee is allowed to run and record time against.
+model EmployeeWorkCenter {
+  companyId    String
+  employeeId   String
+  workCenterId String
+  createdAt    DateTime @default(now())
+
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee   Employee   @relation(fields: [companyId, employeeId], references: [companyId, id], onDelete: Cascade)
+  workCenter WorkCenter @relation(fields: [companyId, workCenterId], references: [companyId, id], onDelete: Cascade)
+
+  @@id([companyId, employeeId, workCenterId])
+  @@index([companyId, workCenterId])
+}
+
+/// Pay classes such as Regular ×1, Overtime ×1.5, Double time ×2: a multiplier on the base pay rate.
+model RateClass {
+  id         String   @id @default(cuid())
+  companyId  String
+  name       String
+  multiplier Decimal  @db.Decimal(6, 4)
+  sortOrder  Int      @default(0)
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@unique([companyId, name])
   @@unique([companyId, id])
