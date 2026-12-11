@@ -14,6 +14,7 @@ import { costPerStockUnit } from "./bom-math";
 import { buildJobPlan, subJobQuantity, type JobPlan, type PlanMaterial, type PlanStep } from "./job-plan";
 import { createOrderRecord, discardOrderRecord, salesOrderLabel } from "./sales-order-core";
 import { todayIn } from "@/lib/dates";
+import { orderQuantity, stockFinishedJob, suggestStock, unstockFinishedJob } from "./job-finish";
 
 type Ctx = Pick<AuthContext, "companyId" | "userId" | "role"> & { timeZone?: string; userName?: string };
 
@@ -125,9 +126,13 @@ function jobView(ctx: Ctx, j: JobRow) {
     part: itemOf(j),
     freeform: j.partId === null,
     quote: j.quote,
+    /** Make quantity: what the shop makes. */
     quantity: j.quantity,
+    /** Of it, for the customer's order and for stock. */
+    orderQuantity: orderQuantity(j),
+    stockQuantity: j.stockQuantity,
     unitPrice: showPrices ? j.unitPrice.toFixed(2) : null,
-    total: showPrices ? j.unitPrice.mul(j.quantity).toFixed(2) : null,
+    total: showPrices ? j.unitPrice.mul(orderQuantity(j)).toFixed(2) : null,
     dueDate: j.dueDate,
     customerPo: j.customerPo,
     /** The sales order line this job makes (main jobs). */
@@ -220,7 +225,10 @@ export async function listJobs(
   const rows = await tenantDb(ctx.companyId).job.findMany({
     where: {
       ...statusFilter,
-      ...(opts.status === "ACTIVE" ? { NOT: { status: "COMPLETE", parentJobId: { not: null } } } : {}),
+      // Finished sub-jobs and finished stock-only jobs have nothing left to do.
+      ...(opts.status === "ACTIVE"
+        ? { AND: [{ NOT: { status: "COMPLETE", parentJobId: { not: null } } }, { NOT: { status: "COMPLETE", customerId: null } }] }
+        : {}),
       ...(opts.status === "LATE" ? { dueDate: { lt: todayIn(ctx.timeZone) } } : {}),
       ...(search
         ? {
@@ -328,6 +336,15 @@ export const quantityField = z
       .min(1, { error: "Quantity must be at least 1." })
       .max(10_000_000),
   );
+
+/** Extra pieces to make for stock on top of the order: a whole number, blank = none. */
+export const stockQuantityField = z
+  .string()
+  .optional()
+  .transform((v) => v?.trim() ?? "")
+  .pipe(z.string().regex(/^\d*$/, { error: "Enter a whole number for stock (or leave it blank)." }))
+  .transform((v) => (v === "" ? 0 : Number(v)))
+  .pipe(z.number().int().min(0).max(10_000_000));
 
 type NewOp = Omit<Prisma.JobOperationUncheckedCreateInput, "companyId" | "jobId"> & {
   /** The part routing step it came from, so BOM step links can follow it. */
@@ -490,18 +507,31 @@ export function quotedSteps(line: QuotedLine): PlanStep[] {
 
 export const newJobSchema = z
   .object({
-    customerId: z.string().min(1, { error: "Choose a customer." }),
+    /** "stock": a job made only for stock (a part record, no customer, no order). */
+    purpose: z.enum(["order", "stock"]).default("order"),
+    customerId: optionalText(100),
     partId: optionalText(100),
     freeformNumber: optionalText(60),
     freeformDescription: optionalText(500),
+    /** For an order: the order quantity. For stock only: how many to make. */
     quantity: quantityField,
-    unitPrice: decimalField("unit price", { places: 2, max: 99_999_999 }),
+    stockQuantity: stockQuantityField,
+    unitPrice: z
+      .string()
+      .optional()
+      .transform((v) => v ?? "")
+      .pipe(decimalField("unit price", { places: 2, max: 99_999_999, allowBlankAsZero: true })),
     dueDate: dateField("due date"),
     customerPo: optionalText(100),
     notes: optionalText(4000),
     assemblyMode: assemblyModeField,
   })
   .superRefine((j, ctx) => {
+    if (j.purpose === "order" && !j.customerId) ctx.addIssue({ code: "custom", path: ["customerId"], message: "Choose a customer." });
+    if (j.purpose === "stock" && !j.partId) {
+      ctx.addIssue({ code: "custom", path: ["partId"], message: "Choose the part to make for stock." });
+      return;
+    }
     if (!j.partId && !j.freeformDescription) {
       ctx.addIssue({ code: "custom", path: ["partId"], message: "Choose a part, or describe what is being made." });
     }
@@ -516,27 +546,33 @@ export async function createJob(ctx: Ctx, input: z.input<typeof newJobSchema>) {
   requireRole(ctx, ...CAN_MANAGE);
   const data = newJobSchema.parse(input);
   const db = tenantDb(ctx.companyId);
-  const customer = await db.customer.findFirst({ where: { id: data.customerId } });
+  if (data.purpose === "stock") return createStockJob(ctx, data);
+  const customerId = data.customerId!;
+  const customer = await db.customer.findFirst({ where: { id: customerId } });
   if (!customer) throw new UserFacingError("Customer not found.");
   let plan: JobPlan = { steps: [], materials: [], subs: [] };
   if (data.partId) {
     const part = await db.part.findFirst({ where: { id: data.partId } });
-    if (!part || !partFitsCustomer(part, data.customerId))
+    if (!part || part.type !== "MANUFACTURED" || !partFitsCustomer(part, customerId))
       throw new UserFacingError("Choose a manufactured part of this customer's, or a shop part.");
     if (!part.active) throw new UserFacingError("That part is archived.");
     await assertUsableRevision(ctx, part);
     plan = await buildJobPlan(ctx, part.id, data.assemblyMode ?? "ONE_JOB");
   }
-  const { partId, freeformNumber, freeformDescription, assemblyMode: _mode, ...rest } = data;
+  const { partId, freeformNumber, freeformDescription, assemblyMode: _mode, purpose: _p, stockQuantity, ...rest } = data;
+  if (stockQuantity > 0 && !partId) throw new UserFacingError("Only part records can be made for stock.");
   const { order, lines } = await createOrderRecord(
     ctx,
-    { customerId: data.customerId, customerPo: data.customerPo, promiseDate: data.dueDate },
+    { customerId, customerPo: data.customerPo, promiseDate: data.dueDate },
     [{ partId, freeformNumber, freeformDescription, quantity: data.quantity, unitPrice: data.unitPrice }],
   );
   try {
     const [job] = await createJobsWithOps(ctx, [
       planToJob(plan, {
         ...rest,
+        customerId,
+        quantity: data.quantity + stockQuantity,
+        stockQuantity,
         partId,
         freeformNumber: partId ? null : freeformNumber,
         freeformDescription: partId ? null : freeformDescription,
@@ -548,6 +584,42 @@ export async function createJob(ctx: Ctx, input: z.input<typeof newJobSchema>) {
     await discardOrderRecord(ctx, order.id);
     throw e;
   }
+}
+
+/** A job made only for stock: a part record, no customer and no sales order. */
+async function createStockJob(ctx: Ctx, data: z.output<typeof newJobSchema>) {
+  const db = tenantDb(ctx.companyId);
+  const part = await db.part.findFirst({ where: { id: data.partId! } });
+  if (!part || part.type !== "MANUFACTURED") throw new UserFacingError("Choose a manufactured part to make for stock.");
+  if (!part.active) throw new UserFacingError("That part is archived.");
+  await assertUsableRevision(ctx, part);
+  const plan = await buildJobPlan(ctx, part.id, data.assemblyMode ?? "ONE_JOB");
+  const [job] = await createJobsWithOps(ctx, [
+    planToJob(plan, {
+      customerId: null,
+      partId: part.id,
+      quantity: data.quantity,
+      stockQuantity: data.quantity,
+      unitPrice: "0",
+      dueDate: data.dueDate,
+      notes: data.notes,
+    }),
+  ]);
+  return job;
+}
+
+/** How many of a part to suggest making for stock on top of an order (see suggestStock). */
+export async function suggestedStockQuantity(ctx: Ctx, partId: string, order: number) {
+  requireRole(ctx, ...CAN_MANAGE);
+  const db = tenantDb(ctx.companyId);
+  const part = await db.part.findFirst({ where: { id: partId } });
+  if (!part || part.type !== "MANUFACTURED") return { quantity: 0, reason: "Only manufactured parts are made for stock." };
+  // Already being made for stock on open jobs.
+  const open = await db.job.findMany({
+    where: { partId, parentJobId: null, status: { in: ["OPEN", "IN_PROGRESS"] }, stockQuantity: { gt: 0 } },
+    select: { stockQuantity: true },
+  });
+  return suggestStock(order, part, open.reduce((n, j) => n + j.stockQuantity, 0));
 }
 
 export async function updateFreeformJob(ctx: Ctx, jobId: string, input: { freeformNumber?: string; freeformDescription?: string }) {
@@ -587,8 +659,11 @@ export async function syncJobStatus(tx: Tx, companyId: string, jobId: string) {
       : ops.some((o) => o.status !== "PENDING")
         ? "IN_PROGRESS"
         : "OPEN";
-  if (status !== job.status)
-    await tx.job.update({ where: { id: jobId, companyId }, data: { status } });
+  if (status === job.status) return;
+  await tx.job.update({ where: { id: jobId, companyId }, data: { status } });
+  // Finished: pieces beyond the order go into stock. Reopened: they come back out.
+  if (status === "COMPLETE") await stockFinishedJob(tx, companyId, jobId);
+  else if (job.status === "COMPLETE") await unstockFinishedJob(tx, companyId, jobId);
 }
 
 /**
@@ -608,7 +683,7 @@ export async function syncShippedStatus(
   if (!job || job.status === "CANCELLED") return;
   const shipped = job.shipmentLines.reduce((n, l) => n + l.quantity, 0);
   const closed = job.shipmentLines.some((l) => l.finalShipment);
-  if (shipped >= job.quantity || closed) {
+  if (shipped >= orderQuantity(job) || closed) {
     if (job.status !== "SHIPPED")
       await tx.job.update({
         where: { id: jobId, companyId },
@@ -640,6 +715,8 @@ async function getOpenJob(ctx: Ctx, id: string) {
 
 export const jobDetailsSchema = z.object({
   dueDate: dateField("due date"),
+  /** Left out = unchanged. Changes the make quantity (order + stock). */
+  stockQuantity: stockQuantityField.optional(),
   customerPo: optionalText(100),
   notes: optionalText(4000),
 });
@@ -652,9 +729,28 @@ export async function updateJobDetails(
   const data = jobDetailsSchema.parse(input);
   const job = await getOpenJob(ctx, id);
   // The customer PO belongs to the sales order: changing it here changes the order and all its jobs.
-  const { customerPo, ...rest } = data;
+  const { customerPo, stockQuantity: rawStock, ...rest } = data;
+  const stock = input.stockQuantity === undefined ? undefined : rawStock;
+  let quantity: number | undefined;
+  if (stock !== undefined && stock !== job.stockQuantity) {
+    if (job.parentJobId) throw new UserFacingError("Sub-jobs make parts for their main job, not for stock.");
+    if (!job.partId) throw new UserFacingError("Only part records can be made for stock.");
+    if (job.status === "COMPLETE") throw new UserFacingError("This job is finished; its pieces have been counted already.");
+    if (!job.customerId) {
+      if (stock < 1) throw new UserFacingError("A stock-only job makes at least 1 piece.");
+      quantity = stock; // stock only: the make quantity is the stock quantity
+    } else {
+      quantity = orderQuantity(job) + stock;
+    }
+    if (await tenantDb(ctx.companyId).job.count({ where: { parentJobId: id } })) {
+      throw new UserFacingError("This job has sub-jobs, so its quantity can't change here.");
+    }
+  }
   await tenantDb(ctx.companyId).$transaction(async (tx) => {
-    await tx.job.update({ where: { id, companyId: ctx.companyId }, data: { ...rest, customerPo } });
+    await tx.job.update({
+      where: { id, companyId: ctx.companyId },
+      data: { ...rest, customerPo, ...(quantity !== undefined ? { quantity, stockQuantity: stock } : {}) },
+    });
     if (!job.salesOrderLineId) return;
     const line = await tx.salesOrderLine.findFirstOrThrow({ where: { companyId: ctx.companyId, id: job.salesOrderLineId } });
     await tx.salesOrder.update({ where: { id: line.salesOrderId, companyId: ctx.companyId }, data: { customerPo } });

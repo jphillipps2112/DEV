@@ -9,7 +9,7 @@ import { AdjustStockForm, ReceiveStockForm, StandardCostForm } from "./stock-for
 const th = "px-4 py-2 font-medium";
 const td = "px-4 py-2";
 const fmtDate = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-const MOVE_LABELS = { RECEIPT: "Received", ISSUE: "Issued", RETURN: "Returned", ADJUST: "Adjusted" } as const;
+const MOVE_LABELS = { RECEIPT: "Received", ISSUE: "Issued", RETURN: "Returned", ADJUST: "Adjusted", PRODUCED: "Made on a job" } as const;
 
 /** Stock section of the part page: on hand, lots with heat numbers, receive/adjust, history. */
 export async function PartStock({

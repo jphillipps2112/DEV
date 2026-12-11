@@ -6,7 +6,7 @@ import { listParts, newerRevisions, partLabel } from "@/server/services/parts";
 import { NewerRevisionNote } from "@/components/revision-note";
 import { PAYMENT_TERMS_LABELS } from "@/server/services/customers";
 import { assemblyPartIds } from "@/server/services/job-plan";
-import { JOB_STATUS_LABELS } from "@/server/services/jobs";
+import { JOB_STATUS_LABELS, suggestedStockQuantity } from "@/server/services/jobs";
 import { quoteNumberLabel } from "@/server/services/quotes";
 import { UserFacingError } from "@/server/services/errors";
 import { formatMoney } from "@/lib/money";
@@ -39,6 +39,14 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
     assemblyPartIds(auth, o.lines.flatMap((l) => (l.partId ? [l.partId] : []))),
   ]);
   const chargeOptions = open ? await listMiscCharges(auth) : [];
+  // Suggested extra for stock when releasing a part line (from its make quantity and reorder point).
+  const stockSuggestions = new Map(
+    await Promise.all(
+      (open ? o.lines.filter((l) => l.partId && l.toRelease > 0) : []).map(
+        async (l) => [l.id, await suggestedStockQuantity(auth, l.partId!, l.toRelease)] as const,
+      ),
+    ),
+  );
   const terms = Object.entries(PAYMENT_TERMS_LABELS).map(([value, label]) => ({ value, label }));
 
   return (
@@ -101,7 +109,7 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
                 {l.jobs.map((j) => (
                   <li key={j.id}>
                     <Link href={`/jobs/${j.id}`} className={link}>{j.label}</Link>{" "}
-                    <span className="text-slate-600">× {j.quantity} · {JOB_STATUS_LABELS[j.status]} · due {fmt(j.dueDate)}</span>
+                    <span className="text-slate-600">× {j.quantity}{j.stockQuantity > 0 ? ` (+${j.stockQuantity} for stock)` : ""} · {JOB_STATUS_LABELS[j.status]} · due {fmt(j.dueDate)}</span>
                   </li>
                 ))}
               </ul>
@@ -120,6 +128,7 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
             {open && (
               <div className="space-y-2 border-t border-slate-100 pt-3">
                 <ReleaseForm id={o.id} lineId={l.id} toRelease={l.toRelease} promiseDate={l.promiseDate}
+                  stock={l.partId ? (stockSuggestions.get(l.id) ?? { quantity: 0, reason: "" }) : null}
                   isAssembly={l.partId !== null && assemblies.has(l.partId)} />
                 <div className="flex flex-wrap items-center gap-4">
                   <EditLineForm id={o.id} line={l} />

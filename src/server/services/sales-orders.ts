@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { orderQuantity } from "./job-finish";
 import { PaymentTerms, Prisma, type JobStatus } from "@/generated/prisma/client";
 import { itemOf } from "@/lib/items";
 import { todayIn } from "@/lib/dates";
@@ -11,7 +12,7 @@ import { priceQuantity } from "./quote-pricing";
 import { assertUsableRevision, partFitsCustomer } from "./parts";
 import { buildJobPlan, type JobPlan } from "./job-plan";
 import {
-  assemblyModeField, createJobsWithOps, jobNumberLabel, planToJob, quantityField, quotedSteps, type NewJob,
+  assemblyModeField, createJobsWithOps, jobNumberLabel, planToJob, quantityField, quotedSteps, stockQuantityField, type NewJob,
 } from "./jobs";
 import { createOrderRecord, discardOrderRecord, salesOrderLabel } from "./sales-order-core";
 import { chargeViews, lineChargeUpdateSchema, resolveCharge, type lineChargeSchema } from "./misc-charges";
@@ -40,7 +41,7 @@ const orderInclude = {
       jobs: {
         orderBy: { number: "asc" as const },
         select: {
-          id: true, number: true, subNumber: true, quantity: true, status: true, dueDate: true,
+          id: true, number: true, subNumber: true, quantity: true, stockQuantity: true, status: true, dueDate: true,
           shipmentLines: { where: { shipment: { status: "SHIPPED" as const } }, select: { quantity: true } },
         },
       },
@@ -62,7 +63,7 @@ export const LINE_PROGRESS_LABELS: Record<LineProgress, string> = {
 
 function lineView(o: OrderRow, l: OrderRow["lines"][number], today: Date) {
   const live = l.jobs.filter((j) => LIVE.includes(j.status));
-  const released = live.reduce((s, j) => s + j.quantity, 0);
+  const released = live.reduce((s, j) => s + orderQuantity(j), 0);
   const shipped = l.jobs.reduce((s, j) => s + j.shipmentLines.reduce((a, x) => a + x.quantity, 0), 0);
   // Shipped = everything shipped, or every job on the line closed out as shipped.
   const allShipped = shipped >= l.quantity || (live.length > 0 && live.every((j) => j.status === "SHIPPED") && released >= l.quantity);
@@ -101,7 +102,8 @@ function lineView(o: OrderRow, l: OrderRow["lines"][number], today: Date) {
     jobs: l.jobs.map((j) => ({
       id: j.id,
       label: jobNumberLabel(j.number, j.subNumber),
-      quantity: j.quantity,
+      quantity: orderQuantity(j),
+      stockQuantity: j.stockQuantity,
       status: j.status,
       dueDate: j.dueDate,
     })),
@@ -393,6 +395,8 @@ export async function removeSalesOrderLineCharge(ctx: Ctx, id: string) {
 
 export const releaseSchema = z.object({
   quantity: quantityField,
+  /** Extra to make for stock on the same job (part records only). */
+  stockQuantity: stockQuantityField,
   dueDate: dateField("due date"),
   assemblyMode: assemblyModeField,
 });
@@ -400,7 +404,8 @@ export const releaseSchema = z.object({
 type LineForJob = Awaited<ReturnType<typeof getLine>>;
 
 /** What a job for this line looks like: quoted steps, or the part's routing and BOM. */
-async function jobForLine(ctx: Ctx, line: LineForJob, quantity: number, dueDate: Date, mode?: "ONE_JOB" | "SUB_JOBS"): Promise<NewJob> {
+async function jobForLine(ctx: Ctx, line: LineForJob, quantity: number, dueDate: Date, mode?: "ONE_JOB" | "SUB_JOBS", stockQuantity = 0): Promise<NewJob> {
+  if (stockQuantity > 0 && !line.partId) throw new UserFacingError("Only part records can be made for stock.");
   let plan: JobPlan = { steps: [], materials: [], subs: [] };
   if (line.quoteLine) {
     const steps = quotedSteps(line.quoteLine);
@@ -416,7 +421,8 @@ async function jobForLine(ctx: Ctx, line: LineForJob, quantity: number, dueDate:
     freeformNumber: line.partId ? null : line.freeformNumber,
     freeformDescription: line.partId ? null : line.freeformDescription,
     quoteId: line.quoteLine ? line.salesOrder.quoteId : null,
-    quantity,
+    quantity: quantity + stockQuantity,
+    stockQuantity,
     unitPrice: line.unitPrice,
     dueDate,
     customerPo: line.salesOrder.customerPo,
@@ -428,7 +434,7 @@ async function jobForLine(ctx: Ctx, line: LineForJob, quantity: number, dueDate:
 export async function releaseLine(ctx: Ctx, lineId: string, input: z.input<typeof releaseSchema>) {
   const data = releaseSchema.parse(input);
   const line = await getLine(ctx, lineId);
-  const [job] = await createJobsWithOps(ctx, [await jobForLine(ctx, line, data.quantity, data.dueDate, data.assemblyMode)]);
+  const [job] = await createJobsWithOps(ctx, [await jobForLine(ctx, line, data.quantity, data.dueDate, data.assemblyMode, data.stockQuantity)]);
   return job;
 }
 

@@ -6,6 +6,7 @@ import { shipmentsForJob } from "./shipping";
 import { jobActualLabor } from "./time-tracking";
 import { toCents } from "./job-cost";
 import { chargesForJob } from "./misc-charges";
+import { producedForJob } from "./job-finish";
 
 /**
  * Job cost summary: estimate (planned) against actual, and profit. Admin + Office.
@@ -19,6 +20,8 @@ import { chargesForJob } from "./misc-charges";
  *            non-stock purchases received for the job.
  *   Revenue  = unit price × pieces shipped (order quantity until something ships), plus the order line's
  *            miscellaneous charges (tooling, handling…) when this is the line's first job.
+ *   Stock    = pieces made for stock are credited back: estimate per piece × stock quantity, actual = the value
+ *            they went into stock at (the job's actual cost per good piece).
  *   Profit   = revenue − cost; margin = profit ÷ revenue.
  */
 
@@ -133,12 +136,17 @@ export async function jobCostReport(ctx: Ctx, jobId: string) {
   const subEstimate = subs.reduce((t, s) => t.add(s.estimate), ZERO);
   const subActual = subs.reduce((t, s) => t.add(s.actual), ZERO);
 
-  const estimateTotal = estimate.add(subEstimate);
-  const actualTotal = actual.add(subActual);
+  const madeTotal = estimate.add(subEstimate);
+  const madeActual = actual.add(subActual);
+  // Pieces for stock: their share of the estimate, and what actually went into stock.
+  const produced = await producedForJob(ctx.companyId, jobId);
+  const stockEstimate = job.stockQuantity > 0 ? madeTotal.div(qty).mul(job.stockQuantity) : ZERO;
+  const estimateTotal = madeTotal.sub(stockEstimate);
+  const actualTotal = madeActual.sub(produced.value);
   const price = D(job.unitPrice ?? 0);
   const charges = await chargesForJob(ctx, jobId);
   const chargesTotal = D(charges.chargesTotal);
-  const orderValue = price.mul(qty).add(chargesTotal);
+  const orderValue = price.mul(job.orderQuantity).add(chargesTotal);
   const shipped = shipping.shipped;
   const revenue = shipped > 0 ? price.mul(shipped).add(chargesTotal) : orderValue;
   const plannedHours = hours.planned.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
@@ -151,9 +159,11 @@ export async function jobCostReport(ctx: Ctx, jobId: string) {
       id: job.id,
       label: job.label,
       status: job.status,
-      customer: job.customer.name,
+      customer: job.customer?.name ?? "For stock",
       part: job.part,
       quantity: job.quantity,
+      orderQuantity: job.orderQuantity,
+      stockQuantity: job.stockQuantity,
       unitPrice: job.unitPrice,
       salesOrder: job.salesOrder ? `${job.salesOrder.label} line ${job.salesOrder.lineNumber}` : null,
       customerPo: job.customerPo,
@@ -168,6 +178,9 @@ export async function jobCostReport(ctx: Ctx, jobId: string) {
       { key: "outside", label: "Outside services", estimate: toCents(est.outside), actual: toCents(act.outside) },
       { key: "material", label: "Material", estimate: toCents(est.material), actual: toCents(act.material) },
       ...(subs.length ? [{ key: "subJobs", label: "Sub-jobs", estimate: toCents(subEstimate), actual: toCents(subActual) }] : []),
+      ...(job.stockQuantity > 0 || produced.quantity.gt(0)
+        ? [{ key: "stock", label: `Put into stock (${produced.quantity.gt(0) ? produced.quantity.toString() : job.stockQuantity} pcs)`, estimate: toCents(stockEstimate.neg()), actual: toCents(produced.value.neg()) }]
+        : []),
     ].map((r) => ({ ...r, variance: toCents(D(r.actual).sub(r.estimate)) })),
     actualSplit: { labor: toCents(act.labor), machine: toCents(act.machine) },
     totals: {
@@ -188,8 +201,8 @@ export async function jobCostReport(ctx: Ctx, jobId: string) {
       estimatedMargin: marginPercent(orderValue.sub(estimateTotal), orderValue),
       actualProfit: toCents(revenue.sub(actualTotal)),
       actualMargin: marginPercent(revenue.sub(actualTotal), revenue),
-      perPieceEstimate: toCents(estimateTotal.div(qty)),
-      perPieceActual: good > 0 ? toCents(actualTotal.div(good)) : null,
+      perPieceEstimate: toCents(madeTotal.div(qty)),
+      perPieceActual: good > 0 ? toCents(madeActual.div(good)) : null,
     },
     pieces: { good, scrap },
     warnings: [

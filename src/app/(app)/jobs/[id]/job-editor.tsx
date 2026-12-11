@@ -17,8 +17,13 @@ export function JobStatusButtons({ jobId, canCancel, canReopen }: { jobId: strin
 }
 
 export function JobDetailsForm({
-  jobId, values,
-}: { jobId: string; values: { dueDate: string; customerPo: string; notes: string } }) {
+  jobId, values, stock,
+}: {
+  jobId: string;
+  values: { dueDate: string; customerPo: string; notes: string };
+  /** Part jobs that can still change their stock quantity; stockOnly = no customer order. */
+  stock?: { quantity: number; stockOnly: boolean } | null;
+}) {
   const [state, action, pending] = useActionState(updateJobDetailsAction.bind(null, jobId), undefined);
   return (
     <form action={action} className="space-y-3">
@@ -26,7 +31,11 @@ export function JobDetailsForm({
       <FormSuccess message={state?.ok} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Due date" name="dueDate" type="date" required defaultValue={values.dueDate} error={state?.fields?.dueDate} />
-        <Field label="Customer PO" name="customerPo" defaultValue={values.customerPo} error={state?.fields?.customerPo} />
+        {!stock?.stockOnly && <Field label="Customer PO" name="customerPo" defaultValue={values.customerPo} error={state?.fields?.customerPo} />}
+        {stock && (
+          <Field label={stock.stockOnly ? "Quantity to make for stock" : "Extra for stock"} name="stockQuantity" inputMode="numeric"
+            defaultValue={stock.quantity || ""} placeholder="none" error={state?.fields?.stockQuantity} />
+        )}
       </div>
       <TextAreaField label="Notes (printed on the traveler)" name="notes" defaultValue={values.notes} error={state?.fields?.notes} />
       <div className="w-40"><SubmitButton pending={pending}>Save</SubmitButton></div>

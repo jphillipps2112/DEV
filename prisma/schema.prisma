@@ -769,12 +769,14 @@ model Job {
   id                  String    @id @default(cuid())
   companyId           String
   number              Int // per-company sequence: J-1001, ...
-  customerId          String
+  customerId          String? // null on a job made only for stock
   partId              String? // a part record; null for a freeform job
   freeformNumber      String? // freeform job: the customer's part number, if any
   freeformDescription String? // freeform job: what is being made
   quoteId             String? // the quote it came from, if any
-  quantity            Int
+  quantity            Int // make quantity: what the shop makes (for the order + for stock)
+  /// Of the make quantity, how many go into stock when the job is finished; the rest is for the order.
+  stockQuantity       Int       @default(0)
   unitPrice           Decimal   @db.Decimal(12, 2) // agreed price, copied from the quote
   dueDate             DateTime  @db.Date
   customerPo          String? // copied from the sales order header and kept in step with it
@@ -787,10 +789,11 @@ model Job {
   updatedAt           DateTime  @updatedAt
 
   company           Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  customer          Customer           @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
+  customer          Customer?          @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
   part              Part?              @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
   quote             Quote?             @relation(fields: [companyId, quoteId], references: [companyId, id], onDelete: NoAction)
   operations        JobOperation[]
+  producedMoves     StockMove[]        @relation("ProducedOnJob")
   shipmentLines     ShipmentLine[]
   stockMoves        StockMove[]
   materials         JobMaterial[]
@@ -1049,6 +1052,7 @@ enum StockMoveKind {
   ISSUE // out to a job
   RETURN // back from a job
   ADJUST // count correction, scrap, found stock
+  PRODUCED // made on a job and put into stock (or taken back out when the job's last step is undone)
 }
 
 /// Every change to stock, never edited: quantity in (+) or out (-) and its value.
@@ -1066,6 +1070,7 @@ model StockMove {
   byName        String? // who recorded it (name copied)
   jobId         String? // issued to / returned from this job
   jobMaterialId String? // ...against this line of the job's materials
+  producedJobId String? // PRODUCED: the job that made it
   createdAt     DateTime      @default(now())
 
   company     Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
@@ -1073,10 +1078,12 @@ model StockMove {
   lot         InventoryLot? @relation(fields: [companyId, lotId], references: [companyId, id], onDelete: NoAction)
   job         Job?          @relation(fields: [companyId, jobId], references: [companyId, id], onDelete: NoAction)
   jobMaterial JobMaterial?  @relation(fields: [companyId, jobMaterialId], references: [companyId, id], onDelete: NoAction)
+  producedJob Job?          @relation("ProducedOnJob", fields: [companyId, producedJobId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([companyId, partId, createdAt])
   @@index([companyId, jobId])
   @@index([companyId, jobMaterialId])
+  @@index([companyId, producedJobId])
 }
 
 /// A company the shop buys from (material, hardware, outside services).
