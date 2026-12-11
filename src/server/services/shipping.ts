@@ -219,6 +219,26 @@ export async function voidShipment(ctx: Ctx, id: string) {
   });
 }
 
+export const shipmentDetailsSchema = z.object({
+  carrier: optionalText(100),
+  trackingNumber: optionalText(100),
+  notes: optionalText(2000),
+});
+
+/**
+ * Carrier, tracking number and notes can be filled in after the packing slip is made (the tracking
+ * number often comes later). Quantities and ship-to stay as shipped; void and re-ship to change them.
+ */
+export async function updateShipmentDetails(ctx: Ctx, id: string, input: z.input<typeof shipmentDetailsSchema>) {
+  requireRole(ctx, ...CAN_MANAGE);
+  const data = shipmentDetailsSchema.parse(input);
+  const db = tenantDb(ctx.companyId);
+  const shipment = await db.shipment.findFirst({ where: { id } });
+  if (!shipment) throw new UserFacingError("Shipment not found.");
+  if (shipment.status === "VOIDED") throw new UserFacingError("This shipment is void and can't be changed.");
+  await db.shipment.update({ where: { id, companyId: ctx.companyId }, data });
+}
+
 // ---------- reading ----------
 
 export async function listShipments(ctx: Ctx, opts: { search?: string } = {}) {
