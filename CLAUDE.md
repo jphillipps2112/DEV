@@ -795,6 +795,24 @@ Online customers, invoices and items later.
   plus one per lot in stock (part, lot/heat and bin barcodes, received date, quantity); "Tag" on a lot prints just that one.
   **Migration** gives existing work centers codes from their names (tested on a practice table; safe to run twice). Scanning on
   the shop floor comes in part 2. 331 logic + 64 browser tests.
+- **Barcodes, part 2: scan station, scrap reasons, setup %, step 0** (branch `shop-scan`). The **Shop floor** screen has a
+  **scan station** on top: scan the badge (or type the number) and the PIN → **Start setup**, **Start production** or **Stop**
+  → scan the step barcode from the traveler (or scan/type the job and pick or type the step; a list of jobs is offered). A
+  step barcode whose work center code differs from the step's says where it was scanned. **Step 0 = unplanned work**: then
+  scan the work center barcode (or type its code, or pick from the list); a **new step** is added at the end of the routing
+  ("Unplanned work (added on the shop floor by Pat Diaz)", marked added on the floor) and the person is clocked on to it
+  (qualification checked first; nothing is added if clocking on fails). Steps added on the floor don't change the piece-count
+  rules for the planned steps (they don't count as "the step before" and don't make the job short). **Stop** asks
+  **Setup % complete** (0–100; 100 = setup done) for setup time, or good + scrap pieces, with a **scrap reason from the
+  company's list**; reasons can ask for a note ("Say what happened"). The station clears for the next person after each
+  start or stop. **Company settings → Scrap reasons** (Admin): a grid of reasons (name, "Ask for a note", stop using / use
+  again; at least one stays in use), starting with Setup piece, Machining error, Material defect, Other (asks for a note).
+  The old clock-on cards keep working and use the same Stop fields. The job page's time table shows "setup 60% complete".
+  Table `ScrapReasonCode`; `TimeEntry.scrapReasonId`, `scrapReasonName` (name copied), `setupPercent`;
+  `JobOperation.addedOnFloor`. **Migration** sets up the four starting reasons for companies with scrap already recorded,
+  points old entries at them and sets 100% on setups already marked complete (tested on a scratch database, safe to run
+  twice); the old `TimeEntry.scrapReason` column is no longer set (drop in a later release). Logic in
+  `services/shop-scan.ts`, `services/scrap-reasons.ts`. 336 logic + 65 browser tests.
 - **Jobs reserve stock and make requirements** (branch `job-reserve`, piece A of the purchasing plan; owner: "Reserve it").
   When a job is made (any way: New job, Create jobs, sales order release, stock job, sub-jobs) and when a material or an
   outside-service step is added to an open job, the job **checks stock**: each bought-in material still needed is
@@ -859,7 +877,7 @@ Online customers, invoices and items later.
   material cost on jobs.
 - Later clean-up: drop the unused `WorkCenterGroup` table and `WorkCenter.groupId` column (after the alternates
   release is everywhere); drop `QuoteLine.markupPercent` and `Company.defaultMarkupPercent` (after the worksheet release); drop `Supplier.contactName`
-  (after the supplier contacts release).
+  (after the supplier contacts release); drop the `TimeEntry.scrapReason` enum column (after the scrap reasons release).
 - Not yet: overtime is not decided automatically (entries use the first pay class, Regular; Admin/Office correct
   it); no clock-in/out for the whole shift (time is per job step); Shop Floor can't receive POs; POs can't be
   voided after receiving; outside-service vendors are still text, not suppliers;
@@ -1003,4 +1021,5 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | Part search replaces every part drop-down; line grids keep their last row for typed-in items. A one-off PO item is added to the part master only when "Add to part master" is ticked (owner). |
 | 2026-12-11 | Jobs **reserve** free stock when made (not taken out until pulled); shortages, typed-in material and outside-service steps become job requirements for RFQs and POs. PO/RFQ line buttons: SEARCH JOB REQUIREMENTS, PART SEARCH, **QUICK PART**. Order: reserve → barcodes/shop floor → PO buttons → Receiving → RFQs (owner). |
 | 2026-12-11 | Barcodes (owner): Code 128 on travelers (job; each step = job + step + work center), part tags (part, lot, bin), badges and a printed work center list. Operators scan badge + PIN. Step 0 = unplanned work: a new step is added on the scanned work center. Scrap reasons are a company list. Drop-downs offered alongside scanning. |
+| 2026-12-11 | Shop floor scanning: the station signs the person out after each start or stop (shared PC). Steps added on the floor (step 0) don't count toward planned piece-count rules or the Short flag. Scrap reasons are switched off, never deleted; the name is copied onto each time entry. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

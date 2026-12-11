@@ -7,6 +7,9 @@ import { fmtDue, LateBadge } from "../jobs/job-badges";
 import { StepControls } from "./step-controls";
 import { TimeControls } from "./time-controls";
 import { runningEntries } from "@/server/services/time-tracking";
+import { listScrapReasons } from "@/server/services/scrap-reasons";
+import { jobChoices, workCenterChoices } from "@/server/services/shop-scan";
+import { ScanStation } from "./scan-station";
 import { hasRole } from "@/server/auth/permissions";
 import { fmtClock } from "@/lib/dates";
 import { imagesFor } from "@/server/services/images";
@@ -26,6 +29,8 @@ export default async function ShopFloorPage({ searchParams }: { searchParams: Pr
     runningEntries(auth, items.map((i) => i.id)),
   ]);
   const manager = hasRole(auth, "ADMIN", "OFFICE");
+  const [reasonRows, wcChoices, jobList] = await Promise.all([listScrapReasons(auth), workCenterChoices(auth), jobChoices(auth)]);
+  const reasons = reasonRows.map((r) => ({ id: r.id, name: r.name, needsNote: r.needsNote }));
 
   const chip = (active: boolean) =>
     `rounded-lg px-4 py-2.5 text-base ${active ? "bg-charcoal text-offwhite" : "bg-white text-slate-800 border border-slate-300 hover:bg-slate-100"}`;
@@ -33,6 +38,7 @@ export default async function ShopFloorPage({ searchParams }: { searchParams: Pr
   return (
     <div className="space-y-5">
       <PageHeader title={current ? `Shop floor — ${current.label}` : "Shop floor"} />
+      <ScanStation reasons={reasons} workCenters={wcChoices} jobs={jobList} />
       <nav className="flex flex-wrap gap-2" aria-label="Choose a station">
         <Link href="/shop-floor" aria-current={!current ? "page" : undefined} className={chip(!current)}>
           All ({all.length})
@@ -105,6 +111,7 @@ export default async function ShopFloorPage({ searchParams }: { searchParams: Pr
                   <TimeControls
                     jobId={i.job.id}
                     manager={manager}
+                    reasons={reasons}
                     running={running
                       .filter((r) => r.operationId === i.id)
                       .map((r) => ({ id: r.id, employeeName: r.employeeName, kind: r.kind, since: fmtClock(r.startedAt, auth.timeZone) }))}

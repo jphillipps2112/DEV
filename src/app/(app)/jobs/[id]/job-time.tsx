@@ -3,7 +3,6 @@
 import { useActionState, useId, useState } from "react";
 import { correctEntryAction, deleteEntryAction } from "../../shop-floor/actions";
 import type { FormState } from "@/components/form";
-import { SCRAP_REASONS } from "../../shop-floor/time-controls";
 
 export type EntryRow = {
   id: string;
@@ -21,6 +20,7 @@ export type EntryRow = {
   scrapReasonCode: string | null;
   scrapNote: string | null;
   setupComplete: boolean;
+  setupPercent: number | null;
   rateClassId: string | null;
   rateClassName: string | null;
   laborCost: string | null; // Admin only
@@ -32,7 +32,9 @@ export type EntryRow = {
 const input = "rounded-md border border-slate-300 px-2 py-1 text-sm";
 
 /** Admin/Office: fix a stopped entry's times, kind, pieces or pay class (owner's rule 5), or delete it. */
-export function CorrectEntry({ jobId, entry, rateClasses }: { jobId: string; entry: EntryRow; rateClasses: { id: string; name: string }[] }) {
+export function CorrectEntry({
+  jobId, entry, rateClasses, reasons,
+}: { jobId: string; entry: EntryRow; rateClasses: { id: string; name: string }[]; reasons: { id: string; name: string }[] }) {
   const [open, setOpen] = useState(false);
   const [state, save, saving] = useActionState(async (prev: FormState, fd: FormData) => {
     const result = await correctEntryAction(jobId, entry.id, prev, fd);
@@ -80,7 +82,10 @@ export function CorrectEntry({ jobId, entry, rateClasses }: { jobId: string; ent
         <label className="text-xs text-slate-600" htmlFor={`${id}-r`}>Scrap reason
           <select id={`${id}-r`} name="scrapReason" defaultValue={entry.scrapReasonCode ?? ""} className={`${input} block w-full`}>
             <option value="">—</option>
-            {SCRAP_REASONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+            {reasons.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            {entry.scrapReasonCode && !reasons.some((r) => r.id === entry.scrapReasonCode) && (
+              <option value={entry.scrapReasonCode}>{entry.scrapReason}</option>
+            )}
           </select>
         </label>
         <label className="text-xs text-slate-600" htmlFor={`${id}-n`}>Scrap note

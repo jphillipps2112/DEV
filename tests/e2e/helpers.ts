@@ -276,7 +276,7 @@ export async function stopTime(
   if (o.scrap !== undefined) await entry.getByLabel("Scrap pieces").fill(o.scrap);
   if (o.reason) await entry.getByLabel("Scrap reason").selectOption({ label: o.reason });
   if (o.note) await entry.getByLabel("What happened").fill(o.note);
-  if (o.setupComplete) await entry.getByLabel("Setup 100% complete").check();
+  if (o.setupComplete) await entry.getByLabel("Setup % complete").fill("100");
   if (o.finish) await entry.getByLabel("This step is finished").check();
   if (o.over) await entry.getByLabel("Yes, more than the job quantity").check();
   await entry.getByRole("button", { name: "Stop time" }).click();
