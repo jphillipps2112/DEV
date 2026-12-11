@@ -8,7 +8,9 @@ import {
   addContact, contactSchema, createCustomer, customerSchema, deleteContact,
   setCustomerActive, updateContact, updateCustomer,
 } from "@/server/services/customers";
+import { addLocation, removeLocation, setDefaultLocation, updateLocation } from "@/server/services/customer-locations";
 import { UserFacingError } from "@/server/services/errors";
+import { ZodError } from "zod";
 import { fieldErrors } from "@/server/services/validation";
 import type { FormState } from "@/components/form";
 
@@ -100,4 +102,36 @@ export async function deleteContactAction(customerId: string, contactId: string)
   const auth = await requireAuth();
   await deleteContact(auth, contactId);
   revalidatePath(`/customers/${customerId}`);
+}
+
+// ---- Locations (ship-to addresses) ----
+
+async function locationChange(customerId: string, fn: (a: Awaited<ReturnType<typeof requireAuth>>) => Promise<unknown>, ok = ""): Promise<FormState> {
+  const auth = await requireAuth();
+  try {
+    await fn(auth);
+  } catch (e) {
+    if (e instanceof ZodError) return { fields: fieldErrors(e) };
+    const k = known(e);
+    if (k) return k;
+    throw e;
+  }
+  revalidatePath(`/customers/${customerId}`);
+  return { ok };
+}
+
+export async function addLocationAction(customerId: string, _p: FormState, fd: FormData) {
+  return locationChange(customerId, (a) => addLocation(a, customerId, Object.fromEntries(fd) as never), "Location added.");
+}
+
+export async function updateLocationAction(customerId: string, id: string, _p: FormState, fd: FormData) {
+  return locationChange(customerId, (a) => updateLocation(a, id, Object.fromEntries(fd) as never));
+}
+
+export async function setDefaultLocationAction(customerId: string, id: string, _p: FormState, _fd: FormData) {
+  return locationChange(customerId, (a) => setDefaultLocation(a, id));
+}
+
+export async function removeLocationAction(customerId: string, id: string, _p: FormState, _fd: FormData) {
+  return locationChange(customerId, (a) => removeLocation(a, id));
 }

@@ -5,6 +5,7 @@ import type { JobStatus } from "@/generated/prisma/client";
 import { tenantDb } from "../db/tenant";
 import { requireRole } from "../auth/permissions";
 import type { AuthContext } from "../auth/sessions";
+import { defaultShipTo } from "./customer-locations";
 import { UserFacingError } from "./errors";
 import { checkbox, dateField, optionalText } from "./validation";
 import { withNextNumber } from "./numbering";
@@ -60,27 +61,18 @@ export async function shippingCandidates(ctx: Ctx, customerId: string) {
     ctx,
     jobs.map((j) => j.id),
   );
-  // Use the shipping address; fall back to billing if no shipping address was entered.
-  const useShipping = Boolean(customer.shippingLine1 || customer.shippingCity);
+  // Ship to the customer's default location (older customers: shipping address, then billing).
+  const to = await defaultShipTo(db, customerId);
   return {
     customer: { id: customer.id, name: customer.name },
     shipTo: {
       shipToName: customer.name,
-      shipToLine1:
-        (useShipping ? customer.shippingLine1 : customer.billingLine1) ?? "",
-      shipToLine2:
-        (useShipping ? customer.shippingLine2 : customer.billingLine2) ?? "",
-      shipToCity:
-        (useShipping ? customer.shippingCity : customer.billingCity) ?? "",
-      shipToState:
-        (useShipping ? customer.shippingState : customer.billingState) ?? "",
-      shipToPostal:
-        (useShipping
-          ? customer.shippingPostalCode
-          : customer.billingPostalCode) ?? "",
-      shipToCountry:
-        (useShipping ? customer.shippingCountry : customer.billingCountry) ??
-        "",
+      shipToLine1: to.line1 ?? "",
+      shipToLine2: to.line2 ?? "",
+      shipToCity: to.city ?? "",
+      shipToState: to.state ?? "",
+      shipToPostal: to.postalCode ?? "",
+      shipToCountry: to.country ?? "",
     },
     jobs: jobs.map((j) => {
       const done = shipped.get(j.id) ?? 0;

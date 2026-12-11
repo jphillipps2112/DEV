@@ -11,7 +11,7 @@ import { NoAccess } from "@/components/ui";
 import { QuoteStatusBadge } from "../status-badge";
 import { QUOTE_LINE_COLUMNS, QuoteAddRow, QuoteLineRow, StatusButtons } from "./quote-editor";
 import { AutoSaveForm, CellInput, CellSelect, CellTextArea, HeaderField, LineGrid, SectionsProvider, SectionsToggle } from "@/components/line-grid";
-import { setQuoteRateAction, updateHeaderAction } from "../actions";
+import { setContactAction, setQuoteRateAction, updateAddressAction, updateHeaderAction } from "../actions";
 import { billingRateGrid, listBillingRates } from "@/server/services/billing-rates";
 import { listMiscCharges } from "@/server/services/misc-charges";
 import { itemOf } from "@/lib/items";
@@ -63,6 +63,19 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
     return workCenters.map((w) => ({ value: w.id, label: `${w.name} (${formatMoney(priceOf.get(w.id) ?? w.hourlyRate)}/h)` }));
   };
 
+  const contactOptions = [
+    { value: "", label: quote.customer.contacts.length ? "No contact" : "No contacts yet (add them on the customer)" },
+    ...quote.customer.contacts.map((c) => ({ value: c.id, label: `${c.name}${c.location ? ` (${c.location.name})` : ""}` })),
+  ];
+  const addressLines = [
+    quote.addressName,
+    quote.addressLine1,
+    quote.addressLine2,
+    [quote.addressCity, [quote.addressState, quote.addressPostal].filter(Boolean).join(" ")].filter(Boolean).join(", "),
+    quote.addressCountry,
+  ].filter(Boolean) as string[];
+  // The address boxes start again from the saved values when a new contact fills in the address.
+  const addressKey = quote.contactId ?? "none";
   const dateValue = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
 
   return (
@@ -108,6 +121,34 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
           </HeaderField>
           <HeaderField label="Lines">{quote.lines.length}</HeaderField>
           <HeaderField label="Created">{quote.createdAt.toLocaleDateString("en-US", { timeZone: "UTC" })}</HeaderField>
+        </div>
+        <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="quote-contact">
+          <HeaderField label="Contact">
+            {editable ? (
+              <AutoSaveForm action={setContactAction.bind(null, quote.id)} testId="quote-contact-form">
+                <CellSelect label="Contact" name="contactId" defaultValue={quote.contactId ?? ""} className="-mx-1.5" options={contactOptions} />
+              </AutoSaveForm>
+            ) : (
+              <span>{quote.contactName ?? "—"}</span>
+            )}
+          </HeaderField>
+          <HeaderField label="Address (printed on the quote)" wide>
+            {editable ? (
+              <AutoSaveForm key={addressKey} action={updateAddressAction.bind(null, quote.id)} testId="quote-address">
+                <div className="-mx-1.5 grid gap-1 sm:grid-cols-6">
+                  <CellInput label="Address name" name="addressName" defaultValue={quote.addressName ?? ""} placeholder="Company name" className="sm:col-span-3" />
+                  <CellInput label="Address line 1" name="addressLine1" defaultValue={quote.addressLine1 ?? ""} placeholder="Street" className="sm:col-span-3" />
+                  <CellInput label="Address line 2" name="addressLine2" defaultValue={quote.addressLine2 ?? ""} placeholder="Suite, building" className="sm:col-span-3" />
+                  <CellInput label="City" name="addressCity" defaultValue={quote.addressCity ?? ""} placeholder="City" className="sm:col-span-3" />
+                  <CellInput label="State" name="addressState" defaultValue={quote.addressState ?? ""} placeholder="State" className="sm:col-span-2" />
+                  <CellInput label="ZIP" name="addressPostal" defaultValue={quote.addressPostal ?? ""} placeholder="ZIP" className="sm:col-span-2" />
+                  <CellInput label="Country" name="addressCountry" defaultValue={quote.addressCountry ?? ""} placeholder="Country" className="sm:col-span-2" />
+                </div>
+              </AutoSaveForm>
+            ) : (
+              <span className="whitespace-pre-line" data-testid="quote-address">{addressLines.join("\n") || "—"}</span>
+            )}
+          </HeaderField>
         </div>
         {editable ? (
           <AutoSaveForm action={updateHeaderAction.bind(null, quote.id)} testId="quote-header" className="space-y-1">

@@ -26,7 +26,14 @@ export default async function PrintQuotePage({ params }: { params: Promise<{ id:
     throw e;
   }
   const c = q.customer;
-  const billTo = [c.billingLine1, c.billingLine2, [c.billingCity, c.billingState, c.billingPostalCode].filter(Boolean).join(", "), c.billingCountry].filter(Boolean);
+  // The quote's own address (filled from the contact's location, editable on the quote); older quotes
+  // without one print the customer's billing address as before.
+  const hasOwn = Boolean(q.addressLine1 || q.addressCity);
+  const toName = hasOwn ? (q.addressName ?? c.name) : c.name;
+  const billTo = (hasOwn
+    ? [q.addressLine1, q.addressLine2, [q.addressCity, q.addressState, q.addressPostal].filter(Boolean).join(", "), q.addressCountry]
+    : [c.billingLine1, c.billingLine2, [c.billingCity, c.billingState, c.billingPostalCode].filter(Boolean).join(", "), c.billingCountry]
+  ).filter(Boolean) as string[];
 
   const letterhead = await getLetterhead(auth);
   return (
@@ -46,8 +53,11 @@ export default async function PrintQuotePage({ params }: { params: Promise<{ id:
       </header>
       <section>
         <p className="font-semibold uppercase text-slate-500">Prepared for</p>
-        <p className="font-semibold">{c.name}</p>
-        {billTo.map((l) => <p key={l}>{l}</p>)}
+        <div data-testid="print-address">
+          <p className="font-semibold">{toName}</p>
+          {q.contactName && <p>Attn: {q.contactName}</p>}
+          {billTo.map((l) => <p key={l}>{l}</p>)}
+        </div>
         <p className="mt-2">Payment terms: {PAYMENT_TERMS_LABELS[c.paymentTerms]}</p>
       </section>
       <table className="w-full border-collapse text-left">

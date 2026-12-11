@@ -9,6 +9,7 @@ import type { AuthContext } from "../auth/sessions";
 import { UserFacingError } from "./errors";
 import { dateField, decimalField, optionalDateField, optionalText } from "./validation";
 import { priceQuantity } from "./quote-pricing";
+import { quoteShipTo } from "./quotes";
 import { assertUsableRevision, partFitsCustomer } from "./parts";
 import { buildJobPlan, type JobPlan } from "./job-plan";
 import {
@@ -492,7 +493,7 @@ export async function createSalesOrderFromQuote(ctx: Ctx, quoteId: string, input
   });
   const { order, lines: created } = await createOrderRecord(
     ctx,
-    { customerId: quote.customerId, quoteId: quote.id, customerPo: data.customerPo, needBy: data.needBy },
+    { customerId: quote.customerId, quoteId: quote.id, customerPo: data.customerPo, needBy: data.needBy, shipTo: quoteShipTo(quote) },
     lines,
   );
   if (!data.makeJobs) return { order, jobs: [] };

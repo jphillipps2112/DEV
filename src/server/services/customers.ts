@@ -5,6 +5,7 @@ import { requireRole } from "../auth/permissions";
 import type { AuthContext } from "../auth/sessions";
 import { UserFacingError } from "./errors";
 import { checkbox, nameSchema, optionalEmail, optionalText } from "./validation";
+import { checkLocation } from "./customer-locations";
 
 type Ctx = Pick<AuthContext, "companyId" | "userId" | "role">;
 
@@ -74,7 +75,10 @@ export async function getCustomer(ctx: Ctx, id: string) {
   requireRole(ctx, ...CAN_USE);
   const customer = await tenantDb(ctx.companyId).customer.findFirst({
     where: { id },
-    include: { contacts: { orderBy: [{ isPrimary: "desc" }, { name: "asc" }] } },
+    include: {
+      contacts: { orderBy: [{ isPrimary: "desc" }, { name: "asc" }], include: { location: { select: { id: true, name: true } } } },
+      locations: { orderBy: [{ isDefault: "desc" }, { name: "asc" }] },
+    },
   });
   if (!customer) throw new UserFacingError("Customer not found.");
   return customer;
@@ -84,16 +88,38 @@ export async function createCustomer(ctx: Ctx, input: CustomerInput) {
   requireRole(ctx, ...CAN_USE);
   const data = customerSchema.parse(input);
   try {
-    return await tenantDb(ctx.companyId).customer.create({ data: { ...data, companyId: ctx.companyId } });
+    // The shipping address (or billing, when there is none) becomes the customer's first location, "Main".
+    const ship = Boolean(data.shippingLine1 || data.shippingCity);
+    const from = ship ? "shipping" : "billing";
+    return await tenantDb(ctx.companyId).$transaction(async (tx) => {
+      const customer = await tx.customer.create({ data: { ...data, companyId: ctx.companyId } });
+      await tx.customerLocation.create({
+        data: {
+          companyId: ctx.companyId,
+          customerId: customer.id,
+          name: "Main",
+          isDefault: true,
+          line1: data[`${from}Line1`],
+          line2: data[`${from}Line2`],
+          city: data[`${from}City`],
+          state: data[`${from}State`],
+          postalCode: data[`${from}PostalCode`],
+          country: data[`${from}Country`],
+        },
+      });
+      return customer;
+    });
   } catch (e) {
     if (duplicateName(e)) throw new UserFacingError("A customer with that name already exists.");
     throw e;
   }
 }
 
+/** Ship-to addresses are kept as locations once the customer exists, so editing leaves the old shipping fields alone. */
 export async function updateCustomer(ctx: Ctx, id: string, input: CustomerInput) {
   requireRole(ctx, ...CAN_USE);
-  const data = customerSchema.parse(input);
+  const { shippingLine1, shippingLine2, shippingCity, shippingState, shippingPostalCode, shippingCountry, ...data } = customerSchema.parse(input);
+  void shippingLine1; void shippingLine2; void shippingCity; void shippingState; void shippingPostalCode; void shippingCountry;
   await getCustomer(ctx, id);
   try {
     return await tenantDb(ctx.companyId).customer.update({ where: { id }, data });
@@ -118,6 +144,8 @@ export const contactSchema = z.object({
   email: optionalEmail,
   phone: optionalText(40),
   isPrimary: checkbox,
+  /** Where this person works; blank = not set (their quotes use the default location). */
+  locationId: optionalText(40),
 });
 
 export type ContactInput = z.input<typeof contactSchema>;
@@ -127,11 +155,16 @@ export async function addContact(ctx: Ctx, customerId: string, input: ContactInp
   const data = contactSchema.parse(input);
   await getCustomer(ctx, customerId);
   const db = tenantDb(ctx.companyId);
+  // A new contact works at the default location unless another is chosen.
+  const locationId =
+    (await checkLocation(db, customerId, data.locationId)) ??
+    (await db.customerLocation.findFirst({ where: { customerId, isDefault: true }, select: { id: true } }))?.id ??
+    null;
   return db.$transaction(async (tx) => {
     if (data.isPrimary) {
       await tx.contact.updateMany({ where: { customerId }, data: { isPrimary: false } });
     }
-    return tx.contact.create({ data: { ...data, customerId, companyId: ctx.companyId } });
+    return tx.contact.create({ data: { ...data, locationId, customerId, companyId: ctx.companyId } });
   });
 }
 
@@ -141,6 +174,7 @@ export async function updateContact(ctx: Ctx, contactId: string, input: ContactI
   const db = tenantDb(ctx.companyId);
   const existing = await db.contact.findFirst({ where: { id: contactId } });
   if (!existing) throw new UserFacingError("Contact not found.");
+  data.locationId = await checkLocation(db, existing.customerId, data.locationId);
   return db.$transaction(async (tx) => {
     if (data.isPrimary) {
       await tx.contact.updateMany({
@@ -154,6 +188,11 @@ export async function updateContact(ctx: Ctx, contactId: string, input: ContactI
 
 export async function deleteContact(ctx: Ctx, contactId: string) {
   requireRole(ctx, ...CAN_USE);
-  const { count } = await tenantDb(ctx.companyId).contact.deleteMany({ where: { id: contactId } });
+  const db = tenantDb(ctx.companyId);
+  const count = await db.$transaction(async (tx) => {
+    // Quotes keep the contact's name (copied when chosen); only the link goes.
+    await tx.quote.updateMany({ where: { contactId }, data: { contactId: null } });
+    return (await tx.contact.deleteMany({ where: { id: contactId } })).count;
+  });
   if (count === 0) throw new UserFacingError("Contact not found.");
 }

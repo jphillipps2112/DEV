@@ -9,6 +9,7 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   "Membership",
   "Customer",
   "Contact",
+  "CustomerLocation",
   "WorkCenter",
   "WorkCenterGroup",
   "WorkCenterAlternate",
