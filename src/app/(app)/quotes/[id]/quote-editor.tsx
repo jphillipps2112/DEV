@@ -11,7 +11,7 @@ import { FreeformLineTools } from "./add-line";
 import {
   addOperationAction, addOutsideAction, addQuantityAction, removeLineAction,
   removeOperationAction, removeOutsideAction, removeQuantityAction, setOverrideAction,
-  setStatusAction, updateHeaderAction, updateLineCostsAction,
+  setLineRateAction, setQuoteRateAction, setStatusAction, updateHeaderAction, updateLineCostsAction,
 } from "../actions";
 
 type Option = { value: string; label: string };
@@ -48,11 +48,43 @@ export function HeaderForm({
   );
 }
 
+// ---------- billing rate ----------
+
+/** The quote's billing rate (blank = Standard). Changing it re-prices every line that doesn't have its own. */
+export function QuoteRateForm({ quoteId, current, rates }: { quoteId: string; current: string; rates: Option[] }) {
+  const [state, action, pending] = useActionState(setQuoteRateAction.bind(null, quoteId), undefined);
+  return (
+    <form action={action} key={current} className="flex flex-wrap items-end gap-3" data-testid="quote-rate">
+      <div className="w-64">
+        <SelectField label="Billing rate for this quote" name="billingRateId" defaultValue={current} options={rates} />
+      </div>
+      <div className="w-36"><SubmitButton pending={pending}>Use this rate</SubmitButton></div>
+      <FormError message={state?.error} />
+      {state?.ok && <span role="status" className="pb-2 text-sm text-green-800">{state.ok}</span>}
+    </form>
+  );
+}
+
+function LineRateForm({ quoteId, line, rates, quoteRateName }: { quoteId: string; line: QuoteLineView; rates: Option[]; quoteRateName: string }) {
+  const [state, action, pending] = useActionState(setLineRateAction.bind(null, quoteId, line.id), undefined);
+  const options = [{ value: "", label: `Same as the quote (${quoteRateName})` }, ...rates];
+  return (
+    <form action={action} key={line.billingRate?.id ?? ""} className="flex flex-wrap items-end gap-3" data-testid="line-rate">
+      <div className="w-64">
+        <SelectField label="Billing rate for this line" name="billingRateId" defaultValue={line.billingRate?.id ?? ""} options={options} />
+      </div>
+      <div className="w-36"><SubmitButton pending={pending}>Use this rate</SubmitButton></div>
+      <FormError message={state?.error} />
+      {state?.ok && <span role="status" className="pb-2 text-sm text-green-800">{state.ok}</span>}
+    </form>
+  );
+}
+
 // ---------- one line ----------
 
 export function LineCard({
-  quoteId, line, workCenters, editable,
-}: { quoteId: string; line: QuoteLineView; workCenters: Option[]; editable: boolean }) {
+  quoteId, line, workCenters, editable, rates, quoteRateName,
+}: { quoteId: string; line: QuoteLineView; workCenters: Option[]; editable: boolean; rates: Option[]; quoteRateName: string }) {
   const number = line.part.partNumber || "No part no.";
   const label = line.part.revision ? `${number} Rev ${line.part.revision}` : number;
   return (
@@ -78,6 +110,11 @@ export function LineCard({
 
       {editable && line.freeform && (
         <FreeformLineTools quoteId={quoteId} lineId={line.id} number={line.freeformNumber} description={line.freeformDescription} />
+      )}
+      {editable ? (
+        <LineRateForm quoteId={quoteId} line={line} rates={rates} quoteRateName={quoteRateName} />
+      ) : (
+        <p className="text-sm" data-testid="line-rate">Billing rate: <strong>{line.billingRate?.name ?? quoteRateName}</strong></p>
       )}
       <LineCosts quoteId={quoteId} line={line} editable={editable} />
       <Operations quoteId={quoteId} line={line} workCenters={workCenters} editable={editable} />

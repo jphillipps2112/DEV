@@ -3,6 +3,7 @@ import { canEditImage, imageFor } from "@/server/services/images";
 import { RecordPicture } from "@/components/record-picture";
 import { requireAuth } from "@/server/auth/current";
 import { getWorkCenter, listWorkCenters } from "@/server/services/work-centers";
+import { listBillingRates, workCenterRates } from "@/server/services/billing-rates";
 import { UserFacingError } from "@/server/services/errors";
 import { NoAccess, PageHeader } from "@/components/ui";
 import { WorkCenterForm } from "../work-center-form";
@@ -33,16 +34,19 @@ export default async function EditWorkCenterPage({ params }: { params: Promise<{
   const others = (await listWorkCenters(auth, { includeInactive: true })).filter((x) => x.id !== id && (x.active || listed.has(x.id)));
   const picture = await imageFor(auth, "WORK_CENTER", id);
   const today = todayIn(auth.timeZone);
-  const [cal, next] = await Promise.all([
+  const [cal, next, rates, names] = await Promise.all([
     getWorkCenterCalendar(auth, id, today),
     availability(auth, { from: today, days: 14, workCenterId: id }),
+    workCenterRates(auth, id),
+    listBillingRates(auth),
   ]);
+  const standardName = names.find((r) => r.isStandard)?.name ?? "Standard";
   return (
     <div className="max-w-5xl space-y-5">
       <Link href="/work-centers" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Work centers</Link>
       <PageHeader title={`Edit ${w.name}`} picture={<RecordPicture image={picture} alt={`${w.name} photo`} edit={canEditImage(auth, "WORK_CENTER") ? { kind: "work-centers", recordId: id, path: `/work-centers/${id}` } : undefined} />} />
       <div className="max-w-md">
-        <WorkCenterForm action={updateWorkCenterAction.bind(null, id)} values={w} others={others} submitLabel="Save changes" />
+        <WorkCenterForm action={updateWorkCenterAction.bind(null, id)} values={w} others={others} standardName={standardName} rates={rates} submitLabel="Save changes" />
       </div>
 
       <section className="space-y-3" data-testid="wc-calendar">

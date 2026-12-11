@@ -6,13 +6,13 @@ test("admin sets up work centers with exact rates", async ({ browser }) => {
   await goMenu(page, "Engineering", "Work centers");
   const add = formWith(page, "Add work center");
   await add.getByLabel("Work center name").fill("Haas VF-2");
-  await add.getByLabel("Hourly rate ($)").fill("95.5");
+  await add.getByLabel("Standard rate ($/h)").fill("95.5");
   await add.getByRole("button", { name: "Add work center" }).click();
   await expect(page.getByRole("status")).toContainText("Haas VF-2 added");
 
   const add2 = formWith(page, "Add work center");
   await add2.getByLabel("Work center name").fill("Bad rate");
-  await add2.getByLabel("Hourly rate ($)").fill("ninety");
+  await add2.getByLabel("Standard rate ($/h)").fill("ninety");
   await add2.getByRole("button", { name: "Add work center" }).click();
   await expect(page.getByText("Enter a dollar amount like 95 or 95.50.")).toBeVisible();
 
@@ -20,7 +20,7 @@ test("admin sets up work centers with exact rates", async ({ browser }) => {
   await expect(row).toContainText("$95.50");
   await row.getByRole("link", { name: "Edit" }).click();
   const edit = formWith(page, "Save changes");
-  await edit.getByLabel("Hourly rate ($)").fill("1,200");
+  await edit.getByLabel("Standard rate ($/h)").fill("1,200");
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(page).toHaveURL(/\/work-centers$/);
   await expect(page.getByTestId("work-center-row").filter({ hasText: "Haas VF-2" })).toContainText("$1,200.00");

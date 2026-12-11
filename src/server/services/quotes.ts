@@ -11,6 +11,7 @@ import { withNextNumber } from "./numbering";
 import { defaultMarkupPercent } from "./company";
 import { assertUsableRevision, partFitsCustomer, partLabel } from "./parts";
 import { explodePart } from "./bom";
+import { checkPickedRate, hourlyRateFor } from "./billing-rates";
 
 type Ctx = Pick<AuthContext, "companyId" | "userId" | "role">;
 
@@ -48,6 +49,7 @@ const lineInclude = {
   },
   outside: { orderBy: [{ sequence: "asc" as const }, { createdAt: "asc" as const }] },
   quantities: { orderBy: { quantity: "asc" as const } },
+  billingRate: { select: { id: true, name: true, active: true } },
 } satisfies Prisma.QuoteLineInclude;
 
 type LineRow = Prisma.QuoteLineGetPayload<{ include: typeof lineInclude }>;
@@ -65,6 +67,8 @@ function lineView(line: LineRow) {
     freeform: line.partId === null,
     materialCostPerPiece: line.materialCostPerPiece.toString(),
     markupPercent: line.markupPercent.toString(),
+    /** This line's own billing rate; null = the quote's. */
+    billingRate: line.billingRate,
     operations: line.operations.map((o) => ({
       id: o.id,
       sequence: o.sequence,
@@ -100,6 +104,7 @@ export async function getQuote(ctx: Ctx, id: string) {
     where: { id },
     include: {
       customer: true,
+      billingRate: { select: { id: true, name: true, active: true } },
       lines: { orderBy: { sortOrder: "asc" }, include: lineInclude },
     },
   });
@@ -279,7 +284,7 @@ export async function addLine(ctx: Ctx, quoteId: string, partId: string, opts: {
             description: o.description,
             setupHours: o.setupHours,
             runMinutesPerPiece: o.runMinutesPerPiece,
-            hourlyRate: o.workCenter.hourlyRate, // today's rate
+            hourlyRate: await hourlyRateFor(tx, ctx.companyId, o.workCenter, quote.billingRateId), // today's price at the quote's rate
           },
         });
       } else if (o.kind === "OUTSIDE") {
@@ -359,6 +364,50 @@ export async function removeLine(ctx: Ctx, lineId: string) {
   await tenantDb(ctx.companyId).quoteLine.delete({ where: { id: lineId } });
 }
 
+// ---------- billing rates ----------
+
+/**
+ * Re-prices the in-house steps of these lines at today's work center prices for each line's rate (its own,
+ * else the quote's). Used when a rate is chosen; steps keep their hours.
+ */
+async function repriceLines(tx: Tx, companyId: string, quoteRateId: string | null, lineIds: string[]) {
+  const lines = await tx.quoteLine.findMany({
+    where: { companyId, id: { in: lineIds } },
+    select: { id: true, billingRateId: true, operations: { select: { id: true, workCenter: { select: { id: true, hourlyRate: true } } } } },
+  });
+  for (const line of lines) {
+    for (const op of line.operations) {
+      const hourlyRate = await hourlyRateFor(tx, companyId, op.workCenter, line.billingRateId ?? quoteRateId);
+      await tx.quoteOperation.update({ where: { id: op.id }, data: { hourlyRate } });
+    }
+  }
+}
+
+type Tx = Parameters<Parameters<ReturnType<typeof tenantDb>["$transaction"]>[0]>[0];
+
+/** Picks the quote's billing rate (null = Standard); lines without their own rate are re-priced. */
+export async function setQuoteBillingRate(ctx: Ctx, quoteId: string, billingRateId: string | null) {
+  const quote = await getDraftQuote(ctx, quoteId);
+  const db = tenantDb(ctx.companyId);
+  const rateId = await checkPickedRate(db, billingRateId, quote.billingRateId);
+  await db.$transaction(async (tx) => {
+    await tx.quote.update({ where: { id: quoteId, companyId: ctx.companyId }, data: { billingRateId: rateId } });
+    const lines = await tx.quoteLine.findMany({ where: { companyId: ctx.companyId, quoteId, billingRateId: null }, select: { id: true } });
+    await repriceLines(tx, ctx.companyId, rateId, lines.map((l) => l.id));
+  });
+}
+
+/** Gives one line its own billing rate (null = back to the quote's) and re-prices its steps. */
+export async function setLineBillingRate(ctx: Ctx, lineId: string, billingRateId: string | null) {
+  const line = await getDraftLine(ctx, lineId);
+  const db = tenantDb(ctx.companyId);
+  const rateId = await checkPickedRate(db, billingRateId, line.billingRateId);
+  await db.$transaction(async (tx) => {
+    await tx.quoteLine.update({ where: { id: lineId, companyId: ctx.companyId }, data: { billingRateId: rateId } });
+    await repriceLines(tx, ctx.companyId, line.quote.billingRateId, [lineId]);
+  });
+}
+
 // ---------- operations ----------
 
 export const operationSchema = z.object({
@@ -370,7 +419,7 @@ export const operationSchema = z.object({
 
 export async function addOperation(ctx: Ctx, lineId: string, input: z.input<typeof operationSchema>) {
   const data = operationSchema.parse(input);
-  await getDraftLine(ctx, lineId);
+  const line = await getDraftLine(ctx, lineId);
   const db = tenantDb(ctx.companyId);
   const wc = await db.workCenter.findFirst({ where: { id: data.workCenterId } });
   if (!wc) throw new UserFacingError("Work center not found.");
@@ -381,7 +430,7 @@ export async function addOperation(ctx: Ctx, lineId: string, input: z.input<type
       companyId: ctx.companyId,
       quoteLineId: lineId,
       sequence: await nextStepSequence(db, lineId),
-      hourlyRate: wc.hourlyRate, // snapshot
+      hourlyRate: await hourlyRateFor(db, ctx.companyId, wc, line.billingRateId ?? line.quote.billingRateId), // snapshot
     },
   });
 }

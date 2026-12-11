@@ -9,7 +9,7 @@ test("set up alternates, machine rates, employees with work centers, PIN and pay
   await page.goto("/work-centers");
   const add = formWith(page, "Add work center");
   await add.getByLabel("Work center name").fill("Mill 2");
-  await add.getByLabel("Hourly rate ($)").fill("105");
+  await add.getByLabel("Standard rate ($/h)").fill("105");
   await add.getByLabel("Machine and overhead rate ($/h)").fill("55");
   await add.getByTestId("wc-alternates").getByLabel("Mill", { exact: true }).check();
   await add.getByRole("button", { name: "Add work center" }).click();

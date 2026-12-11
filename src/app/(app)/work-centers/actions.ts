@@ -21,9 +21,17 @@ async function save(fn: () => Promise<unknown>): Promise<FormState | null> {
   }
 }
 
-/** Form fields, with the ticked alternates as a list. */
+/** Form fields, with the ticked alternates as a list and the "rate:<id>" boxes as prices per billing rate. */
 function formInput(fd: FormData) {
-  return { ...(Object.fromEntries(fd) as Record<string, string>), alternateIds: fd.getAll("alternateIds").map(String) };
+  const fields = Object.fromEntries(fd) as Record<string, string>;
+  const rates: Record<string, string> = {};
+  for (const [k, v] of Object.entries(fields)) {
+    if (k.startsWith("rate:")) {
+      rates[k.slice(5)] = String(v);
+      delete fields[k];
+    }
+  }
+  return { ...fields, alternateIds: fd.getAll("alternateIds").map(String), rates };
 }
 
 export async function createWorkCenterAction(_p: FormState, fd: FormData): Promise<FormState> {
@@ -45,6 +53,7 @@ export async function updateWorkCenterAction(id: string, _p: FormState, fd: Form
   const failed = await save(() => updateWorkCenter(auth, id, input as never));
   if (failed) return failed;
   revalidatePath("/work-centers");
+  revalidatePath("/settings/billing-rates");
   redirect("/work-centers");
 }
 

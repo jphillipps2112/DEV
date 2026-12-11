@@ -7,6 +7,8 @@ export function WorkCenterForm({
   action,
   values,
   others,
+  standardName,
+  rates,
   submitLabel,
 }: {
   action: (prev: FormState, fd: FormData) => Promise<FormState>;
@@ -21,6 +23,10 @@ export function WorkCenterForm({
   };
   /** The other work centers that could be alternates (active ones, plus any already listed). */
   others: { id: string; name: string; active: boolean }[];
+  /** The company's Standard billing rate name (it may have been renamed). */
+  standardName: string;
+  /** The other billing rates, with this work center's price (null = uses the standard price). */
+  rates: { id: string; name: string; active: boolean; rate: string | null }[];
   submitLabel: string;
 }) {
   const listed = new Set(values?.alternates.map((a) => a.id) ?? []);
@@ -32,7 +38,7 @@ export function WorkCenterForm({
       <Field label="Work center name" name="name" required placeholder="e.g. Haas VF-2" defaultValue={values?.name ?? ""} error={state?.fields?.name} />
       <Field label="Description" name="description" placeholder="Optional" defaultValue={values?.description ?? ""} error={state?.fields?.description} />
       <Field
-        label="Hourly rate ($)"
+        label={`${standardName} rate ($/h)`}
         name="hourlyRate"
         inputMode="decimal"
         required
@@ -41,8 +47,27 @@ export function WorkCenterForm({
         error={state?.fields?.hourlyRate}
       />
       <p className="text-sm text-slate-600">
-        Use your full shop rate for this machine: labor, machine cost and overhead together. Quotes use this.
+        Your full shop rate for this machine: labor, machine cost and overhead together. Quotes use this unless
+        they pick another billing rate.
       </p>
+      {rates.length > 0 && (
+        <fieldset className="space-y-2" data-testid="wc-billing-rates">
+          <legend className="text-sm font-medium">Other billing rates ($/h)</legend>
+          <div className="grid grid-cols-2 gap-3">
+            {rates.map((r) => (
+              <Field
+                key={r.id}
+                label={r.active ? r.name : `${r.name} (no longer used)`}
+                name={`rate:${r.id}`}
+                inputMode="decimal"
+                placeholder={`Same as ${standardName}`}
+                defaultValue={r.rate ?? ""}
+              />
+            ))}
+          </div>
+          <p className="text-sm text-slate-600">Leave one blank to charge the {standardName} rate for it on this machine.</p>
+        </fieldset>
+      )}
       <Field
         label="Machine and overhead rate ($/h)"
         name="machineRate"

@@ -6,6 +6,7 @@ import { requireRole } from "../auth/permissions";
 import type { AuthContext } from "../auth/sessions";
 import { UserFacingError } from "./errors";
 import { decimalField, nameSchema, optionalText } from "./validation";
+import { parseWorkCenterRates, saveWorkCenterRates } from "./billing-rates";
 
 type Ctx = Pick<AuthContext, "companyId" | "userId" | "role">;
 
@@ -35,6 +36,8 @@ export const workCenterSchema = z.object({
   scheduling: z.enum(["FINITE", "INFINITE"]).default("FINITE"),
   /** Machines that can take this one's work. Left out = keep the current list. */
   alternateIds: z.array(z.string().min(1).max(100)).max(200).optional(),
+  /** Price per billing rate id (not Standard); blank = use the standard price. Left out = keep. */
+  rates: z.record(z.string().max(100), z.string().max(40)).optional(),
 });
 
 export type WorkCenterInput = z.input<typeof workCenterSchema>;
@@ -154,12 +157,14 @@ export async function getWorkCenter(ctx: Ctx, id: string) {
 
 export async function createWorkCenter(ctx: Ctx, input: WorkCenterInput) {
   requireRole(ctx, "ADMIN");
-  const { alternateIds, ...data } = workCenterSchema.parse(input);
+  const { alternateIds, rates: rateInput, ...data } = workCenterSchema.parse(input);
   const alternates = await checkAlternates(ctx, null, alternateIds);
+  const rates = rateInput ? await parseWorkCenterRates(ctx, rateInput) : [];
   try {
     const id = await tenantDb(ctx.companyId).$transaction(async (tx) => {
       const w = await tx.workCenter.create({ data: { ...data, companyId: ctx.companyId } });
       if (alternates?.length) await saveAlternates(tx, ctx.companyId, w.id, alternates);
+      await saveWorkCenterRates(tx, ctx.companyId, w.id, rates);
       return w.id;
     });
     return await getWorkCenter(ctx, id);
@@ -171,13 +176,15 @@ export async function createWorkCenter(ctx: Ctx, input: WorkCenterInput) {
 
 export async function updateWorkCenter(ctx: Ctx, id: string, input: WorkCenterInput) {
   requireRole(ctx, "ADMIN");
-  const { alternateIds, ...data } = workCenterSchema.parse(input);
+  const { alternateIds, rates: rateInput, ...data } = workCenterSchema.parse(input);
   await getWorkCenter(ctx, id);
   const alternates = await checkAlternates(ctx, id, alternateIds);
+  const rates = rateInput ? await parseWorkCenterRates(ctx, rateInput) : [];
   try {
     await tenantDb(ctx.companyId).$transaction(async (tx) => {
       await tx.workCenter.update({ where: { id, companyId: ctx.companyId }, data });
       if (alternates) await saveAlternates(tx, ctx.companyId, id, alternates);
+      await saveWorkCenterRates(tx, ctx.companyId, id, rates);
     });
     return await getWorkCenter(ctx, id);
   } catch (e) {

@@ -85,7 +85,7 @@ export async function reopenJobAction(jobId: string, _p: FormState, _fd: FormDat
 }
 
 export async function addJobOperationAction(jobId: string, _p: FormState, fd: FormData) {
-  return change(jobId, (a) => jobs.addJobOperation(a, jobId, form(fd)));
+  return change(jobId, (a) => jobs.addJobOperation(a, jobId, form(fd)), "Step added.");
 }
 
 export async function moveJobOperationAction(jobId: string, opId: string, _p: FormState, fd: FormData) {

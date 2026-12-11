@@ -39,7 +39,7 @@ test("shop calendar with a holiday; a machine with its own week, its own date an
   await page.goto("/work-centers");
   const add = formWith(page, "Add work center");
   await add.getByLabel("Work center name").fill("Mill");
-  await add.getByLabel("Hourly rate ($)").fill("95");
+  await add.getByLabel("Standard rate ($/h)").fill("95");
   await add.getByRole("button", { name: "Add work center" }).click();
   const row = page.getByTestId("work-center-row").filter({ hasText: "Mill" });
   await expect(row).toContainText("Finite");

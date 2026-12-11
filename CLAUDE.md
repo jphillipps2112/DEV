@@ -495,10 +495,24 @@ Online customers, invoices and items later.
   needed. Known: the full-cycle browser test now logs one "client.query() while already executing" deprecation warning
   from inside the database library (not an error; all tests pass); look into it before the pg 9 upgrade.
   249 logic + 48 browser tests.
+- **Billing rates** (branch `wc-billing-rates`, on the test site). **Billing rates** page (Setup menu; Admin changes,
+  Office views): rate names for the company, starting with **Standard** (renamable, always kept); add more (e.g. Rush,
+  Best customer), rename, stop using (no longer offered on quotes; quotes that have one keep it). Each **work center**
+  has a price per rate: the Standard price is its existing hourly rate ("Standard rate ($/h)"), the others are optional
+  boxes under "Other billing rates"; blank = charges the Standard price. The page shows a grid of every work center's
+  price per rate. **Quotes** pick a billing rate ("Billing rate for this quote", default Standard) and each line can pick
+  its own ("Same as the quote" by default). Picking a rate **re-prices the line's in-house steps** at today's work center
+  prices (hours unchanged); new steps and parts added later use the line's rate; the work center list when adding a step
+  shows each one's price at that rate. Sent/won quotes are locked as before; jobs copy the step rates from the quote.
+  Steps added to a job directly, and steps moved to an alternate, still use the Standard price. Tables `BillingRate`,
+  `WorkCenterRate`, `Quote.billingRateId`, `QuoteLine.billingRateId`; logic in `services/billing-rates.ts` and
+  `services/quotes.ts`. No data conversion (Standard is set up the first time it's needed). Also: **"Add a step"** on part
+  routings and jobs now goes back to "In-house work center" after each step is added (it used to stay on "Outside
+  service"). 256 logic + 49 browser tests.
 - **Work center and estimating plan (owner 2026-12-11, "go with your recommendations on all four")**, in this order,
   each to the test site when done: (1) alternates per machine (done, above); (2) **availability calendar** (done, above): a company
   calendar (hours per weekday + holidays/shutdowns), each work center uses it unless its own weekly hours or specific
-  dates are changed; each work center is **Finite** or **Infinite** for scheduling; (3) **billing rates**: rate names
+  dates are changed; each work center is **Finite** or **Infinite** for scheduling; (3) **billing rates** (done, above): rate names
   defined once for the company (e.g. Standard, Rush, Best customer; renamable), a price per name on each work center;
   a quote picks a rate, a line can override it; (4) **pricing worksheet** per quote: method **Billing rate** or **Cost +
   markup**; rows labor, burden, machine and overhead, material, outside services, each with its own cost, % and price;
@@ -507,6 +521,9 @@ Online customers, invoices and items later.
   services; every row shows its profit. Labor cost for estimating = a **standard labor cost per hour** on each work
   center (burden its own row). Then the rest of the receiving/issuing request: "Receiving" and "Issue Material" menu
   screens, with per-user permission so chosen Shop Floor users can use them.
+- **RFQs to suppliers (owner request 2026-12-11, "eventually"; order to be agreed)**: an RFQ area under Purchasing, also
+  reachable while estimating when choosing material (e.g. bar stock) or an outside service (e.g. heat treat); choose how
+  many suppliers to ask; a print/send RFQ button; a printable RFQ form.
 - **Piece 5 plan (owner answers 2026-12-11)**, each to the test site when done: (5a) the
   customer shortcuts above; (5b) BOM lines linked to the routing step that uses them, and a
   per-part choice: issue by hand or backflush (use up automatically when that step completes);
@@ -630,4 +647,6 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | Work centers and estimating (owner: "go with your recommendations on all four"): groups removed; alternates are a per-machine, one-direction list with a by-hand/automatic setting. Billing rate names are company-wide, priced per work center; a quote picks one, a line may override. Pricing method per quote: Billing rate or Cost + markup; worksheet rows each with their own %; markup % (on cost) for Cost + markup, profit % (of price) on material/outside for Billing rate. Estimating labor cost = a standard labor cost per hour per work center, burden as its own row. Order: alternates → calendar (company default, per-machine changes, finite/infinite) → billing rates → worksheet → receiving/issue screens. |
 | 2026-12-11 | Owner asked for a text message when work finishes. Claude can't send text messages from this session; it sends a Claude app notification to the owner's phone instead when a piece is finished. The phone number is not stored anywhere. |
 | 2026-12-11 | Calendar (owner: "go ahead"): hours per weekday (decimal hours, not shift times) for the shop, holidays/special days as dates or ranges; each work center may have its own week and its own dates; most specific wins (machine date → shop date → machine week → shop week). New work centers are Finite by default. |
+| 2026-12-11 | Billing rates (owner: "go ahead"): a Standard rate that every work center has (its hourly rate) plus optional named rates priced per work center, falling back to Standard; picking a rate on a draft quote or line re-prices its in-house steps. |
+| 2026-12-11 | Owner: a new routing step defaults to an in-house work center. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

@@ -53,6 +53,7 @@ function menuFor(role: "ADMIN" | "OFFICE" | "SHOP_FLOOR"): MenuGroup[] {
     setup.items.push(
       { href: "/employees", label: "Employees", hint: "Badges, PINs, qualifications" },
       { href: "/settings/calendar", label: "Shop calendar", hint: "Hours per day, holidays" },
+      { href: "/settings/billing-rates", label: "Billing rates", hint: "Standard, Rush, Best customer…" },
     );
   }
   if (role === "ADMIN") {
