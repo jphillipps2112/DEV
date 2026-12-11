@@ -8,10 +8,11 @@ import { UserFacingError } from "@/server/services/errors";
 import { formatMoney, priceText } from "@/lib/money";
 import { Badge, NoAccess } from "@/components/ui";
 import { AutoSaveForm, CellInput, CellTextArea, EditableRow, HeaderField, LineGrid } from "@/components/line-grid";
-import { AddAllocationForm, PoAddRow, PoStatusButtons, ReceiveLineForm, RemoveAllocationButton, RemovePoLineButton } from "../po-forms";
-import { addPoPartAction, updatePoLineAction, updatePurchaseOrderAction } from "../actions";
+import { AddAllocationForm, PoStatusButtons, ReceiveLineForm, RemoveAllocationButton, RemovePoLineButton } from "../po-forms";
+import { updatePoLineAction, updatePurchaseOrderAction } from "../actions";
+import { PoAddButtons } from "./po-add-buttons";
+import { listRequirements } from "@/server/services/requirements";
 import { listProductClasses } from "@/server/services/product-classes";
-import { PartSearchButton } from "@/components/part-search";
 import { startingPart } from "../../parts/starting-part";
 
 export const metadata = { title: "Purchase order — WorkingMan ERP" };
@@ -34,10 +35,11 @@ export default async function PurchaseOrderPage({ params, searchParams }: { para
   const draft = po.status === "DRAFT";
   const receiving = po.status === "ORDERED" || po.status === "PARTIAL";
   const finished = po.status === "RECEIVED" || po.status === "CLOSED" || po.status === "CANCELLED";
-  const [productClasses, jobs, started] = await Promise.all([
+  const [productClasses, jobs, started, requirements] = await Promise.all([
     draft ? listProductClasses(auth) : [],
     finished ? [] : listJobs(auth, { status: "ACTIVE" }),
     draft ? startingPart(auth, startPart) : null,
+    draft ? listRequirements(auth) : [],
   ]);
   const jobOptions = jobs.map((j) => ({ value: j.id, label: `${j.label} · ${partLabel(j.part)} · ${j.customer?.name ?? "For stock"}` }));
 
@@ -86,8 +88,8 @@ export default async function PurchaseOrderPage({ params, searchParams }: { para
           {draft && <p className="text-sm text-steel">Type in a cell and press Enter or Tab to save. When it’s sent to the supplier, use “Mark as ordered”.</p>}
         </div>
         <LineGrid columns={columns} testId="po-lines">
-          {po.lines.length === 0 && !draft && (
-            <tbody><tr><td colSpan={columns.length} className="px-3 py-3 text-slate-600">No lines.</td></tr></tbody>
+          {po.lines.length === 0 && (
+            <tbody><tr><td colSpan={columns.length} className="px-3 py-3 text-slate-600">{draft ? "No lines yet. Add them with the buttons below." : "No lines."}</td></tr></tbody>
           )}
           {po.lines.map((l) => {
             const stocked = l.part !== null;
@@ -169,26 +171,20 @@ export default async function PurchaseOrderPage({ params, searchParams }: { para
               />
             );
           })}
-          {draft && (
-            <PoAddRow id={po.id} jobs={jobOptions} />
-          )}
         </LineGrid>
         {draft && (
-          <div data-testid="po-add">
-            <PartSearchButton
-              big
-              startOpen={!!started}
-              initialQuery={started?.partNumber}
-              purpose="ANY"
-              productClasses={productClasses.map((c) => ({ id: c.id, name: c.name }))}
-              intro="Any part, active revisions only: purchased parts, and made parts you buy in. Type the quantity (and the price, or leave it blank for the part's cost) first; each Add makes a line in the part's buy unit."
-              quantityLabel="Quantity"
-              priceLabel="Unit price ($)"
-              addedTo="the PO"
-              emptyHint="Try fewer words or another filter, or type a one-off item in the last row."
-              onAdd={addPoPartAction.bind(null, po.id)}
-            />
-          </div>
+          <PoAddButtons
+            poId={po.id}
+            supplierId={po.supplier.id}
+            requirements={requirements.map((r) => ({
+              id: r.id, job: { label: r.job.label, customer: r.job.customer }, part: r.part ? { label: r.part.label } : null,
+              description: r.description, unit: r.unit, toBuy: r.toBuy, onHand: r.onHand, neededBy: r.neededBy, note: r.note,
+            }))}
+            jobs={jobOptions}
+            productClasses={productClasses.map((c) => ({ id: c.id, name: c.name }))}
+            startPartSearch={!!started}
+            startQuery={started?.partNumber}
+          />
         )}
       </section>
     </div>

@@ -276,26 +276,43 @@ export async function createPoFromRequirements(ctx: Ctx, input: z.input<typeof b
       const first = items[0].r;
       const need = items.reduce((s, x) => s.add(x.toBuy), ZERO); // stock units
       let line;
-      sequence += 10;
       if (first.part) {
         const part = first.part;
         const factor = part.buyUnit ? part.buyToStockFactor : new Prisma.Decimal(1);
-        let buy = part.buyUnit ? need.div(factor).toDecimalPlaces(0, Prisma.Decimal.ROUND_UP) : roundQty(need);
-        if (part.minOrderQty && buy.lt(part.minOrderQty)) buy = part.minOrderQty;
-        line = await tx.purchaseOrderLine.create({
-          data: {
-            companyId: ctx.companyId,
-            purchaseOrderId: poId!,
-            sequence,
-            partId: part.id,
-            description: `${partLabel(part)} — ${part.description}`,
-            quantity: buy,
-            unit: part.buyUnit ?? part.stockUnit,
-            stockFactor: factor,
-            unitPrice: part.unitCost ?? 0,
-          },
+        const toBuyUnits = (stock: Prisma.Decimal, f = factor) => {
+          let buy = part.buyUnit ? stock.div(f).toDecimalPlaces(0, Prisma.Decimal.ROUND_UP) : roundQty(stock.div(f));
+          if (part.minOrderQty && buy.lt(part.minOrderQty)) buy = part.minOrderQty;
+          return buy;
+        };
+        // The draft already buys this part: the jobs join that line (one line per part). Its extra for
+        // stock is used first, then the line grows.
+        const existing = await tx.purchaseOrderLine.findFirst({
+          where: { companyId: ctx.companyId, purchaseOrderId: poId, partId: part.id },
+          include: { allocations: { select: { quantity: true } } },
+          orderBy: { sequence: "asc" },
         });
+        if (existing) {
+          const forJobs = existing.allocations.reduce((s, a) => s.add(a.quantity), ZERO).add(need);
+          const buy = Prisma.Decimal.max(existing.quantity, toBuyUnits(forJobs, existing.stockFactor));
+          line = await tx.purchaseOrderLine.update({ where: { id: existing.id }, data: { quantity: buy } });
+        } else {
+          sequence += 10;
+          line = await tx.purchaseOrderLine.create({
+            data: {
+              companyId: ctx.companyId,
+              purchaseOrderId: poId!,
+              sequence,
+              partId: part.id,
+              description: `${partLabel(part)} — ${part.description}`,
+              quantity: toBuyUnits(need),
+              unit: part.buyUnit ?? part.stockUnit,
+              stockFactor: factor,
+              unitPrice: part.unitCost ?? 0,
+            },
+          });
+        }
       } else {
+        sequence += 10;
         line = await tx.purchaseOrderLine.create({
           data: {
             companyId: ctx.companyId,
@@ -311,6 +328,11 @@ export async function createPoFromRequirements(ctx: Ctx, input: z.input<typeof b
         });
       }
       for (const { r, toBuy } of items) {
+        const same = await tx.poLineAllocation.findFirst({ where: { companyId: ctx.companyId, poLineId: line.id, requirementId: r.id } });
+        if (same) {
+          await tx.poLineAllocation.update({ where: { id: same.id }, data: { quantity: same.quantity.add(roundQty(toBuy)) } });
+          continue;
+        }
         await tx.poLineAllocation.create({
           data: {
             companyId: ctx.companyId,

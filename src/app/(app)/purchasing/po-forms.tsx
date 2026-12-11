@@ -1,13 +1,11 @@
 "use client";
 
-import { UNITS } from "@/lib/units";
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState } from "react";
 import { ActionButton } from "@/components/action-button";
-import { AddInput, AddRow, AddSelect } from "@/components/line-grid";
 import { Field, FormError, SelectField, SubmitButton } from "@/components/form";
 import {
-  addAllocationAction, addPoLineAction, createPurchaseOrderAction, receivePoLineAction, removeAllocationAction, removePoLineAction,
+  addAllocationAction, createPurchaseOrderAction, receivePoLineAction, removeAllocationAction, removePoLineAction,
   setPoStatusAction,
 } from "./actions";
 
@@ -44,52 +42,6 @@ export function PoStatusButtons({ id, status }: { id: string; status: string }) 
   );
 }
 
-
-
-/** The "add a line" row at the bottom of the PO grid (drafts). */
-export function PoAddRow({ id, jobs }: { id: string; jobs: { value: string; label: string }[] }) {
-  return (
-    <AddRow
-      action={addPoLineAction.bind(null, id)}
-      testId="add-po-line"
-      note="One-off item typed in (tooling, a special fastener). Tick “Add to part master” to make it a purchased part that goes into stock; leave it unticked for a one-time buy. For parts already set up use Part search. A job is optional; blank “for the job” = the whole line, the rest goes to stock."
-      cells={(formId) => <PoAddCells formId={formId} jobs={jobs} />}
-    />
-  );
-}
-
-// Its own component so the add row starts fresh after each line is added.
-function PoAddCells({ formId, jobs }: { formId: string; jobs: { value: string; label: string }[] }) {
-  const [save, setSave] = useState(false);
-  return (
-    <>
-      <td className="px-2 py-1.5 text-steel">+</td>
-      <td className="space-y-1 px-2 py-1.5">
-        <AddInput label="What" name="description" placeholder="One-off item, e.g. 1/2 in end mill" />
-        <label className="flex items-center gap-1.5 text-xs">
-          <input type="checkbox" form={formId} name="addToPartMaster" checked={save} onChange={(e) => setSave(e.target.checked)} />
-          Add to part master
-        </label>
-        {save && <AddInput label="Part number" name="partNumber" placeholder="Part number for the part master" />}
-      </td>
-      <td className="px-2 py-1.5"><AddInput label="Quantity" name="quantity" inputMode="decimal" className="w-20 text-right" /></td>
-      <td className="px-2 py-1.5">
-        {save ? (
-          <AddSelect label="Unit" name="unit" defaultValue="ea" options={UNITS.map((u) => ({ value: u.code, label: u.code }))} />
-        ) : (
-          <AddInput label="Unit" name="unit" placeholder="ea" className="w-16" />
-        )}
-      </td>
-      <td className="px-2 py-1.5"><AddInput label="Price ($)" name="unitPrice" inputMode="decimal" className="w-24 text-right" /></td>
-      <td className="px-2 py-1.5" />
-      <td className="px-2 py-1.5"><AddInput label="Line due date" name="dueDate" type="date" className="w-36" /></td>
-      <td className="space-y-1 px-2 py-1.5">
-        <AddSelect label="For job" name="jobId" defaultValue="" options={[{ value: "", label: "Stock / none" }, ...jobs]} className="max-w-56" />
-        <AddInput label="How much is for the job" name="jobQuantity" inputMode="decimal" placeholder="for the job (blank = all)" className="w-40" />
-      </td>
-    </>
-  );
-}
 
 
 export function RemovePoLineButton({ id, lineId }: { id: string; lineId: string }) {

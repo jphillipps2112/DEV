@@ -822,6 +822,18 @@ Online customers, invoices and items later.
   the job page; the job's own reservation is used up. The stock move records the **operator's name** (not the shop PC's
   login) and "Issued at the scan station". Logic in `services/shop-issue.ts`. **Piece B (barcodes) is done.**
   340 logic + 66 browser tests.
+- **PO line buttons** (branch `po-line-buttons`, piece C of the purchasing and shop floor plan). Under a draft PO's lines
+  (the typed add row is gone) three buttons: **SEARCH JOB REQUIREMENTS** (a window listing every job requirement still to
+  buy, with a count on the button: job, customer, item, to buy, in stock, needed by; search any words of job, customer, part
+  or description; tick rows or "Tick all shown"; "Add N to this PO"): one line per part, rounded up to whole buy units and
+  the minimum order with the extra for stock, each job's share shown on the line ("For J-1001: 60 in"); typed-in material
+  and outside services get a line each. **A part already on the draft gets the jobs added to its line**: the line's extra
+  for stock is used first, then the line grows (never shrinks). **PART SEARCH** as before (a line for stock; "Buy some of
+  this line for a job" under the line puts part of it toward a job). **QUICK PART** (the old one-off row, renamed): what,
+  quantity, unit, price, due date, "Add to part master" (+ part number), for a job and how much (blank = all); a failed add
+  keeps what was typed. The Job requirements page's "Put on purchase order" works as before and now also joins an existing
+  line. Logic in `createPoFromRequirements` (`services/requirements.ts`); screen `purchasing/[id]/po-add-buttons.tsx`.
+  Browser-test helper `addQuickPart`. 341 logic + 67 browser tests.
 - **Jobs reserve stock and make requirements** (branch `job-reserve`, piece A of the purchasing plan; owner: "Reserve it").
   When a job is made (any way: New job, Create jobs, sales order release, stock job, sub-jobs) and when a material or an
   outside-service step is added to an open job, the job **checks stock**: each bought-in material still needed is
@@ -1030,6 +1042,7 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | Part search replaces every part drop-down; line grids keep their last row for typed-in items. A one-off PO item is added to the part master only when "Add to part master" is ticked (owner). |
 | 2026-12-11 | Jobs **reserve** free stock when made (not taken out until pulled); shortages, typed-in material and outside-service steps become job requirements for RFQs and POs. PO/RFQ line buttons: SEARCH JOB REQUIREMENTS, PART SEARCH, **QUICK PART**. Order: reserve → barcodes/shop floor → PO buttons → Receiving → RFQs (owner). |
 | 2026-12-11 | Barcodes (owner): Code 128 on travelers (job; each step = job + step + work center), part tags (part, lot, bin), badges and a printed work center list. Operators scan badge + PIN. Step 0 = unplanned work: a new step is added on the scanned work center. Scrap reasons are a company list. Drop-downs offered alongside scanning. |
+| 2026-12-11 | PO buttons: a requirement for a part already on the draft PO joins that line (its stock extra is used first), so a PO has one line per part. |
 | 2026-12-11 | Issuing at the scan station only takes material that is on the job's materials list; the office adds anything else first. |
 | 2026-12-11 | Shop floor scanning: the station signs the person out after each start or stop (shared PC). Steps added on the floor (step 0) don't count toward planned piece-count rules or the Short flag. Scrap reasons are switched off, never deleted; the name is copied onto each time entry. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

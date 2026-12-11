@@ -282,3 +282,31 @@ export async function stopTime(
   await entry.getByRole("button", { name: "Stop time" }).click();
   if (o.expectError) await expect(entry.getByRole("alert")).toContainText(o.expectError);
 }
+
+/** QUICK PART on a draft PO: a one-off item typed in. Leaves the box open if adding fails. */
+export async function addQuickPart(
+  page: Page,
+  f: { what: string; qty: string; price?: string; unit?: string; partNumber?: string; job?: string; jobQty?: string },
+  expectAdded = true,
+) {
+  const box = page.getByTestId("quick-part");
+  if (!(await box.isVisible())) await page.getByRole("button", { name: "Quick part" }).click();
+  await box.getByLabel("What").fill(f.what);
+  if (f.partNumber !== undefined) {
+    await box.getByLabel(/^Add to part master/).check();
+    if (f.partNumber) await box.getByLabel("Part number").fill(f.partNumber);
+  }
+  await box.getByLabel("Quantity").fill(f.qty);
+  if (f.unit) {
+    if (f.partNumber !== undefined) await box.getByLabel("Unit").selectOption(f.unit);
+    else await box.getByLabel("Unit").fill(f.unit);
+  }
+  if (f.price !== undefined) await box.getByLabel("Price ($)").fill(f.price);
+  if (f.job) {
+    const value = await box.getByLabel("For job").locator("option", { hasText: f.job }).first().getAttribute("value");
+    await box.getByLabel("For job").selectOption(value!);
+  }
+  if (f.jobQty) await box.getByLabel("How much is for the job").fill(f.jobQty);
+  await box.getByRole("button", { name: "Add to PO" }).click();
+  if (expectAdded) await expect(box).toHaveCount(0);
+}
