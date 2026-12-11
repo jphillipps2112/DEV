@@ -40,6 +40,8 @@ async function AppNav() {
             <Link href="/quotes" className="hover:text-safety">Quotes</Link>
             <Link href="/customers" className="hover:text-safety">Customers</Link>
             <Link href="/parts" className="hover:text-safety">Parts</Link>
+            <Link href="/purchasing" className="hover:text-safety">Purchasing</Link>
+            <Link href="/suppliers" className="hover:text-safety">Suppliers</Link>
             <Link href="/work-centers" className="hover:text-safety">Work centers</Link>
           </>
         )}

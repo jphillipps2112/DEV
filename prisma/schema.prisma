@@ -37,26 +37,30 @@ model Company {
   showWorkingManFooter Boolean            @default(true) // "<name> is a WorkingMan Shop" on printed forms
   inventoryValuation   InventoryValuation @default(AVERAGE) // how stock is valued; fixed once stock has moved
 
-  memberships   Membership[]
-  sessions      Session[]
-  customers     Customer[]
-  contacts      Contact[]
-  workCenters   WorkCenter[]
-  parts         Part[]
-  quotes        Quote[]
-  quoteLines    QuoteLine[]
-  quoteOps      QuoteOperation[]
-  quoteOsps     QuoteOutsideService[]
-  quoteQtys     QuoteQuantity[]
-  jobs          Job[]
-  jobOps        JobOperation[]
-  shipments     Shipment[]
-  shipmentLines ShipmentLine[]
-  partOps       PartOperation[]
-  bomLines      BomLine[]
-  inventoryLots InventoryLot[]
-  stockMoves    StockMove[]
-  jobMaterials  JobMaterial[]
+  memberships    Membership[]
+  sessions       Session[]
+  customers      Customer[]
+  contacts       Contact[]
+  workCenters    WorkCenter[]
+  parts          Part[]
+  quotes         Quote[]
+  quoteLines     QuoteLine[]
+  quoteOps       QuoteOperation[]
+  quoteOsps      QuoteOutsideService[]
+  quoteQtys      QuoteQuantity[]
+  jobs           Job[]
+  jobOps         JobOperation[]
+  shipments      Shipment[]
+  shipmentLines  ShipmentLine[]
+  partOps        PartOperation[]
+  bomLines       BomLine[]
+  inventoryLots  InventoryLot[]
+  stockMoves     StockMove[]
+  suppliers      Supplier[]
+  purchaseOrders PurchaseOrder[]
+  poLines        PurchaseOrderLine[]
+  poReceipts     PoReceipt[]
+  jobMaterials   JobMaterial[]
 }
 
 /// A person who can sign in. A user reaches company data only through a Membership.
@@ -251,6 +255,7 @@ model Part {
   usedIn       BomLine[]       @relation("BomComponent") // assemblies it goes into
   jobMaterials JobMaterial[]
 
+  poLines       PurchaseOrderLine[]
   inventoryLots InventoryLot[]
   stockMoves    StockMove[]
 
@@ -456,15 +461,16 @@ model Job {
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
-  company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  customer      Customer       @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
-  part          Part?          @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
-  quote         Quote?         @relation(fields: [companyId, quoteId], references: [companyId, id], onDelete: NoAction)
+  company       Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer      Customer            @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
+  part          Part?               @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
+  quote         Quote?              @relation(fields: [companyId, quoteId], references: [companyId, id], onDelete: NoAction)
   operations    JobOperation[]
   shipmentLines ShipmentLine[]
+  poLines       PurchaseOrderLine[]
   materials     JobMaterial[]
-  parentJob     Job?           @relation("SubJobs", fields: [companyId, parentJobId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
-  subJobs       Job[]          @relation("SubJobs")
+  parentJob     Job?                @relation("SubJobs", fields: [companyId, parentJobId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  subJobs       Job[]               @relation("SubJobs")
 
   @@unique([companyId, number, subNumber])
   @@unique([companyId, id])
@@ -621,9 +627,10 @@ model InventoryLot {
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
-  company Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  part    Part        @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
-  moves   StockMove[]
+  company  Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  part     Part        @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
+  moves    StockMove[]
+  receipts PoReceipt[]
 
   @@unique([companyId, id])
   @@index([companyId, partId])
@@ -656,4 +663,110 @@ model StockMove {
   lot     InventoryLot? @relation(fields: [companyId, lotId], references: [companyId, id], onDelete: NoAction)
 
   @@index([companyId, partId, createdAt])
+}
+
+/// A company the shop buys from (material, hardware, outside services).
+model Supplier {
+  id           String       @id @default(cuid())
+  companyId    String
+  name         String
+  contactName  String?
+  phone        String?
+  email        String?
+  website      String?
+  addressLine1 String?
+  addressLine2 String?
+  city         String?
+  state        String?
+  postalCode   String?
+  country      String?
+  paymentTerms PaymentTerms @default(NET_30)
+  notes        String?
+  active       Boolean      @default(true)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  purchaseOrders PurchaseOrder[]
+
+  @@unique([companyId, name])
+  @@unique([companyId, id])
+}
+
+enum PurchaseOrderStatus {
+  DRAFT // being written; lines can change
+  ORDERED // sent to the supplier
+  PARTIAL // some received
+  RECEIVED // everything received
+  CLOSED // closed short: the rest won't come
+  CANCELLED
+}
+
+model PurchaseOrder {
+  id         String              @id @default(cuid())
+  companyId  String
+  number     Int // per-company sequence: PO-1001, ...
+  supplierId String
+  status     PurchaseOrderStatus @default(DRAFT)
+  orderedAt  DateTime?
+  dueDate    DateTime?
+  notes      String? // printed on the PO
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
+
+  company  Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  supplier Supplier            @relation(fields: [companyId, supplierId], references: [companyId, id], onDelete: NoAction)
+  lines    PurchaseOrderLine[]
+
+  @@unique([companyId, number])
+  @@unique([companyId, id])
+}
+
+/// One thing ordered: a part (received into stock) or anything typed in (tooling, a service).
+model PurchaseOrderLine {
+  id               String    @id @default(cuid())
+  companyId        String
+  purchaseOrderId  String
+  sequence         Int
+  partId           String? // a part: received into stock as a lot
+  description      String // copied from the part, or typed
+  quantity         Decimal   @db.Decimal(14, 4) // in `unit`
+  unit             String // the unit ordered in (the part's buy unit, or typed)
+  stockFactor      Decimal   @default(1) @db.Decimal(14, 6) // stock units in one `unit` (copied from the part)
+  unitPrice        Decimal   @db.Decimal(12, 4) // per `unit`
+  quantityReceived Decimal   @default(0) @db.Decimal(14, 4) // in `unit`
+  jobId            String? // bought for this job
+  dueDate          DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  purchaseOrder PurchaseOrder @relation(fields: [companyId, purchaseOrderId], references: [companyId, id], onDelete: Cascade)
+  part          Part?         @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
+  job           Job?          @relation(fields: [companyId, jobId], references: [companyId, id], onDelete: NoAction)
+  receipts      PoReceipt[]
+
+  @@unique([companyId, id])
+  @@index([companyId, purchaseOrderId])
+  @@index([companyId, partId])
+  @@index([companyId, jobId])
+}
+
+/// Each time something on a PO line arrives.
+model PoReceipt {
+  id         String   @id @default(cuid())
+  companyId  String
+  poLineId   String
+  quantity   Decimal  @db.Decimal(14, 4) // in the line's unit
+  unitPrice  Decimal  @db.Decimal(12, 4) // per the line's unit (copied)
+  lotId      String? // the stock lot it became (part lines)
+  receivedAt DateTime @default(now())
+  byName     String?
+  note       String?
+
+  company Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  line    PurchaseOrderLine @relation(fields: [companyId, poLineId], references: [companyId, id], onDelete: Cascade)
+  lot     InventoryLot?     @relation(fields: [companyId, lotId], references: [companyId, id], onDelete: NoAction)
+
+  @@index([companyId, poLineId])
 }

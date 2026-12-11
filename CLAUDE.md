@@ -263,6 +263,20 @@ Online customers, invoices and items later.
   roles; Shop Floor sees quantities only): parts with stock or a reorder point, "Reorder" flag,
   total value. Maths in `services/inventory-math.ts`, logic in `services/inventory.ts`.
   165 logic + 33 browser tests.
+- **Piece 5d — suppliers and purchase orders** (branch `purchasing`, on the test site).
+  **Suppliers** (menu; Admin + Office): name, contact, phone, email, website, address, payment
+  terms, notes; archived not deleted; supplier page lists its POs and has "New purchase order";
+  New PO has a "New supplier" round trip. **Purchase orders** PO-1001… per company: Draft (lines
+  editable) → Mark as ordered (can go back to draft until something arrives) → Partly received →
+  Received; Close short or Cancel. Lines are a part (unit = its buy unit, price defaults to its
+  cost, received into stock) or anything typed in (tooling, services; not stocked); a line can be
+  for a job. **Receiving** per line: quantity (defaults to what's left), price if the invoice
+  differs, lot/heat number and cert note; part lines become a stock lot at the price paid ÷ stock
+  units per buy unit, and the part's cost becomes the latest price paid; over-receiving allowed.
+  Printable PO for the supplier (letterhead, asks for certs and lot/heat numbers). Tables
+  `Supplier`, `PurchaseOrder`, `PurchaseOrderLine`, `PoReceipt`; logic in
+  `services/purchasing.ts`. Outside-service steps still name their vendor as text (not linked to
+  suppliers yet). 170 logic + 34 browser tests.
 - **Piece 5 plan (owner answers 2026-12-11)**, each to the test site when done: (5a) the
   customer shortcuts above; (5b) BOM lines linked to the routing step that uses them, and a
   per-part choice: issue by hand or backflush (use up automatically when that step completes);
