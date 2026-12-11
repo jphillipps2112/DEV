@@ -1,10 +1,17 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-export function PageHeader({ title, actions }: { title: string; actions?: ReactNode }) {
+export function PageHeader({ title, actions, picture }: { title: string; actions?: ReactNode; picture?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-2xl font-semibold">{title}</h1>
+      {picture ? (
+        <div className="flex items-start gap-4">
+          {picture}
+          <h1 className="pt-1 text-2xl font-semibold">{title}</h1>
+        </div>
+      ) : (
+        <h1 className="text-2xl font-semibold">{title}</h1>
+      )}
       {actions && <div className="flex gap-2">{actions}</div>}
     </div>
   );

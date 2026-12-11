@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { canEditImage, imageFor } from "@/server/services/images";
+import { RecordPicture } from "@/components/record-picture";
 import { requireAuth } from "@/server/auth/current";
 import { getEmployee, linkableLogins } from "@/server/services/employees";
 import { listWorkCenters } from "@/server/services/work-centers";
@@ -24,10 +26,11 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
   // Show inactive work centers only if this employee is already allowed on them.
   const allowed = new Set(e.workCenters.map((w) => w.id));
   const choices = wcs.filter((w) => w.active || allowed.has(w.id));
+  const picture = await imageFor(auth, "EMPLOYEE", id);
   return (
     <div className="max-w-3xl space-y-5">
       <Link href="/employees" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Employees</Link>
-      <PageHeader title={`Edit ${e.name}`} />
+      <PageHeader title={`Edit ${e.name}`} picture={<RecordPicture image={picture} alt={`${e.name} photo`} placeholder="No photo" edit={canEditImage(auth, "EMPLOYEE") ? { kind: "employees", recordId: id, path: `/employees/${id}` } : undefined} />} />
       <EmployeeForm
         action={updateEmployeeAction.bind(null, id)}
         values={{ ...e, workCenterIds: [...allowed] }}

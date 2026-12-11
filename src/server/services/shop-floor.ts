@@ -216,6 +216,7 @@ export async function shopFloorQueue(ctx: Ctx, filter: QueueFilter) {
           late: isLate(job, ctx.timeZone),
           customer: job.customer.name,
           part: itemOf(job),
+          partId: job.partId,
         },
       });
     }

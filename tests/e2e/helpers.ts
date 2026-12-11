@@ -117,8 +117,14 @@ export async function buildWonQuote(page: Page) {
 /** Opens a top-menu group (e.g. "Sales") and clicks one of its items. */
 export async function goMenu(page: Page, group: string, item: string) {
   const nav = page.getByRole("navigation", { name: "Main" });
-  await nav.getByRole("button", { name: group }).click();
   // Menu links carry a short hint after their name ("Parts Routings and bills of material").
   const name = new RegExp(`^${item.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( |$)`);
-  await nav.getByRole("link", { name }).click();
+  const link = nav.getByRole("link", { name });
+  // A click that lands while the page is still loading, or just as an earlier navigation finishes
+  // (which closes menus), doesn't leave the menu open, so open it again until the item shows.
+  await expect(async () => {
+    if (!(await link.isVisible())) await nav.getByRole("button", { name: group }).click();
+    await expect(link).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
+  await link.click();
 }

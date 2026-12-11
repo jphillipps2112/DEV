@@ -1,4 +1,5 @@
 import { requireAuth } from "@/server/auth/current";
+import { imagesFor } from "@/server/services/images";
 import { hasRole } from "@/server/auth/permissions";
 import { listParts } from "@/server/services/parts";
 import { ButtonLink, NoAccess, PageHeader } from "@/components/ui";
@@ -46,7 +47,7 @@ export default async function PartsPage({
       {parts.length === 0 ? (
         <p className="text-slate-600">{q || type ? "No parts match that search." : "No parts yet. Add your first one."}</p>
       ) : (
-        <PartsTable parts={parts} showCustomer />
+        <PartsTable parts={parts} pictures={Object.fromEntries(await imagesFor(auth, "PART", parts.map((p) => p.id)))} showCustomer />
       )}
     </div>
   );

@@ -68,6 +68,7 @@ model Company {
   wcGroups       WorkCenterGroup[]
   salesOrders    SalesOrder[]
   soLines        SalesOrderLine[]
+  images         RecordImage[]
   poAllocations  PoLineAllocation[]
   requirements   JobRequirement[]
 }
@@ -1002,4 +1003,31 @@ model PoReceipt {
   lot     InventoryLot?     @relation(fields: [companyId, lotId], references: [companyId, id], onDelete: NoAction)
 
   @@index([companyId, poLineId])
+}
+
+enum ImageKind {
+  CUSTOMER
+  SUPPLIER
+  PART
+  EMPLOYEE
+  WORK_CENTER
+}
+
+/// One picture per record (customer/supplier logo, part picture, employee photo, machine photo),
+/// stored resized: a small thumbnail and a larger view, both WebP.
+model RecordImage {
+  id        String    @id @default(cuid())
+  companyId String
+  kind      ImageKind
+  recordId  String
+  thumb     Bytes // up to 240 px
+  full      Bytes // up to 1600 px
+  width     Int // of the full view
+  height    Int
+  byName    String?
+  updatedAt DateTime  @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, kind, recordId])
 }

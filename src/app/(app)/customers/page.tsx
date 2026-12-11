@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { imagesFor } from "@/server/services/images";
+import { RecordPicture } from "@/components/record-picture";
 import { DataTable } from "@/components/data-table";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
@@ -16,6 +18,7 @@ export default async function CustomersPage({
   if (!hasRole(auth, "ADMIN", "OFFICE")) return <NoAccess />;
   const { q = "", archived } = await searchParams;
   const customers = await listCustomers(auth, { search: q, includeArchived: archived === "1" });
+  const pictures = await imagesFor(auth, "CUSTOMER", customers.map((c) => c.id));
 
   return (
     <div className="space-y-5">
@@ -41,6 +44,7 @@ export default async function CustomersPage({
         <DataTable
           id="customers"
           columns={[
+            { key: "pic", label: "", plain: true, className: "w-12" },
             { key: "name", label: "Name" },
             { key: "contact", label: "Primary contact" },
             { key: "phone", label: "Phone" },
@@ -50,8 +54,9 @@ export default async function CustomersPage({
           rows={customers.map((c) => ({
             id: c.id,
             testId: "customer-row",
-            values: { name: c.name, contact: c.contacts[0]?.name ?? null, phone: c.phone ?? null, terms: PAYMENT_TERMS_LABELS[c.paymentTerms], state: c.active ? "Active" : "Archived" },
+            values: { pic: null, name: c.name, contact: c.contacts[0]?.name ?? null, phone: c.phone ?? null, terms: PAYMENT_TERMS_LABELS[c.paymentTerms], state: c.active ? "Active" : "Archived" },
             cells: {
+              pic: pictures.get(c.id) ? <RecordPicture image={pictures.get(c.id)!} alt={`${c.name} logo`} size="xs" /> : null,
               name: (
                 <>
                   <Link href={`/customers/${c.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{c.name}</Link>

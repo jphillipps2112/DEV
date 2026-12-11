@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { imagesFor } from "@/server/services/images";
+import { canEditImage, imageFor } from "@/server/services/images";
+import { RecordPicture } from "@/components/record-picture";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { getCustomer } from "@/server/services/customers";
@@ -30,6 +33,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
     throw e;
   }
   const parts = await listParts(auth, { customerId: id, includeArchived: true });
+  const picture = await imageFor(auth, "CUSTOMER", id);
   const { contacts, createdAt, updatedAt, active, companyId, ...values } = customer;
   void createdAt; void updatedAt; void active; void companyId;
 
@@ -38,6 +42,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
       <Link href="/customers" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Customers</Link>
       <PageHeader
         title={customer.name}
+        picture={<RecordPicture image={picture} alt={`${customer.name} logo`} placeholder="No logo" edit={canEditImage(auth, "CUSTOMER") ? { kind: "customers", recordId: id, path: `/customers/${id}` } : undefined} />}
         actions={
           <div className="flex items-center gap-2">
           {customer.active && (
@@ -88,7 +93,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             Add part
           </Link>
         </div>
-        {parts.length === 0 ? <p className="text-sm text-slate-600">No parts yet.</p> : <PartsTable parts={parts} />}
+        {parts.length === 0 ? <p className="text-sm text-slate-600">No parts yet.</p> : <PartsTable parts={parts} pictures={Object.fromEntries(await imagesFor(auth, "PART", parts.map((p) => p.id)))} />}
       </section>
     </div>
   );

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { copyPartImage } from "./images";
 import { PartType, Prisma } from "@/generated/prisma/client";
 import { tenantDb } from "../db/tenant";
 import { requireRole } from "../auth/permissions";
@@ -241,6 +242,7 @@ export async function createRevision(ctx: Ctx, id: string, revision: string) {
     issueMethod: part.issueMethod,
   });
   await copyStructure(ctx, part.id, created.id);
+  await copyPartImage(ctx, part.id, created.id);
   return created;
 }
 
