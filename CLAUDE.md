@@ -555,6 +555,13 @@ Online customers, invoices and items later.
   when blank), total (with charges), progress and jobs; "Jobs & charges" under a line holds line notes, charges and
   "Make a job"; the last row adds a part or quick item. Editable boxes now have a faint outline; prices show two
   decimals (`priceText` in `src/lib/money.ts`). 269 logic + 51 browser tests.
+  **Quotes** (branch `record-grid-quotes`): header card with customer, billing rate (changing it re-prices at once), valid
+  until, customer and internal notes; the lines grid has billing rate, material $/pc and markup % per line typed in
+  place, with a steps count and a price per quantity; under each line (open on drafts, "Steps & pricing") its own grids:
+  **routing** (description, setup hours and run minutes now **edited in place**; add-step row), **outside services**
+  (all four fields edited in place; add row), **quantities & pricing** (price override typed in the row; add row) and
+  charges. The last row adds a part (copy routing ticked by default), a quick line, or links to "New part". Browser-test
+  helpers for quotes in `tests/e2e/helpers.ts` (`addPartToQuote`, `addQuoteStep`, …). Number boxes keep their width.
 - **Work center and estimating plan (owner 2026-12-11, "go with your recommendations on all four")**, in this order,
   each to the test site when done: (1) alternates per machine (done, above); (2) **availability calendar** (done, above): a company
   calendar (hours per weekday + holidays/shutdowns), each work center uses it unless its own weekly hours or specific
@@ -597,8 +604,7 @@ Online customers, invoices and items later.
   settings page as quotes); shipping can't be done by Shop Floor users; no shipping labels
   or carrier integration; no invoice from a shipment yet (invoicing is Phase 4).
 - Quote gaps to revisit: company address/logo on the printout (needs a company settings
-  page); emailing quotes; copying a quote; editing a step in place (today: remove + re-add);
-  default markup is a fixed 25%.
+  page); emailing quotes; copying a quote; default markup is a fixed 25%.
 - Phase 0 merged to `main` and deployed on Render (2026-12-10):
   https://job-shop-erp.onrender.com (web service + Postgres both reported "success").
   Owner's click-through check of the live site passed. Note: Claude's cloud session

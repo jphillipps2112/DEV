@@ -74,40 +74,91 @@ export async function setUpShop(page: Page) {
   await page.getByRole("link", { name: "Dayton Hydraulics" }).click();
 }
 
+// ---------- quote grid ----------
+
+/** Adds a part to the open draft quote from the grid's last row (copies its routing unless `copy: false`). */
+export async function addPartToQuote(page: Page, label: string | RegExp, { copy = true }: { copy?: boolean } = {}) {
+  const lines = page.getByTestId("quote-line");
+  const before = await lines.count();
+  const add = page.getByTestId("add-line").filter({ visible: true });
+  const item = add.getByLabel("Item");
+  if (typeof label === "string") await item.selectOption({ label });
+  else await item.selectOption((await item.locator("option", { hasText: label }).first().getAttribute("value"))!);
+  if (!copy) await add.getByLabel("Copy the part’s routing and material cost").uncheck();
+  await add.getByRole("button", { name: "Add line" }).click();
+  await expect(lines).toHaveCount(before + 1);
+  return lines.nth(before);
+}
+
+/** Adds a quick (freeform) line to the open draft quote. */
+export async function addQuickQuoteLine(page: Page, description: string, number = "") {
+  const lines = page.getByTestId("quote-line");
+  const before = await lines.count();
+  const add = page.getByTestId("add-line").filter({ visible: true });
+  await add.getByLabel("Item").selectOption({ label: "Quick line (no part record)" });
+  if (number) await add.getByLabel("Customer part number").fill(number);
+  await add.getByLabel("What is being made").fill(description);
+  await add.getByRole("button", { name: "Add line" }).click();
+  await expect(lines).toHaveCount(before + 1);
+  return lines.nth(before);
+}
+
+/** A quote line's own row in the grid (not its steps and pricing underneath). */
+export const lineRow = (line: Locator) => line.locator(":scope > tr").first();
+
+/** The status (Saved. / error) of a quote line's own row. */
+export const lineRowStatus = (line: Locator) => line.locator(":scope > tr").first().locator("td").last();
+
+/** Types a line's material cost and/or markup into the grid and waits for the save. */
+export async function setQuoteLineCosts(line: Locator, { material, markup }: { material?: string; markup?: string }) {
+  if (material !== undefined) await line.getByLabel("Material cost per piece ($)").first().fill(material);
+  if (markup !== undefined) await line.getByLabel("Markup %").first().fill(markup);
+  await (markup !== undefined ? line.getByLabel("Markup %") : line.getByLabel("Material cost per piece ($)")).first().press("Enter");
+  await expect(lineRowStatus(line)).toContainText("Saved.");
+}
+
+export async function addQuoteStep(line: Locator, workCenter: string, setup = "", run = "", description = "") {
+  const add = line.getByTestId("add-step");
+  await add.getByLabel("Work center").selectOption({ label: workCenter });
+  if (description) await add.getByLabel("Step description").fill(description);
+  if (setup) await add.getByLabel("Setup hours").fill(setup);
+  if (run) await add.getByLabel("Run min/pc").fill(run);
+  const rows = line.getByTestId("operation-row");
+  const before = await rows.count();
+  await add.getByRole("button", { name: "Add step" }).click();
+  await expect(rows).toHaveCount(before + 1);
+}
+
+export async function addQuoteService(line: Locator, s: { service: string; vendor?: string; perPiece?: string; lot?: string }) {
+  const add = line.getByTestId("add-service");
+  await add.getByLabel("Service").fill(s.service);
+  if (s.vendor) await add.getByLabel("Vendor").fill(s.vendor);
+  if (s.perPiece) await add.getByLabel("Cost per piece ($)").fill(s.perPiece);
+  if (s.lot) await add.getByLabel("Lot charge ($)").fill(s.lot);
+  await add.getByRole("button", { name: "Add service" }).click();
+  // The service's name sits in an editable box, so match the box's value.
+  await expect(line.getByTestId("outside-row").filter({ has: line.page().locator(`input[value="${s.service}"]`) })).toHaveCount(1);
+}
+
+export async function addQuoteQuantity(line: Locator, qty: string, unitPrice = "") {
+  const add = line.getByTestId("add-quantity");
+  await add.getByLabel("Add quantity").fill(qty);
+  if (unitPrice) await add.getByLabel("Unit price ($)").fill(unitPrice);
+  await add.getByRole("button", { name: "Add quantity" }).click();
+  await expect(line.getByTestId("price-row").filter({ hasText: new RegExp(`^${qty}`) })).toBeVisible();
+}
+
 /** Builds a one-part quote (10 and 100 pcs) for the shop from setUpShop, then sends and wins it. */
 export async function buildWonQuote(page: Page) {
   await page.getByRole("link", { name: "New quote" }).click();
   await formWith(page, "Start quote").getByRole("button", { name: "Start quote" }).click();
   await expect(page.getByRole("heading", { name: /Q-1001/ })).toBeVisible();
-  const addLine = formWith(page, "Add part");
-  await addLine.getByLabel("Part", { exact: true }).selectOption({ label: "VB-1 Rev A — Valve body" });
-  await addLine.getByRole("button", { name: "Add part" }).click();
-  const line = page.getByTestId("quote-line");
-  const costs = formWith(page, "Update");
-  await costs.getByLabel("Material cost per piece ($)").fill("12.3456");
-  await costs.getByRole("button", { name: "Update" }).click();
-  await expect(line.getByRole("status")).toHaveText("Saved.");
-  for (const [wc, rate, setup, run] of [["Mill", "95", "1.5", "6"], ["Deburr", "40", "", "1.5"]]) {
-    const op = formWith(page, "Add step");
-    await op.getByLabel("Work center").selectOption({ label: `${wc} ($${rate}.00/h)` });
-    await op.getByLabel("Setup hours").fill(setup);
-    await op.getByLabel("Run min/pc").fill(run);
-    await op.getByRole("button", { name: "Add step" }).click();
-    await expect(line.getByTestId("operation-row").filter({ hasText: wc })).toBeVisible();
-  }
-  const osp = formWith(page, "Add service");
-  await osp.getByLabel("Service").fill("Anodize");
-  await osp.getByLabel("Vendor").fill("Plating Co");
-  await osp.getByLabel("Cost per piece ($)").fill("2.25");
-  await osp.getByLabel("Lot charge ($)").fill("75");
-  await osp.getByRole("button", { name: "Add service" }).click();
-  await expect(line.getByTestId("outside-row")).toContainText("Anodize");
-  for (const qty of ["10", "100"]) {
-    const f = formWith(page, "Add quantity");
-    await f.getByLabel("Add quantity").fill(qty);
-    await f.getByRole("button", { name: "Add quantity" }).click();
-    await expect(line.getByTestId("price-row").filter({ hasText: new RegExp(`^${qty}`) })).toBeVisible();
-  }
+  const line = await addPartToQuote(page, "VB-1 Rev A — Valve body");
+  await setQuoteLineCosts(line, { material: "12.3456" });
+  await addQuoteStep(line, "Mill ($95.00/h)", "1.5", "6");
+  await addQuoteStep(line, "Deburr ($40.00/h)", "", "1.5");
+  await addQuoteService(line, { service: "Anodize", vendor: "Plating Co", perPiece: "2.25", lot: "75" });
+  for (const qty of ["10", "100"]) await addQuoteQuantity(line, qty);
   await page.getByRole("button", { name: "Mark as sent" }).click();
   await expect(page.getByText(/is sent and locked/)).toBeVisible();
   await page.getByRole("button", { name: "Mark won" }).click();

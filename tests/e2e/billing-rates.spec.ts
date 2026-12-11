@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { formWith, goMenu, setUpShop, signUpCompany } from "./helpers";
+import {addPartToQuote, addQuoteStep, formWith, goMenu, setUpShop, signUpCompany } from "./helpers";
 
 test("billing rates: names, a price per work center, a quote at Rush and one line at Standard", async ({ browser }) => {
   const { page } = await signUpCompany(browser);
@@ -46,25 +46,16 @@ test("billing rates: names, a price per work center, a quote at Rush and one lin
   await expect(page.getByRole("heading", { name: /Q-1001/ })).toBeVisible();
   const quoteRate = page.getByTestId("quote-rate");
   await quoteRate.getByLabel("Billing rate for this quote").selectOption({ label: "Rush" });
-  await quoteRate.getByRole("button", { name: "Use this rate" }).click();
   await expect(quoteRate.getByRole("status")).toContainText("Billing rate changed");
 
-  const addLine = formWith(page, "Add part");
-  await addLine.getByLabel("Part", { exact: true }).selectOption({ label: "VB-1 Rev A — Valve body" });
-  await addLine.getByRole("button", { name: "Add part" }).click();
-  const line = page.getByTestId("quote-line");
-  await expect(line).toHaveCount(1);
-  const op = formWith(page, "Add step");
-  await op.getByLabel("Work center").selectOption({ label: "Mill ($150.00/h)" });
-  await op.getByLabel("Setup hours").fill("1");
-  await op.getByRole("button", { name: "Add step" }).click();
+  const line = await addPartToQuote(page, "VB-1 Rev A — Valve body");
+  await addQuoteStep(line, "Mill ($150.00/h)", "1");
   await expect(line.getByTestId("operation-row")).toHaveCount(1);
   await expect(line.getByTestId("operation-row")).toContainText("$150.00");
 
   // This line at Standard: the step is re-priced
   const lineRate = line.getByTestId("line-rate");
   await lineRate.getByLabel("Billing rate for this line").selectOption({ label: "Standard" });
-  await lineRate.getByRole("button", { name: "Use this rate" }).click();
   await expect(line.getByTestId("operation-row")).toContainText("$95.00");
   await expect(lineRate.getByLabel("Billing rate for this line")).toHaveValue(/.+/);
 });

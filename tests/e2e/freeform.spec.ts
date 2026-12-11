@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { formWith, setUpShop, signUpCompany } from "./helpers";
+import {addQuickQuoteLine, addQuoteQuantity, formWith, lineRow, setUpShop, signUpCompany } from "./helpers";
 
 const visible = (page: Page, id: string) => page.getByTestId(id).filter({ visible: true });
 
@@ -16,19 +16,10 @@ test("quick quote line → won → quick job with steps → saved as a part", as
   await startQuote(page);
 
   // A quick line: no part record, just a number, a description and a typed price
-  await page.getByLabel("Quick line (no part record)").check();
-  const quick = formWith(page, "Add line");
-  await quick.getByLabel("Customer part number").fill("CUST-77");
-  await quick.getByLabel("What is being made").fill("Bracket per sketch");
-  await quick.getByRole("button", { name: "Add line" }).click();
-  const line = page.getByTestId("quote-line");
-  await expect(line).toHaveCount(1);
-  await expect(line.getByRole("heading", { level: 3 })).toContainText("CUST-77");
-  await expect(line.getByText("Quick line")).toBeVisible();
-  const qty = formWith(page, "Add quantity");
-  await qty.getByLabel("Add quantity").fill("50");
-  await qty.getByLabel("Unit price ($)").fill("12.50");
-  await qty.getByRole("button", { name: "Add quantity" }).click();
+  const line = await addQuickQuoteLine(page, "Bracket per sketch", "CUST-77");
+  await expect(lineRow(line)).toContainText("CUST-77");
+  await expect(lineRow(line).getByText("Quick line")).toBeVisible();
+  await addQuoteQuantity(line, "50", "12.50");
   await expect(line.getByTestId("price-row")).toHaveCount(1);
   await expect(line.getByTestId("price-row")).toContainText("$625.00");
 
@@ -68,7 +59,7 @@ test("new part from a quote: set up its routing, add it, and the routing comes a
   await setUpShop(page);
   await startQuote(page);
 
-  await page.getByLabel("New part", { exact: true }).check();
+  await page.getByTestId("add-line").getByLabel("Item").selectOption({ label: "New part… (set it up first)" });
   await page.getByRole("link", { name: "Create a new part" }).click();
   const form = formWith(page, "Create part");
   await expect(form.getByLabel("Customer", { exact: true })).toHaveValue(/.+/); // the quote's customer
@@ -89,7 +80,7 @@ test("new part from a quote: set up its routing, add it, and the routing comes a
   await expect(page.getByRole("heading", { name: /Q-1001/ })).toBeVisible();
   const line = page.getByTestId("quote-line");
   await expect(line).toHaveCount(1);
-  await expect(line.getByRole("heading", { level: 3 })).toContainText("NEW-5");
+  await expect(lineRow(line)).toContainText("NEW-5");
   await expect(line.getByTestId("operation-row")).toHaveCount(1);
   await expect(line.getByTestId("operation-row")).toContainText("Mill");
 });

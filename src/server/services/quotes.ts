@@ -86,6 +86,7 @@ function lineView(line: LineRow) {
     freeformDescription: line.freeformDescription ?? "",
     outside: line.outside.map((o) => ({
       id: o.id,
+      sequence: o.sequence,
       description: o.description,
       vendor: o.vendor,
       costPerPiece: o.costPerPiece.toString(),
@@ -363,6 +364,20 @@ export async function updateLineCosts(ctx: Ctx, lineId: string, input: z.input<t
   await tenantDb(ctx.companyId).quoteLine.update({ where: { id: lineId }, data });
 }
 
+/** One save from the quote's line grid: the line's billing rate (re-prices its steps when changed) and its costs. */
+export async function updateLineRow(
+  ctx: Ctx,
+  lineId: string,
+  input: z.input<typeof lineCostsSchema> & { billingRateId?: string },
+) {
+  const line = await getDraftLine(ctx, lineId);
+  const costs = lineCostsSchema.parse(input);
+  if (input.billingRateId !== undefined && (input.billingRateId || null) !== line.billingRateId) {
+    await setLineBillingRate(ctx, lineId, input.billingRateId || null);
+  }
+  await tenantDb(ctx.companyId).quoteLine.update({ where: { id: lineId }, data: costs });
+}
+
 export async function removeLine(ctx: Ctx, lineId: string) {
   await getDraftLine(ctx, lineId);
   await tenantDb(ctx.companyId).quoteLine.delete({ where: { id: lineId } });
@@ -466,6 +481,18 @@ export async function addOperation(ctx: Ctx, lineId: string, input: z.input<type
   });
 }
 
+export const operationUpdateSchema = operationSchema.omit({ workCenterId: true });
+
+/** Changes a step's description and hours in place (its work center and rate stay). */
+export async function updateOperation(ctx: Ctx, operationId: string, input: z.input<typeof operationUpdateSchema>) {
+  const data = operationUpdateSchema.parse(input);
+  requireRole(ctx, ...CAN_USE);
+  const op = await tenantDb(ctx.companyId).quoteOperation.findFirst({ where: { id: operationId } });
+  if (!op) throw new UserFacingError("Step not found.");
+  await getDraftLine(ctx, op.quoteLineId);
+  await tenantDb(ctx.companyId).quoteOperation.update({ where: { id: operationId }, data });
+}
+
 export async function removeOperation(ctx: Ctx, operationId: string) {
   requireRole(ctx, ...CAN_USE);
   const op = await tenantDb(ctx.companyId).quoteOperation.findFirst({ where: { id: operationId } });
@@ -490,6 +517,15 @@ export async function addOutsideService(ctx: Ctx, lineId: string, input: z.input
   return db.quoteOutsideService.create({
     data: { ...data, companyId: ctx.companyId, quoteLineId: lineId, sequence: await nextStepSequence(db, lineId) },
   });
+}
+
+export async function updateOutsideService(ctx: Ctx, id: string, input: z.input<typeof outsideSchema>) {
+  const data = outsideSchema.parse(input);
+  requireRole(ctx, ...CAN_USE);
+  const o = await tenantDb(ctx.companyId).quoteOutsideService.findFirst({ where: { id } });
+  if (!o) throw new UserFacingError("Outside service not found.");
+  await getDraftLine(ctx, o.quoteLineId);
+  await tenantDb(ctx.companyId).quoteOutsideService.update({ where: { id }, data });
 }
 
 export async function removeOutsideService(ctx: Ctx, id: string) {

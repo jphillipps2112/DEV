@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { formWith, goMenu, setUpShop, signUpCompany } from "./helpers";
+import { addPartToQuote, addQuoteQuantity, addQuoteStep, formWith, goMenu, setUpShop, signUpCompany } from "./helpers";
 
 test("miscellaneous charges: set up, two on a quote line, printed on the quote and the order acknowledgment", async ({ browser }) => {
   const { page } = await signUpCompany(browser);
@@ -21,19 +21,10 @@ test("miscellaneous charges: set up, two on a quote line, printed on the quote a
   await formWith(page, "Start quote").getByLabel("Customer").selectOption({ label: "Dayton Hydraulics" });
   await formWith(page, "Start quote").getByRole("button", { name: "Start quote" }).click();
   await expect(page.getByRole("heading", { name: /Q-1001/ })).toBeVisible();
-  const addLine = formWith(page, "Add part");
-  await addLine.getByLabel("Part", { exact: true }).selectOption({ label: "VB-1 Rev A — Valve body" });
-  await addLine.getByRole("button", { name: "Add part" }).click();
-  const line = page.getByTestId("quote-line");
-  const op = formWith(page, "Add step");
-  await op.getByLabel("Work center").selectOption({ label: "Mill ($95.00/h)" });
-  await op.getByLabel("Setup hours").fill("1");
-  await op.getByLabel("Run min/pc").fill("6");
-  await op.getByRole("button", { name: "Add step" }).click();
+  const line = await addPartToQuote(page, "VB-1 Rev A — Valve body");
+  await addQuoteStep(line, "Mill ($95.00/h)", "1", "6");
   await expect(line.getByTestId("operation-row")).toHaveCount(1);
-  const qty = formWith(page, "Add quantity");
-  await qty.getByLabel("Add quantity").fill("10");
-  await qty.getByRole("button", { name: "Add quantity" }).click();
+  await addQuoteQuantity(line, "10");
   await expect(line.getByTestId("price-row")).toContainText("$23.75");
 
   const charges = line.getByTestId("line-charges");

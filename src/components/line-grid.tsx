@@ -40,8 +40,11 @@ function SaveStatus({ state, pending, okText = "Saved" }: { state: FormState; pe
   return null;
 }
 
+/** Full width unless the caller gave a width (w-20…), so number boxes stay narrow. */
+const width = (className?: string) => (className && /(^|\s)w-/.test(className) ? "" : "w-full");
+
 const cellCls =
-  "w-full min-w-0 rounded border border-slate-200 bg-white/60 px-1.5 py-1 hover:border-slate-400 focus:border-charcoal focus:bg-white focus:outline-none focus:ring-2 focus:ring-safety/60 aria-[invalid=true]:border-red-500";
+  "min-w-0 rounded border border-slate-200 bg-white/60 px-1.5 py-1 hover:border-slate-400 focus:border-charcoal focus:bg-white focus:outline-none focus:ring-2 focus:ring-safety/60 aria-[invalid=true]:border-red-500";
 
 function saveKeys(e: React.KeyboardEvent<HTMLInputElement>) {
   const el = e.currentTarget;
@@ -66,7 +69,7 @@ export function CellInput({ label, className, ...props }: InputHTMLAttributes<HT
         const el = e.currentTarget;
         if (el.value !== el.defaultValue) el.form?.requestSubmit();
       }}
-      className={`${cellCls} ${className ?? ""}`}
+      className={`${cellCls} ${width(className)} ${className ?? ""}`}
     />
   );
 }
@@ -90,7 +93,7 @@ export function CellTextArea({ label, className, ...props }: TextareaHTMLAttribu
         const el = e.currentTarget;
         if (el.value !== el.defaultValue) el.form?.requestSubmit();
       }}
-      className={`${cellCls} ${className ?? ""}`}
+      className={`${cellCls} ${width(className)} ${className ?? ""}`}
     />
   );
 }
@@ -105,7 +108,7 @@ export function CellSelect({
       form={form}
       aria-label={label}
       onChange={(e) => { props.onChange?.(e); e.currentTarget.form?.requestSubmit(); }}
-      className={`${cellCls} ${className ?? ""}`}
+      className={`${cellCls} ${width(className)} ${className ?? ""}`}
     >
       {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
     </select>
@@ -239,7 +242,7 @@ export function AddRow({
   const [seen, setSeen] = useState(state);
   if (state !== seen) {
     setSeen(state);
-    if (state && state.ok !== undefined && !state.error && !state.fields) setRound(round + 1);
+    if (state && !state.error && !state.fields) setRound(round + 1);
   }
   // After a line is added, start the next one in the first box.
   const bodyRef = useRef<HTMLTableSectionElement>(null);
@@ -289,7 +292,7 @@ export function AddInput({ label, className, ...props }: InputHTMLAttributes<HTM
       form={form}
       aria-label={label}
       onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}
-      className={`w-full min-w-0 rounded border border-slate-300 bg-white px-1.5 py-1 focus:border-charcoal focus:outline-none focus:ring-2 focus:ring-safety/60 ${className ?? ""}`}
+      className={`${width(className)} min-w-0 rounded border border-slate-300 bg-white px-1.5 py-1 focus:border-charcoal focus:outline-none focus:ring-2 focus:ring-safety/60 ${className ?? ""}`}
     />
   );
 }
@@ -300,7 +303,7 @@ export function AddSelect({
   const form = useContext(FormIdContext);
   return (
     <select {...props} form={form} aria-label={label}
-      className={`w-full min-w-0 rounded border border-slate-300 bg-white px-1.5 py-1 focus:border-charcoal focus:outline-none focus:ring-2 focus:ring-safety/60 ${className ?? ""}`}>
+      className={`${width(className)} min-w-0 rounded border border-slate-300 bg-white px-1.5 py-1 focus:border-charcoal focus:outline-none focus:ring-2 focus:ring-safety/60 ${className ?? ""}`}>
       {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
     </select>
   );

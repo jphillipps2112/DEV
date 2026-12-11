@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { formWith, setUpShop, signUpCompany } from "./helpers";
+import { addPartToQuote, addQuoteQuantity, addQuoteService, addQuoteStep, formWith, setQuoteLineCosts, setUpShop, signUpCompany } from "./helpers";
 
 test("build, price, send, print and win a quote", async ({ browser }) => {
   const { page } = await signUpCompany(browser);
@@ -14,41 +14,23 @@ test("build, price, send, print and win a quote", async ({ browser }) => {
   await page.getByRole("button", { name: "Mark as sent" }).click();
   await expect(page.getByText("Add at least one part before sending.")).toBeVisible();
 
-  const addLine = formWith(page, "Add part");
-  await addLine.getByLabel("Part", { exact: true }).selectOption({ label: "VB-1 Rev A — Valve body" });
-  await addLine.getByRole("button", { name: "Add part" }).click();
-  const line = page.getByTestId("quote-line");
-  await expect(line).toHaveCount(1);
+  const line = await addPartToQuote(page, "VB-1 Rev A — Valve body");
   await expect(page.getByText("Add at least one part before sending.")).toHaveCount(0);
 
-  const costs = formWith(page, "Update");
-  await costs.getByLabel("Material cost per piece ($)").fill("12.3456");
-  await costs.getByLabel("Markup %").fill("25");
-  await costs.getByRole("button", { name: "Update" }).click();
-  await expect(line.getByRole("status")).toHaveText("Saved.");
+  // Everything is typed into the grid: costs on the line's row, then steps, services and quantities under it
+  await setQuoteLineCosts(line, { material: "12.3456", markup: "25" });
+  await addQuoteStep(line, "Mill ($95.00/h)", "1.5", "5");
+  await addQuoteStep(line, "Deburr ($40.00/h)", "", "1.5");
+  await addQuoteService(line, { service: "Anodize", perPiece: "2.25", lot: "75" });
+  await expect(line.getByTestId("outside-row")).toHaveCount(1);
+  for (const qty of ["10", "100"]) await addQuoteQuantity(line, qty);
 
-  for (const [wc, setup, run] of [["Mill", "1.5", "6"], ["Deburr", "", "1.5"]]) {
-    const op = formWith(page, "Add step");
-    await op.getByLabel("Work center").selectOption({ label: `${wc} ($${wc === "Mill" ? "95" : "40"}.00/h)` });
-    await op.getByLabel("Setup hours").fill(setup);
-    await op.getByLabel("Run min/pc").fill(run);
-    await op.getByRole("button", { name: "Add step" }).click();
-    await expect(line.getByTestId("operation-row").filter({ hasText: wc })).toBeVisible();
-  }
-
-  const osp = formWith(page, "Add service");
-  await osp.getByLabel("Service").fill("Anodize");
-  await osp.getByLabel("Cost per piece ($)").fill("2.25");
-  await osp.getByLabel("Lot charge ($)").fill("75");
-  await osp.getByRole("button", { name: "Add service" }).click();
-  await expect(line.getByTestId("outside-row")).toContainText("Anodize");
-
-  for (const qty of ["10", "100"]) {
-    const f = formWith(page, "Add quantity");
-    await f.getByLabel("Add quantity").fill(qty);
-    await f.getByRole("button", { name: "Add quantity" }).click();
-    await expect(line.getByTestId("price-row").filter({ hasText: new RegExp(`^${qty}`) })).toBeVisible();
-  }
+  // Change a step in place: Mill run time 5 → 6 min (edited cells save on Enter)
+  const mill = line.getByTestId("operation-row").filter({ hasText: "Mill" });
+  await mill.getByLabel("Run min/pc").fill("6");
+  await mill.getByLabel("Run min/pc").press("Enter");
+  await expect(mill.getByRole("status")).toHaveText("Saved.");
+  await expect(line.getByTestId("line-prices")).toContainText("10 @ $58.56");
 
   // Same numbers as the hand-checked pricing test
   const rows = line.getByTestId("price-row");
@@ -59,10 +41,11 @@ test("build, price, send, print and win a quote", async ({ browser }) => {
 
   // Override the 10-piece price to a round number
   await rows.nth(0).getByLabel("Price override for quantity 10").fill("60");
-  await rows.nth(0).getByRole("button", { name: "Set" }).click();
+  await rows.nth(0).getByLabel("Price override for quantity 10").press("Tab");
   await expect(rows.nth(0)).toContainText("calc. $58.56");
   await expect(rows.nth(0)).toContainText("$600.00");
 
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/quote.png`, fullPage: true });
   // Send: the quote locks
   await page.getByRole("button", { name: "Mark as sent" }).click();
   await expect(page.getByText(/is sent and locked/)).toBeVisible();
