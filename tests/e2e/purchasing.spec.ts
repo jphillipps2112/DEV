@@ -30,25 +30,39 @@ test("new supplier from a new PO, order bar stock and tooling, receive in two sh
   await n.getByRole("button", { name: "Start purchase order" }).click();
   await expect(page.getByRole("heading", { name: /PO-1001/ })).toBeVisible();
 
-  // Lines: 3 bars at the part's cost; 2 end mills typed in
-  let l = formWith(page, "Add line");
-  const part = l.getByLabel("Part", { exact: true });
-  await part.selectOption((await part.locator("option", { hasText: /^BAR-1/ }).getAttribute("value"))!);
-  await l.getByLabel("Quantity (bar)").fill("3");
-  await l.getByRole("button", { name: "Add line" }).click();
+  // Lines, typed straight into the grid: 3 bars at the part's cost; 2 end mills typed in
+  const add = page.getByTestId("add-po-line").filter({ visible: true });
+  const item = add.getByLabel("Item");
+  await item.selectOption((await item.locator("option", { hasText: /^BAR-1/ }).getAttribute("value"))!);
+  await add.getByLabel("Quantity").fill("3");
+  await add.getByRole("button", { name: "Add line" }).click();
   await expect(page.getByTestId("po-line").filter({ visible: true })).toHaveCount(1);
-  l = formWith(page, "Add line");
-  await l.getByLabel("Something else").check();
-  await l.getByLabel("What").fill("1/2 in end mill");
-  await l.getByLabel("Quantity").fill("2");
-  await l.getByLabel("Price per unit ($)").fill("38.50");
-  await l.getByRole("button", { name: "Add line" }).click();
+  await expect(add.getByLabel("Item")).toHaveValue("");
+  await add.getByLabel("Item").selectOption({ label: "Something else (type it in)" });
+  await add.getByLabel("What").fill("1/2 in end mill");
+  await add.getByLabel("Quantity").fill("2");
+  await add.getByLabel("Price ($)").fill("38.50");
+  await add.getByLabel("Price ($)").press("Enter");
   const lines = page.getByTestId("po-line").filter({ visible: true });
   await expect(lines).toHaveCount(2);
   await expect(page.getByText("total $336.20")).toBeVisible(); // 3 × 86.40 + 2 × 38.50
 
+  // Edit in the grid: Tab out of a changed cell saves it; header notes save the same way
+  const mills = lines.nth(1).getByLabel("Quantity (ea)");
+  await mills.fill("4");
+  await mills.press("Tab");
+  await expect(page.getByText("total $413.20")).toBeVisible();
+  await lines.nth(1).getByLabel("Quantity (ea)").fill("2");
+  await lines.nth(1).getByLabel("Quantity (ea)").press("Enter");
+  await expect(page.getByText("total $336.20")).toBeVisible();
+  const header = page.getByTestId("po-header").filter({ visible: true });
+  await header.getByLabel("Notes (printed on the PO)").fill("Certs required");
+  await header.getByLabel("Due date").focus();
+  await expect(header.getByRole("status")).toHaveText("Saved.");
+
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/po-draft.png`, fullPage: true });
   await page.getByRole("button", { name: "Mark as ordered" }).click();
-  await expect(page.getByText("Ordered", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /PO-1001/ }).getByText("Ordered", { exact: true })).toBeVisible();
 
   // 2 bars arrive (heat 4471), then the last bar at a new price (heat 5120), then the end mills
   let r = lines.first().getByTestId("receive-form");
@@ -57,6 +71,7 @@ test("new supplier from a new PO, order bar stock and tooling, receive in two sh
   await r.getByRole("button", { name: "Receive" }).click();
   await expect(lines.first().getByTestId("po-line-received")).toHaveText("Received 2 of 3 bar");
   await expect(page.getByText("Partly received")).toBeVisible();
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/po-receiving.png`, fullPage: true });
   r = lines.first().getByTestId("receive-form");
   await expect(r.getByLabel("Receive (bar)")).toHaveValue("1");
   await r.getByLabel("Price if changed ($)").fill("93.60");
@@ -64,7 +79,7 @@ test("new supplier from a new PO, order bar stock and tooling, receive in two sh
   await r.getByRole("button", { name: "Receive" }).click();
   await expect(lines.first().getByTestId("po-line-received")).toHaveText("Received 3 of 3 bar");
   await lines.nth(1).getByTestId("receive-form").getByRole("button", { name: "Receive" }).click();
-  await expect(page.getByText("Received", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /PO-1001/ }).getByText("Received", { exact: true })).toBeVisible();
 
   // Stock: 432 in in two heats; value 2 × 86.40 + 93.60 = 266.40 (average cost)
   await lines.first().getByRole("link", { name: /BAR-1/ }).click();

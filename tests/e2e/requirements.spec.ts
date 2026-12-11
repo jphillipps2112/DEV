@@ -62,9 +62,8 @@ test("buy for a job → requirement → PO with extra for stock → receiving pu
   await expect(line.getByTestId("po-line-jobs")).toContainText("For J-1001: 60 in");
 
   // Buy 40 more on the same line for stock
-  const edit = line.getByTestId("edit-po-line");
-  await edit.getByLabel("Quantity (in)").fill("100");
-  await edit.getByRole("button", { name: "Save line" }).click();
+  await line.getByLabel("Quantity (in)").fill("100");
+  await line.getByLabel("Quantity (in)").press("Enter");
   await expect(line.getByTestId("po-line-stock")).toHaveText("For stock: 40 in");
 
   await page.getByRole("button", { name: "Mark as ordered" }).click();

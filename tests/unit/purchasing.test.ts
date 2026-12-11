@@ -54,6 +54,15 @@ describe("purchase orders", () => {
     expect(v.total).toBe("509.00");
 
     await updatePoLine(ctx, l1.id, { quantity: "4", unitPrice: "90" });
+    // Grid edits: a line's own due date (blank clears it, left out keeps it); typed lines' description
+    await updatePoLine(ctx, l2.id, { quantity: "2", unitPrice: "38.50", dueDate: "2027-01-15", description: "1/2 in carbide end mill" });
+    await updatePoLine(ctx, l2.id, { quantity: "3", unitPrice: "38.50" });
+    v = await getPurchaseOrder(ctx, po.id);
+    expect([v.lines[1].description, v.lines[1].quantity, v.lines[1].dueDate?.toISOString().slice(0, 10)]).toEqual(["1/2 in carbide end mill", "3", "2027-01-15"]);
+    await updatePoLine(ctx, l2.id, { quantity: "2", unitPrice: "38.50", dueDate: "" });
+    expect((await getPurchaseOrder(ctx, po.id)).lines[1].dueDate).toBeNull();
+    await expect(updatePoLine(ctx, l1.id, { quantity: "4", unitPrice: "90", description: "Other" })).rejects.toThrow("comes from the part");
+    await expect(updatePoLine(ctx, l2.id, { quantity: "2", unitPrice: "38.50", dueDate: "2027-13-40" })).rejects.toThrow();
     await expect(receivePoLine(ctx, l1.id, { quantity: "1" })).rejects.toThrow("Mark the order as ordered");
     await markOrdered(ctx, po.id);
     await expect(updatePoLine(ctx, l1.id, { quantity: "5", unitPrice: "90" })).rejects.toThrow("Only draft");

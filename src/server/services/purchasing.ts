@@ -257,7 +257,18 @@ async function lineOf(ctx: Ctx, lineId: string) {
 
 const allocated = (allocs: { quantity: Prisma.Decimal }[]) => allocs.reduce((s, a) => s.add(a.quantity), new Prisma.Decimal(0));
 
-export const poLineUpdateSchema = z.object({ quantity: positive("quantity", 4), unitPrice: decimalField("price", { places: 4, max: 99_999_999 }) });
+export const poLineUpdateSchema = z.object({
+  quantity: positive("quantity", 4),
+  unitPrice: decimalField("price", { places: 4, max: 99_999_999 }),
+  /** Left out = unchanged; blank = no date of its own. */
+  dueDate: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v.trim()))
+    .pipe(z.union([z.undefined(), z.literal("").transform(() => null), dateField("due date")])),
+  /** Typed-in lines only; left out = unchanged. */
+  description: z.string().trim().min(1, { error: "Describe what is being bought." }).max(300).optional(),
+});
 
 export async function updatePoLine(ctx: Ctx, lineId: string, input: z.input<typeof poLineUpdateSchema>) {
   const data = poLineUpdateSchema.parse(input);
@@ -267,7 +278,12 @@ export async function updatePoLine(ctx: Ctx, lineId: string, input: z.input<type
   if (new Prisma.Decimal(data.quantity).mul(line.stockFactor).lt(forJobs)) {
     throw new UserFacingError(`${formatQty(roundQty(forJobs.div(line.stockFactor)))} ${line.unit} of this line is for jobs; take a job off the line first.`);
   }
-  await tenantDb(ctx.companyId).purchaseOrderLine.update({ where: { id: lineId }, data });
+  const { dueDate, description, ...rest } = data;
+  if (description !== undefined && line.partId) throw new UserFacingError("A part line's description comes from the part.");
+  await tenantDb(ctx.companyId).purchaseOrderLine.update({
+    where: { id: lineId },
+    data: { ...rest, ...(dueDate !== undefined ? { dueDate } : {}), ...(description !== undefined ? { description } : {}) },
+  });
   return line.purchaseOrderId;
 }
 
