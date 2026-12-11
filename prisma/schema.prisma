@@ -77,6 +77,8 @@ model Company {
   shopDays             ShopDay[]
   workCenterWeeks      WorkCenterWeek[]
   workCenterDays       WorkCenterDay[]
+  billingRates         BillingRate[]
+  workCenterRates      WorkCenterRate[]
 }
 
 /// A person who can sign in. A user reaches company data only through a Membership.
@@ -220,17 +222,18 @@ model WorkCenter {
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
 
-  company     Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  group       WorkCenterGroup?      @relation(fields: [companyId, groupId], references: [companyId, id])
-  quoteOps    QuoteOperation[]
-  jobOps      JobOperation[]
-  partOps     PartOperation[]
-  operators   EmployeeWorkCenter[]
-  timeEntries TimeEntry[]
-  ownWeek     WorkCenterWeek?
-  ownDays     WorkCenterDay[]
-  alternates  WorkCenterAlternate[] @relation("AlternateOf")
-  alternateTo WorkCenterAlternate[] @relation("AlternateIs")
+  company      Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  group        WorkCenterGroup?      @relation(fields: [companyId, groupId], references: [companyId, id])
+  quoteOps     QuoteOperation[]
+  jobOps       JobOperation[]
+  partOps      PartOperation[]
+  operators    EmployeeWorkCenter[]
+  timeEntries  TimeEntry[]
+  ownWeek      WorkCenterWeek?
+  ownDays      WorkCenterDay[]
+  alternates   WorkCenterAlternate[] @relation("AlternateOf")
+  alternateTo  WorkCenterAlternate[] @relation("AlternateIs")
+  billingRates WorkCenterRate[]
 
   @@unique([companyId, name])
   @@unique([companyId, id])
@@ -240,6 +243,46 @@ model WorkCenter {
 enum SchedulingMode {
   FINITE
   INFINITE
+}
+
+/// A named billing rate for quoting (e.g. Standard, Rush, Best customer), defined once for the company.
+/// The Standard rate's price on each work center is WorkCenter.hourlyRate; other rates are priced per work
+/// center in WorkCenterRate and fall back to the Standard price when a work center has none.
+model BillingRate {
+  id         String   @id @default(cuid())
+  companyId  String
+  name       String
+  isStandard Boolean  @default(false)
+  sortOrder  Int      @default(0)
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  company    Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  prices     WorkCenterRate[]
+  quotes     Quote[]
+  quoteLines QuoteLine[]
+
+  @@unique([companyId, name])
+  @@unique([companyId, id])
+}
+
+/// A work center's price per hour for one billing rate.
+model WorkCenterRate {
+  id            String   @id @default(cuid())
+  companyId     String
+  workCenterId  String
+  billingRateId String
+  rate          Decimal  @db.Decimal(10, 2)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  workCenter  WorkCenter  @relation(fields: [companyId, workCenterId], references: [companyId, id], onDelete: Cascade)
+  billingRate BillingRate @relation(fields: [companyId, billingRateId], references: [companyId, id], onDelete: Cascade)
+
+  @@unique([companyId, workCenterId, billingRateId])
+  @@index([companyId, billingRateId])
 }
 
 /// The shop's usual hours available on each day of the week (one row per company; made on first save).
@@ -552,11 +595,14 @@ model Quote {
   internalNotes String? // never printed
   sentAt        DateTime?
   decidedAt     DateTime?
+  /// Billing rate used to price in-house steps; null = the Standard rate.
+  billingRateId String?
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
   company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
   customer    Customer     @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
+  billingRate BillingRate? @relation(fields: [companyId, billingRateId], references: [companyId, id], onDelete: NoAction)
   lines       QuoteLine[]
   jobs        Job[]
   salesOrders SalesOrder[]
@@ -577,11 +623,14 @@ model QuoteLine {
   sortOrder            Int
   materialCostPerPiece Decimal  @default(0) @db.Decimal(12, 4)
   markupPercent        Decimal  @default(25) @db.Decimal(6, 2)
+  /// This line's own billing rate; null = the quote's.
+  billingRateId        String?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
   company         Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
   quote           Quote                 @relation(fields: [companyId, quoteId], references: [companyId, id], onDelete: Cascade)
+  billingRate     BillingRate?          @relation(fields: [companyId, billingRateId], references: [companyId, id], onDelete: NoAction)
   part            Part?                 @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
   operations      QuoteOperation[]
   outside         QuoteOutsideService[]

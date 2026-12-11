@@ -116,3 +116,13 @@ export async function setOverrideAction(quoteId: string, id: string, _p: FormSta
 export async function removeQuantityAction(quoteId: string, id: string, _p: FormState, _fd: FormData) {
   return change(quoteId, (a) => quotes.removeQuantity(a, id));
 }
+
+export async function setQuoteRateAction(quoteId: string, _p: FormState, fd: FormData) {
+  const id = String(fd.get("billingRateId") ?? "");
+  return change(quoteId, (a) => quotes.setQuoteBillingRate(a, quoteId, id || null), "Billing rate changed; steps re-priced.");
+}
+
+export async function setLineRateAction(quoteId: string, lineId: string, _p: FormState, fd: FormData) {
+  const id = String(fd.get("billingRateId") ?? "");
+  return change(quoteId, (a) => quotes.setLineBillingRate(a, lineId, id || null), "Billing rate changed; steps re-priced.");
+}

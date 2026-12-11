@@ -52,7 +52,7 @@ export async function setUpShop(page: Page) {
   for (const [name, rate] of [["Mill", "95"], ["Deburr", "40"]]) {
     const f = formWith(page, "Add work center");
     await f.getByLabel("Work center name").fill(name);
-    await f.getByLabel("Hourly rate ($)").fill(rate);
+    await f.getByLabel("Standard rate ($/h)").fill(rate);
     await f.getByRole("button", { name: "Add work center" }).click();
     await expect(page.getByRole("status")).toContainText(`${name} added`);
   }

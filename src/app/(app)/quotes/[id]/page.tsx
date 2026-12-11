@@ -9,7 +9,8 @@ import { UserFacingError } from "@/server/services/errors";
 import { formatMoney } from "@/lib/money";
 import { NoAccess } from "@/components/ui";
 import { QuoteStatusBadge } from "../status-badge";
-import { HeaderForm, LineCard, StatusButtons } from "./quote-editor";
+import { HeaderForm, LineCard, QuoteRateForm, StatusButtons } from "./quote-editor";
+import { billingRateGrid, listBillingRates } from "@/server/services/billing-rates";
 import { AddLineForm } from "./add-line";
 import { itemOf } from "@/lib/items";
 import { ConvertQuoteForm } from "./convert-form";
@@ -44,6 +45,20 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
   const [parts, workCenters] = editable
     ? await Promise.all([listParts(auth, { customerId: quote.customerId, includeShopParts: true, type: "MANUFACTURED", usableOnly: true }), listWorkCenters(auth)])
     : [[], []];
+  const [allRates, grid] = await Promise.all([listBillingRates(auth, { includeInactive: true }), billingRateGrid(auth)]);
+  const standard = allRates.find((r) => r.isStandard);
+  const quoteRateName = quote.billingRate?.name ?? standard?.name ?? "Standard";
+  // Rates that can be picked: those in use, plus any this quote already has.
+  const inQuote = new Set([quote.billingRate?.id, ...quote.lines.map((l) => l.billingRate?.id)]);
+  const rateOptions = allRates
+    .filter((r) => r.active || inQuote.has(r.id))
+    .map((r) => ({ value: r.id, label: r.active ? r.name : `${r.name} (no longer used)` }));
+  /** Work center choices for a line, showing each one's price at that line's rate. */
+  const centerOptions = (rateId: string | undefined) => {
+    const col = Math.max(0, grid.rates.findIndex((r) => r.id === rateId));
+    const priceOf = new Map(grid.rows.map((w) => [w.id, w.prices[col] ?? w.prices[0]]));
+    return workCenters.map((w) => ({ value: w.id, label: `${w.name} (${formatMoney(priceOf.get(w.id) ?? w.hourlyRate)}/h)` }));
+  };
 
   return (
     <div className="space-y-6">
@@ -117,6 +132,12 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
         </section>
       )}
 
+      {editable ? (
+        <QuoteRateForm quoteId={quote.id} current={quote.billingRate?.id ?? standard?.id ?? ""} rates={rateOptions} />
+      ) : (
+        <p className="text-sm" data-testid="quote-rate">Billing rate: <strong>{quoteRateName}</strong></p>
+      )}
+
       <div className="space-y-4">
         {quote.lines.map((line) => (
           <div key={line.id} className="space-y-1">
@@ -125,7 +146,9 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
               quoteId={quote.id}
               line={line}
               editable={editable}
-              workCenters={workCenters.map((w) => ({ value: w.id, label: `${w.name} (${formatMoney(w.hourlyRate)}/h)` }))}
+              workCenters={centerOptions(line.billingRate?.id ?? quote.billingRate?.id)}
+              rates={rateOptions}
+              quoteRateName={quoteRateName}
             />
           </div>
         ))}

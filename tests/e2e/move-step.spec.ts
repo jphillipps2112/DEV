@@ -8,7 +8,7 @@ test("a turning step moves from Lathe 1 to Lathe 2; only its listed alternates a
   for (const [name, rate, alternate] of [["Lathe 2", "90", ""], ["Lathe 1", "80", "Lathe 2"], ["Vertical Mill", "95", ""]]) {
     const f = formWith(page, "Add work center");
     await f.getByLabel("Work center name").fill(name);
-    await f.getByLabel("Hourly rate ($)").fill(rate);
+    await f.getByLabel("Standard rate ($/h)").fill(rate);
     if (alternate) await f.getByTestId("wc-alternates").getByLabel(alternate, { exact: true }).check();
     await f.getByRole("button", { name: "Add work center" }).click();
     await expect(page.getByTestId("work-center-row").filter({ hasText: name })).toHaveCount(1);

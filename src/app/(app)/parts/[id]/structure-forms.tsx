@@ -21,6 +21,12 @@ export function StepButtons({ partId, opId, first, last }: { partId: string; opI
 export function AddRoutingStepForm({ partId, workCenters }: { partId: string; workCenters: { value: string; label: string }[] }) {
   const [state, action, pending] = useActionState(addPartOperationAction.bind(null, partId), undefined);
   const [kind, setKind] = useState<"WORK_CENTER" | "OUTSIDE">("WORK_CENTER");
+  // Each new step starts as an in-house work center again, even after adding an outside service.
+  const [seen, setSeen] = useState(state);
+  if (state !== seen) {
+    setSeen(state);
+    if (state?.ok) setKind("WORK_CENTER");
+  }
   const err = (k: string) => state?.fields?.[k];
   return (
     <form action={action} key={state?.ok ?? JSON.stringify(state)} className="space-y-3 rounded-lg border border-dashed border-slate-300 p-4">

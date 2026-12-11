@@ -5,6 +5,7 @@ import { DataTable } from "@/components/data-table";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { listWorkCenters } from "@/server/services/work-centers";
+import { listBillingRates, workCenterRates } from "@/server/services/billing-rates";
 import { formatMoney } from "@/lib/money";
 import { Badge, NoAccess, PageHeader } from "@/components/ui";
 import { WorkCenterForm } from "./work-center-form";
@@ -18,12 +19,16 @@ export default async function WorkCentersPage() {
   const isAdmin = auth.role === "ADMIN";
   const centers = await listWorkCenters(auth, { includeInactive: isAdmin });
   const pictures = await imagesFor(auth, "WORK_CENTER", centers.map((w) => w.id));
+  const names = await listBillingRates(auth);
+  const standardName = names.find((r) => r.isStandard)?.name ?? "Standard";
+  const newRates = isAdmin ? (await workCenterRates(auth, "")).filter((r) => r.active) : [];
 
   return (
     <div className="space-y-8">
       <PageHeader title="Work centers" />
       <p className="max-w-2xl text-slate-600">
-        Machines and departments that jobs are routed through. Quotes use each one&apos;s hourly rate.
+        Machines and departments that jobs are routed through. Quotes use each one&apos;s hourly rate for the billing rate they pick (see{" "}
+        <Link href="/settings/billing-rates" className="underline decoration-steel/50 underline-offset-2">Billing rates</Link>).
       </p>
       {centers.length === 0 ? (
         <p className="text-slate-600">No work centers yet.{isAdmin && " Add your first one below."}</p>
@@ -37,7 +42,7 @@ export default async function WorkCentersPage() {
             { key: "alternates", label: "Alternates" },
             { key: "reassign", label: "Moves to alternates" },
             { key: "scheduling", label: "Scheduling" },
-            { key: "rate", label: "Hourly rate", kind: "money" },
+            { key: "rate", label: `${standardName} rate`, kind: "money" },
             { key: "machine", label: "Machine + overhead", kind: "money" },
             { key: "state", label: "Status" },
             ...(isAdmin ? [{ key: "actions", label: "", plain: true }] : []),
@@ -70,7 +75,7 @@ export default async function WorkCentersPage() {
       {isAdmin && (
         <section className="max-w-md space-y-3">
           <h2 className="text-lg font-semibold">Add a work center</h2>
-          <WorkCenterForm action={createWorkCenterAction} others={centers.filter((w) => w.active)} submitLabel="Add work center" />
+          <WorkCenterForm action={createWorkCenterAction} others={centers.filter((w) => w.active)} standardName={standardName} rates={newRates} submitLabel="Add work center" />
         </section>
       )}
     </div>

@@ -35,6 +35,7 @@ test("turn a won quote into a job, adjust its routing and print the traveler", a
   await add2.getByLabel("Service", { exact: true }).fill("Heat treat");
   await add2.getByRole("button", { name: "Add step" }).click();
   await expect(steps).toHaveCount(5);
+  await expect(formWith(page, "Add step").getByLabel("In-house work center")).toBeChecked();
   await steps.nth(4).getByRole("button", { name: "Remove" }).click();
   await expect(steps).toHaveCount(4);
 

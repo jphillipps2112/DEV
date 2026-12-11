@@ -61,6 +61,8 @@ test("build a multi-level assembly with routing; loops are refused", async ({ br
   await out.getByLabel("Cost/pc ($)").fill("0.85");
   await out.getByRole("button", { name: "Add step" }).click();
   await expect(page.getByTestId("routing-row").filter({ visible: true })).toHaveCount(2);
+  // The next step starts as an in-house work center again.
+  await expect(formWith(page, "Add step").getByLabel("In-house work center")).toBeChecked();
   await page.getByTestId("routing-row").filter({ visible: true }).nth(1).getByRole("button", { name: "Move up" }).click();
   await expect(page.getByTestId("routing-row").filter({ visible: true }).first()).toContainText("Black oxide");
 

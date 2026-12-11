@@ -250,7 +250,7 @@ async function addWorkCenters(page: Page) {
   for (const [name, rate, machine] of WORK_CENTERS) {
     const f = formWith(page, "Add work center");
     await f.getByLabel("Work center name").fill(name);
-    await f.getByLabel("Hourly rate ($)").fill(rate);
+    await f.getByLabel("Standard rate ($/h)").fill(rate);
     await f.getByLabel("Machine and overhead rate ($/h)").fill(machine);
     await f.getByRole("button", { name: "Add work center" }).click();
     await expect(page.getByRole("status")).toContainText(`${name} added`);
