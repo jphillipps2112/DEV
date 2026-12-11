@@ -1,9 +1,9 @@
 import Link from "next/link";
+import { DataTable } from "@/components/data-table";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { listStock, VALUATION_LABELS } from "@/server/services/inventory";
 import { partLabel } from "@/server/services/parts";
-import { formatMoney } from "@/lib/money";
 import { Badge, PageHeader } from "@/components/ui";
 
 export const metadata = { title: "Inventory — WorkingMan ERP" };
@@ -34,45 +34,30 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
           {q || low ? "Nothing matches." : "No stock yet. Open a part and use “Receive stock”, or set a reorder point on it."}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-slate-600">
-              <tr>
-                <th className="px-4 py-2 font-medium">Part</th>
-                <th className="px-4 py-2 font-medium">Description</th>
-                <th className="px-4 py-2 text-right font-medium">On hand</th>
-                <th className="px-4 py-2 text-right font-medium">Reorder at</th>
-                <th className="px-4 py-2 text-right font-medium">Lots</th>
-                {canManage && <th className="px-4 py-2 text-right font-medium">Value</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {stock.rows.map((r) => (
-                <tr key={r.id} className="border-t border-slate-100" data-testid="stock-row">
-                  <td className="px-4 py-2">
-                    {canManage ? <Link href={`/parts/${r.id}`} className={link}>{partLabel(r)}</Link> : partLabel(r)}
-                  </td>
-                  <td className="px-4 py-2">{r.description}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">
-                    {r.belowReorder && <span className="mr-2"><Badge tone="amber">Reorder</Badge></span>}
-                    {r.onHand} {r.unit}
-                  </td>
-                  <td className="px-4 py-2 text-right tabular-nums">{r.reorderPoint ? `${r.reorderPoint} ${r.unit}` : "—"}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">{r.lots}</td>
-                  {canManage && <td className="px-4 py-2 text-right tabular-nums">{formatMoney(r.value!)}</td>}
-                </tr>
-              ))}
-            </tbody>
-            {canManage && (
-              <tfoot>
-                <tr className="border-t-2 border-slate-200 font-semibold">
-                  <td className="px-4 py-2" colSpan={5}>Total</td>
-                  <td className="px-4 py-2 text-right tabular-nums" data-testid="stock-total">{formatMoney(stock.total!)}</td>
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
+        <DataTable
+          id="inventory"
+          columns={[
+            { key: "part", label: "Part" },
+            { key: "description", label: "Description" },
+            { key: "unit", label: "Unit" },
+            { key: "onHand", label: "On hand", kind: "number" },
+            { key: "reorder", label: "Reorder at", kind: "number" },
+            { key: "flag", label: "Reorder?" },
+            { key: "lots", label: "Lots", kind: "number" },
+            ...(canManage ? [{ key: "value", label: "Value", kind: "money" as const, total: true }] : []),
+          ]}
+          rows={stock.rows.map((r) => ({
+            id: r.id,
+            testId: "stock-row",
+            values: { part: partLabel(r), description: r.description, unit: r.unit, onHand: r.onHand, reorder: r.reorderPoint, flag: r.belowReorder ? "Reorder" : "OK", lots: r.lots, value: r.value },
+            cells: {
+              part: canManage ? <Link href={`/parts/${r.id}`} className={link}>{partLabel(r)}</Link> : partLabel(r),
+              onHand: <>{r.onHand} {r.unit}</>,
+              reorder: r.reorderPoint ? `${r.reorderPoint} ${r.unit}` : "—",
+              flag: r.belowReorder ? <Badge tone="amber">Reorder</Badge> : "",
+            },
+          }))}
+        />
       )}
     </div>
   );

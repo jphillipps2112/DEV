@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DataTable } from "@/components/data-table";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { listSuppliers } from "@/server/services/suppliers";
@@ -25,31 +26,29 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
       {suppliers.length === 0 ? (
         <p className="text-slate-600">{q ? "No suppliers match that search." : "No suppliers yet. Add the companies you buy from."}</p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-slate-600">
-              <tr>
-                <th className="px-4 py-2 font-medium">Name</th>
-                <th className="px-4 py-2 font-medium">Contact</th>
-                <th className="px-4 py-2 font-medium">Phone</th>
-                <th className="px-4 py-2 font-medium">Terms</th>
-              </tr>
-            </thead>
-            <tbody>
-              {suppliers.map((s) => (
-                <tr key={s.id} className="border-t border-slate-100" data-testid="supplier-row">
-                  <td className="px-4 py-2">
-                    <Link href={`/suppliers/${s.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{s.name}</Link>
-                    {!s.active && <span className="ml-2"><Badge tone="amber">Archived</Badge></span>}
-                  </td>
-                  <td className="px-4 py-2">{s.contactName ?? "—"}</td>
-                  <td className="px-4 py-2">{s.phone ?? "—"}</td>
-                  <td className="px-4 py-2">{PAYMENT_TERMS_LABELS[s.paymentTerms]}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          id="suppliers"
+          columns={[
+            { key: "name", label: "Name" },
+            { key: "contact", label: "Contact" },
+            { key: "phone", label: "Phone" },
+            { key: "terms", label: "Terms" },
+            { key: "state", label: "Status" },
+          ]}
+          rows={suppliers.map((s) => ({
+            id: s.id,
+            testId: "supplier-row",
+            values: { name: s.name, contact: s.contactName ?? null, phone: s.phone ?? null, terms: PAYMENT_TERMS_LABELS[s.paymentTerms], state: s.active ? "Active" : "Archived" },
+            cells: {
+              name: (
+                <>
+                  <Link href={`/suppliers/${s.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{s.name}</Link>
+                  {!s.active && <span className="ml-2"><Badge tone="amber">Archived</Badge></span>}
+                </>
+              ),
+            },
+          }))}
+        />
       )}
     </div>
   );

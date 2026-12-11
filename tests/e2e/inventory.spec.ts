@@ -70,7 +70,7 @@ test("choose valuation, receive bar stock with heat numbers, adjust, and see it 
   await page.goto("/inventory");
   await expect(page.getByTestId("stock-row")).toHaveCount(1);
   await expect(page.getByTestId("stock-row")).toContainText("182 in");
-  await expect(page.getByTestId("stock-total")).toHaveText("$152.40");
+  await expect(page.getByTestId("table-total-value")).toHaveText("$152.40");
 
   // The method is now fixed
   await page.goto("/settings/company");
@@ -80,6 +80,6 @@ test("choose valuation, receive bar stock with heat numbers, adjust, and see it 
   const floor = await addUserAndLogIn(browser, page, "SHOP_FLOOR");
   await floor.goto("/inventory");
   await expect(floor.getByTestId("stock-row")).toContainText("182 in");
-  await expect(floor.getByTestId("stock-total")).toHaveCount(0);
+  await expect(floor.getByTestId("table-total-value")).toHaveCount(0);
   await expect(floor.getByText("$")).toHaveCount(0);
 });

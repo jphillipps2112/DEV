@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addUserAndLogIn, buildWonQuote, formWith, setUpShop, signUpCompany } from "./helpers";
+import { addUserAndLogIn, buildWonQuote, formWith, setUpShop, signUpCompany, goMenu } from "./helpers";
 
 test("turn a won quote into a job, adjust its routing and print the traveler", async ({ browser }) => {
   const { page } = await signUpCompany(browser);
@@ -57,7 +57,7 @@ test("turn a won quote into a job, adjust its routing and print the traveler", a
   // The quote links to its job; the job list shows it
   await page.getByRole("link", { name: "Q-1001" }).click();
   await expect(page.getByTestId("quote-jobs")).toContainText("J-1001 (VB-1 Rev A × 10)");
-  await page.getByRole("link", { name: "Jobs", exact: true }).click();
+  await goMenu(page, "Production", "Jobs");
   await expect(page.getByTestId("job-row")).toHaveCount(1);
   await expect(page.getByTestId("job-row")).toContainText("Feb 1, 2099");
 });
@@ -101,7 +101,7 @@ test("shop floor sees jobs and travelers without prices, and can't change them",
   await expect(admin.getByRole("heading", { name: /J-1001/ })).toBeVisible();
 
   const floor = await addUserAndLogIn(browser, admin, "SHOP_FLOOR");
-  await floor.getByRole("link", { name: "Jobs", exact: true }).click();
+  await goMenu(floor, "Production", "Jobs");
   await expect(floor.getByTestId("job-row")).toHaveCount(1);
   await expect(floor.getByTestId("job-row")).not.toContainText("$");
   await expect(floor.getByRole("link", { name: "New job" })).toHaveCount(0);

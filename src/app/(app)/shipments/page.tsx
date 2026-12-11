@@ -1,10 +1,10 @@
 import Link from "next/link";
+import { DataTable } from "@/components/data-table";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { jobNumberLabel } from "@/server/services/jobs";
 import { listShipments, shipmentNumberLabel } from "@/server/services/shipping";
 import { ButtonLink, PageHeader } from "@/components/ui";
-import { fmtDue } from "../jobs/job-badges";
 
 export const metadata = { title: "Shipping — WorkingMan ERP" };
 
@@ -23,35 +23,39 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
       {rows.length === 0 ? (
         <p className="text-slate-600">No shipments{q ? " match that search" : " yet"}.</p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-slate-600">
-              <tr>
-                <th className="px-4 py-2 font-medium">Shipment</th>
-                <th className="px-4 py-2 font-medium">Ship date</th>
-                <th className="px-4 py-2 font-medium">Customer</th>
-                <th className="px-4 py-2 font-medium">Jobs</th>
-                <th className="px-4 py-2 text-right font-medium">Pieces</th>
-                <th className="px-4 py-2 font-medium">Carrier / tracking</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((s) => (
-                <tr key={s.id} className="border-t border-slate-100" data-testid="shipment-row">
-                  <td className="px-4 py-2">
-                    <Link href={`/shipments/${s.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{shipmentNumberLabel(s.number)}</Link>
-                    {s.status === "VOIDED" && <span className="ml-2 rounded bg-slate-300 px-2 py-0.5 text-xs text-slate-700">Void</span>}
-                  </td>
-                  <td className="px-4 py-2">{fmtDue(s.shipDate)}</td>
-                  <td className="px-4 py-2">{s.customer.name}</td>
-                  <td className="px-4 py-2">{s.jobs.map((n) => jobNumberLabel(n)).join(", ")}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">{s.pieces.toLocaleString("en-US")}</td>
-                  <td className="px-4 py-2">{[s.carrier, s.trackingNumber].filter(Boolean).join(" · ") || "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          id="shipments"
+          columns={[
+            { key: "shipment", label: "Shipment" },
+            { key: "date", label: "Ship date", kind: "date" },
+            { key: "customer", label: "Customer" },
+            { key: "jobs", label: "Jobs" },
+            { key: "pieces", label: "Pieces", kind: "number", total: true },
+            { key: "carrier", label: "Carrier / tracking" },
+            { key: "status", label: "Status" },
+          ]}
+          rows={rows.map((s) => ({
+            id: s.id,
+            testId: "shipment-row",
+            values: {
+              shipment: shipmentNumberLabel(s.number),
+              date: s.shipDate.toISOString().slice(0, 10),
+              customer: s.customer.name,
+              jobs: s.jobs.map((n) => jobNumberLabel(n)).join(", "),
+              pieces: s.pieces,
+              carrier: [s.carrier, s.trackingNumber].filter(Boolean).join(" · ") || null,
+              status: s.status === "VOIDED" ? "Void" : "Shipped",
+            },
+            cells: {
+              shipment: (
+                <>
+                  <Link href={`/shipments/${s.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{shipmentNumberLabel(s.number)}</Link>
+                  {s.status === "VOIDED" && <span className="ml-2 rounded bg-slate-300 px-2 py-0.5 text-xs text-slate-700">Void</span>}
+                </>
+              ),
+            },
+          }))}
+        />
       )}
     </div>
   );

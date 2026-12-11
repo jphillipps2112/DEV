@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DataTable } from "@/components/data-table";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { listEmployees } from "@/server/services/employees";
@@ -34,45 +35,49 @@ export default async function EmployeesPage() {
       {employees.length === 0 ? (
         <p className="text-slate-600">No employees yet.</p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-slate-600">
-              <tr>
-                <th className="px-4 py-2 font-medium">Badge</th>
-                <th className="px-4 py-2 font-medium">Name</th>
-                <th className="px-4 py-2 font-medium">Work centers</th>
-                <th className="px-4 py-2 font-medium">Login</th>
-                {isAdmin && <th className="px-4 py-2 text-right font-medium">Pay rate</th>}
-                {isAdmin && <th className="px-4 py-2" />}
-              </tr>
-            </thead>
-            <tbody>
-              {employees.map((e) => (
-                <tr key={e.id} className="border-t border-slate-100 align-top" data-testid="employee-row">
-                  <td className="px-4 py-2 tabular-nums">{e.number}</td>
-                  <td className="px-4 py-2 font-medium">
-                    {e.name}
-                    {!e.active && <span className="ml-2"><Badge tone="amber">Inactive</Badge></span>}
-                    {e.hasPin && <span className="ml-2 text-xs font-normal text-steel">PIN set</span>}
-                  </td>
-                  <td className="px-4 py-2">{e.workCenters.length ? e.workCenters.map((w) => w.name).join(", ") : <span className="text-amber-800">None yet</span>}</td>
-                  <td className="px-4 py-2">{e.login ?? "—"}</td>
-                  {isAdmin && <td className="px-4 py-2 text-right tabular-nums">{e.payRate ? `${formatMoney(e.payRate)}/h` : "—"}</td>}
-                  {isAdmin && (
-                    <td className="px-4 py-2 text-right">
-                      <div className="flex justify-end gap-2">
-                        <Link href={`/employees/${e.id}`} className={`rounded-md px-2 py-1 ${link}`}>Edit</Link>
-                        <form action={setEmployeeActiveAction.bind(null, e.id, !e.active)}>
-                          <button className="rounded-md px-2 py-1 text-slate-700 hover:bg-slate-100">{e.active ? "Deactivate" : "Reactivate"}</button>
-                        </form>
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          id="employees"
+          columns={[
+            { key: "badge", label: "Badge" },
+            { key: "name", label: "Name" },
+            { key: "centers", label: "Work centers" },
+            { key: "login", label: "Login" },
+            { key: "state", label: "Status" },
+            ...(isAdmin ? [{ key: "pay", label: "Pay rate", kind: "money" as const }, { key: "actions", label: "", plain: true }] : []),
+          ]}
+          rows={employees.map((e) => ({
+            id: e.id,
+            testId: "employee-row",
+            values: {
+              badge: e.number,
+              name: e.name,
+              centers: e.workCenters.map((w) => w.name).join(", ") || null,
+              login: e.login ?? null,
+              state: e.active ? "Active" : "Inactive",
+              pay: e.payRate ?? null,
+              actions: null,
+            },
+            cells: {
+              name: (
+                <span className="font-medium">
+                  {e.name}
+                  {!e.active && <span className="ml-2"><Badge tone="amber">Inactive</Badge></span>}
+                  {e.hasPin && <span className="ml-2 text-xs font-normal text-steel">PIN set</span>}
+                </span>
+              ),
+              centers: e.workCenters.length ? e.workCenters.map((w) => w.name).join(", ") : <span className="text-amber-800">None yet</span>,
+              pay: e.payRate ? `${formatMoney(e.payRate)}/h` : "—",
+              actions: (
+                <div className="flex justify-end gap-2">
+                  <Link href={`/employees/${e.id}`} className={`rounded-md px-2 py-1 ${link}`}>Edit</Link>
+                  <form action={setEmployeeActiveAction.bind(null, e.id, !e.active)}>
+                    <button className="rounded-md px-2 py-1 text-slate-700 hover:bg-slate-100">{e.active ? "Deactivate" : "Reactivate"}</button>
+                  </form>
+                </div>
+              ),
+            },
+          }))}
+        />
       )}
     </div>
   );

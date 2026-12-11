@@ -1,10 +1,10 @@
 import Link from "next/link";
+import { DataTable } from "@/components/data-table";
 import type { JobStatus } from "@/generated/prisma/client";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
-import { listJobs } from "@/server/services/jobs";
+import { JOB_STATUS_LABELS, listJobs } from "@/server/services/jobs";
 import { partLabel } from "@/server/services/parts";
-import { formatMoney } from "@/lib/money";
 import { ButtonLink, PageHeader } from "@/components/ui";
 import { fmtDue, JobStatusBadge, LateBadge } from "./job-badges";
 
@@ -54,40 +54,42 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
       {rows.length === 0 ? (
         <p className="text-slate-600">No jobs here.{canManage && filter === "ACTIVE" && !q && " Win a quote and turn it into a job, or add one directly."}</p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-slate-600">
-              <tr>
-                <th className="px-4 py-2 font-medium">Job</th>
-                <th className="px-4 py-2 font-medium">Due</th>
-                <th className="px-4 py-2 font-medium">Customer</th>
-                <th className="px-4 py-2 font-medium">Part</th>
-                <th className="px-4 py-2 text-right font-medium">Qty</th>
-                <th className="px-4 py-2 font-medium">Status</th>
-                <th className="px-4 py-2 font-medium">Steps done</th>
-                {canManage && <th className="px-4 py-2 text-right font-medium">Value</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((j) => (
-                <tr key={j.id} className="border-t border-slate-100" data-testid="job-row">
-                  <td className="px-4 py-2">
-                    <Link href={`/jobs/${j.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{j.label}</Link>
-                  </td>
-                  <td className={`px-4 py-2 ${j.late ? "font-semibold text-red-700" : ""}`}>
-                    {fmtDue(j.dueDate)} {j.late && <LateBadge />}
-                  </td>
-                  <td className="px-4 py-2">{j.customer.name}</td>
-                  <td className="px-4 py-2">{partLabel(j.part)}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">{j.quantity.toLocaleString("en-US")}</td>
-                  <td className="px-4 py-2"><JobStatusBadge status={j.status} /></td>
-                  <td className="px-4 py-2 tabular-nums">{j.stepsDone} of {j.operations.length}</td>
-                  {canManage && <td className="px-4 py-2 text-right tabular-nums">{j.total ? formatMoney(j.total) : ""}</td>}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          id="jobs"
+          columns={[
+            { key: "job", label: "Job" },
+            { key: "due", label: "Due", kind: "date" },
+            { key: "customer", label: "Customer" },
+            { key: "part", label: "Part" },
+            { key: "qty", label: "Qty", kind: "number", total: true },
+            { key: "status", label: "Status" },
+            { key: "late", label: "Late" },
+            { key: "steps", label: "Steps done" },
+            ...(canManage ? [{ key: "value", label: "Value", kind: "money" as const, total: true }] : []),
+          ]}
+          rows={rows.map((j) => ({
+            id: j.id,
+            testId: "job-row",
+            values: {
+              job: j.label,
+              due: j.dueDate.toISOString().slice(0, 10),
+              customer: j.customer.name,
+              part: partLabel(j.part),
+              qty: j.quantity,
+              status: j.status,
+              late: j.late ? "Late" : "On time",
+              steps: `${j.stepsDone} of ${j.operations.length}`,
+              value: j.total ?? null,
+            },
+            labels: { status: JOB_STATUS_LABELS[j.status] },
+            cells: {
+              job: <Link href={`/jobs/${j.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{j.label}</Link>,
+              due: <span className={j.late ? "font-semibold text-red-700" : ""}>{fmtDue(j.dueDate)} {j.late && <LateBadge />}</span>,
+              status: <JobStatusBadge status={j.status} />,
+              late: j.late ? <LateBadge /> : "",
+            },
+          }))}
+        />
       )}
     </div>
   );

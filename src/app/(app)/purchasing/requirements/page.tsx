@@ -51,7 +51,7 @@ export default async function RequirementsPage({ searchParams }: { searchParams:
             toBuy: r.toBuy,
             needsBuying: r.needsBuying,
             onHand: r.onHand,
-            neededBy: r.neededBy ? r.neededBy.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : null,
+            neededBy: r.neededBy ? r.neededBy.toISOString().slice(0, 10) : null,
             pos: r.pos,
           }))}
           suppliers={suppliers.map((s) => ({ value: s.id, label: s.name }))}
