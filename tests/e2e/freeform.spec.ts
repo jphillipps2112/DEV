@@ -59,8 +59,7 @@ test("new part from a quote: set up its routing, add it, and the routing comes a
   await setUpShop(page);
   await startQuote(page);
 
-  await page.getByTestId("add-line").getByLabel("Item").selectOption({ label: "New part… (set it up first)" });
-  await page.getByRole("link", { name: "Create a new part" }).click();
+  await page.getByRole("link", { name: "New part (set up its routing and materials first)" }).click();
   const form = formWith(page, "Create part");
   await expect(form.getByLabel("Customer", { exact: true })).toHaveValue(/.+/); // the quote's customer
   await form.getByLabel("Part number").fill("NEW-5");

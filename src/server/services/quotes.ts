@@ -439,6 +439,47 @@ export async function addFreeformLine(ctx: Ctx, quoteId: string, input: z.input<
   });
 }
 
+/**
+ * QUICK QUOTE: a freeform line and, when a quantity is given, its first quantity with the typed price, in one step.
+ * Everything is checked before anything is saved.
+ */
+export const quickQuoteSchema = freeformSchema.extend({
+  quantity: z.string().trim().optional().transform((v) => v || undefined),
+  unitPriceOverride: z.string().trim().optional().transform((v) => v || undefined),
+});
+
+export async function addQuickQuoteLine(ctx: Ctx, quoteId: string, input: z.input<typeof quickQuoteSchema>) {
+  const data = quickQuoteSchema.parse(input);
+  if (data.unitPriceOverride && !data.quantity) {
+    throw new z.ZodError([{ code: "custom", path: ["quantity"], message: "Enter the quantity this price is for.", input: undefined }]);
+  }
+  const qty = data.quantity ? quantitySchema.parse({ quantity: data.quantity, unitPriceOverride: data.unitPriceOverride }) : null;
+  await getDraftQuote(ctx, quoteId);
+  const db = tenantDb(ctx.companyId);
+  const sortOrder = await nextSortOrder(db, quoteId);
+  const defaults = await quoteLineDefaults(ctx.companyId);
+  return db.$transaction(async (tx) => {
+    const line = await tx.quoteLine.create({
+      data: {
+        companyId: ctx.companyId,
+        quoteId,
+        partId: null,
+        freeformNumber: data.freeformNumber,
+        freeformDescription: data.freeformDescription,
+        sortOrder,
+        ...defaults,
+        materialsListed: true,
+      },
+    });
+    if (qty) {
+      await tx.quoteQuantity.create({
+        data: { companyId: ctx.companyId, quoteLineId: line.id, quantity: qty.quantity, unitPriceOverride: qty.unitPriceOverride ?? null },
+      });
+    }
+    return line;
+  });
+}
+
 export async function updateFreeformLine(ctx: Ctx, lineId: string, input: z.input<typeof freeformSchema>) {
   const data = freeformSchema.parse(input);
   const line = await getDraftLine(ctx, lineId);

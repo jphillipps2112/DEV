@@ -12,7 +12,7 @@ import { LineCharges } from "@/components/line-charges";
 import { StepAddCells } from "@/components/step-add-cells";
 import { AddInput, AddRow, AddSelect, CellInput, CellSelect, EditableRow, GridSection, LineGrid } from "@/components/line-grid";
 import {
-  addQuantityAction, addQuoteStepAction, addQuoteLineAction, removeLineAction,
+  addQuantityAction, addQuoteStepAction, removeLineAction,
   removeOperationAction, removeOutsideAction, removeQuantityAction, setOverrideAction,
   addQuoteChargeAction, removeQuoteChargeAction, updateQuoteChargeAction,
   setStatusAction, updateLineRowAction, updateOperationAction, updateOutsideAction,
@@ -406,61 +406,3 @@ function Pricing({ quoteId, line, editable }: { quoteId: string; line: QuoteLine
   );
 }
 
-// ---------- add a line ----------
-
-const QUICK = "__quick";
-const NEW = "__new";
-
-/** The last row of the quote's grid: an existing part, a quick line, or a link to set up a new part. */
-export function QuoteAddRow({ quoteId, customerId, parts }: { quoteId: string; customerId: string; parts: Option[] }) {
-  return (
-    <AddRow
-      action={addQuoteLineAction.bind(null, quoteId)}
-      testId="add-line"
-      note="A part copies its routing and materials (untick to start empty). A quick line needs no part record: add quantities and type the price."
-      cells={() => <QuoteAddCells quoteId={quoteId} customerId={customerId} parts={parts} />}
-    />
-  );
-}
-
-function QuoteAddCells({ quoteId, customerId, parts }: { quoteId: string; customerId: string; parts: Option[] }) {
-  const [pick, setPick] = useState(parts.length ? "" : QUICK);
-  return (
-    <>
-      <td className="px-2 py-1.5 text-steel">+</td>
-      <td className="space-y-1 px-2 py-1.5" colSpan={7}>
-        <select aria-label="Item" value={pick} onChange={(e) => setPick(e.target.value)}
-          className="w-full max-w-md rounded border border-slate-300 bg-white px-1.5 py-1">
-          <option value="">Choose a part…</option>
-          {parts.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
-          <option value={QUICK}>Quick line (no part record)</option>
-          <option value={NEW}>New part… (set it up first)</option>
-        </select>
-        <AddInput label="partId" name="partId" type="hidden" value={pick === QUICK || pick === NEW ? "" : pick} readOnly />
-        {pick === QUICK && (
-          <div className="flex max-w-2xl gap-1">
-            <AddInput label="quick" name="quick" type="hidden" value="1" readOnly />
-            <AddInput label="Customer part number" name="freeformNumber" placeholder="Part no. (optional)" className="w-40" />
-            <AddInput label="What is being made" name="freeformDescription" placeholder="e.g. Bracket per sketch, 1/4 in steel" />
-          </div>
-        )}
-        {pick !== QUICK && pick !== NEW && pick !== "" && (
-          <label className="flex items-center gap-2 text-xs">
-            <AddCheckbox name="copyStructure" />
-            Copy the part’s routing and materials (its bill of materials, all levels)
-          </label>
-        )}
-        {pick === NEW && (
-          <p className="text-sm">
-            Set up the part with its routing and bill of materials, then add it to this quote from the part page.{" "}
-            <Link href={`/parts/new?customer=${customerId}&quote=${quoteId}`} className={link}>Create a new part</Link>
-          </p>
-        )}
-      </td>
-    </>
-  );
-}
-
-function AddCheckbox({ name }: { name: string }) {
-  return <AddInput label="Copy the part’s routing and materials" name={name} type="checkbox" defaultChecked className="w-auto" />;
-}
