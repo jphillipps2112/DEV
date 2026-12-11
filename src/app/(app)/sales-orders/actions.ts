@@ -82,6 +82,7 @@ export async function releaseLineAction(id: string, lineId: string, _p: FormStat
     releaseLine(auth, lineId, {
       quantity: String(fd.get("quantity") ?? ""),
       dueDate: String(fd.get("dueDate") ?? ""),
+      stockQuantity: String(fd.get("stockQuantity") ?? ""),
       assemblyMode: (fd.get("assemblyMode") ?? undefined) as "ONE_JOB" | "SUB_JOBS" | undefined,
     }),
   );

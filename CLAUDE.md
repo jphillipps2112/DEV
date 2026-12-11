@@ -523,6 +523,21 @@ Online customers, invoices and items later.
   traveler. The dashboard's open order value still counts pieces only. Tables `MiscCharge`, `QuoteLineCharge`,
   `SalesOrderLineCharge`; logic in `services/misc-charges.ts`; component `src/components/line-charges.tsx`.
   261 logic + 50 browser tests.
+- **Build to order + stock on one job** (branch `build-to-stock`, on the test site). A job now has **for the order** and
+  **for stock** quantities; it makes both ("Make 15 · 10 for the order · 5 for stock"). **New job**: "Who it's for": a
+  customer order (with an optional **Extra for stock** and a **Suggest** button) or **Stock only** (no customer, no price).
+  **Releasing a sales order line** pre-fills "Extra for stock" from the part's standard make (lot) quantity and reorder point,
+  with the reason shown; the order line lists "(+5 for stock)". The job page's details box can change the stock quantity
+  until the job is complete (not on sub-jobs or jobs with sub-jobs). **Finishing the last step** fills the order first;
+  every other good piece (including any over-run, even on jobs with no stock quantity) goes **into stock** as a lot
+  numbered with the job (J-1001), at the job's actual cost per good piece (labor + machine + material + outside, sub-jobs
+  included; Standard-cost companies book the standard with the variance). Stock moves show "Made on a job". **Undoing**
+  the last step takes it back out, unless that stock has already been used ("adjust the stock first"). Shipping, the
+  dashboard and job value use the order quantity; stock-only jobs never appear in shipping and show "For stock". The job
+  cost summary credits the stock ("Put into stock (N pcs)") so the order's profit isn't charged with it. Part records only;
+  on assemblies the stock quantity is on the main job. Tables: `Job.stockQuantity`, `Job.customerId` now optional, stock
+  move kind `PRODUCED` with `StockMove.producedJobId` (no data conversion). Logic in `services/job-finish.ts`.
+  268 logic + 51 browser tests.
 - **Work center and estimating plan (owner 2026-12-11, "go with your recommendations on all four")**, in this order,
   each to the test site when done: (1) alternates per machine (done, above); (2) **availability calendar** (done, above): a company
   calendar (hours per weekday + holidays/shutdowns), each work center uses it unless its own weekly hours or specific
@@ -536,7 +551,7 @@ Online customers, invoices and items later.
   center (burden its own row). Then the rest of the receiving/issuing request: "Receiving" and "Issue Material" menu
   screens, with per-user permission so chosen Shop Floor users can use them.
 - **Next pieces (owner: "go with your recommendations and that order", 2026-12-11)**: (1) miscellaneous charges (done,
-  above); (2) **build to order + stock on one job**: job has "For the order" + "For stock" quantities, make quantity =
+  above); (2) **build to order + stock on one job** (done, above): job has "For the order" + "For stock" quantities, make quantity =
   both; releasing an order line suggests a stock quantity from the part's standard make (lot) qty and reorder point
   (editable); stock-only jobs (no customer order) allowed; on finishing the last step, good pieces fill the order first,
   the rest (including any over-run) go into stock at the job's actual cost per piece (Standard-cost companies: the
@@ -674,4 +689,5 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | Miscellaneous charges (owner: "go with your recommendations"): a company list with usual amounts; several per quote/order line; flat per line, printed separately from the piece price, only when present; copied from quote to order; on jobs only as revenue (first live job of the order line), never on the traveler. |
 | 2026-12-11 | Build to order and to stock on one job (owner: "go with your recommendations"): see "Next pieces" above. Order of work: charges → build to stock → worksheet → RFQs → receiving/issue screens. |
 | 2026-12-11 | Billing rates: a rate's price can be pushed to every work center at once (owner request), then changed per machine. |
+| 2026-12-11 | Build to stock: over-run pieces go into stock automatically; finished pieces are valued at the job's actual cost per good piece. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

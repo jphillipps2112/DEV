@@ -39,12 +39,12 @@ test("enter a sales order by hand, release a line in two jobs, see it on the job
 
   // Release 60 of line 1 now; the rest later
   const rel = lines.nth(0).getByTestId("release-form");
-  await expect(rel.getByLabel("Job quantity")).toHaveValue("100");
+  await expect(rel.getByLabel("Quantity for the order")).toHaveValue("100");
   await expect(rel.getByLabel("Job due date")).toHaveValue("2099-03-10");
-  await rel.getByLabel("Job quantity").fill("60");
+  await rel.getByLabel("Quantity for the order").fill("60");
   await rel.getByRole("button", { name: "Make job" }).click();
   await expect(lines.nth(0).getByTestId("so-line-progress")).toHaveText("Partly released");
-  await expect(lines.nth(0).getByTestId("release-form").getByLabel("Job quantity")).toHaveValue("40");
+  await expect(lines.nth(0).getByTestId("release-form").getByLabel("Quantity for the order")).toHaveValue("40");
   await lines.nth(0).getByTestId("release-form").getByRole("button", { name: "Make job" }).click();
   await expect(lines.nth(0).getByTestId("so-line-progress")).toHaveText("Released");
   await expect(lines.nth(0).getByTestId("so-line-jobs").getByRole("link")).toHaveCount(2);

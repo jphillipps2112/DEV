@@ -73,7 +73,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
             values: {
               job: j.label,
               due: j.dueDate.toISOString().slice(0, 10),
-              customer: j.customer.name,
+              customer: j.customer?.name ?? "For stock",
               part: partLabel(j.part),
               qty: j.quantity,
               status: j.status,

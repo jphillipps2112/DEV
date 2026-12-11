@@ -142,17 +142,25 @@ export function EditLineForm({ id, line }: { id: string; line: LineValues }) {
 }
 
 export function ReleaseForm({
-  id, lineId, toRelease, promiseDate, isAssembly,
-}: { id: string; lineId: string; toRelease: number; promiseDate: Date | null; isAssembly: boolean }) {
+  id, lineId, toRelease, promiseDate, isAssembly, stock,
+}: {
+  id: string; lineId: string; toRelease: number; promiseDate: Date | null; isAssembly: boolean;
+  /** Part lines: the suggested extra for stock and why. */
+  stock: { quantity: number; reason: string } | null;
+}) {
   const [state, action, pending] = useActionState(releaseLineAction.bind(null, id, lineId), undefined);
   const err = (k: string) => state?.fields?.[k];
   return (
     <form action={action} key={state?.ok ?? ""} className="space-y-2" data-testid="release-form">
       <div className="flex flex-wrap items-end gap-2">
-        <div className="w-28"><Field label="Job quantity" name="quantity" inputMode="numeric" defaultValue={toRelease || ""} error={err("quantity")} /></div>
+        <div className="w-36"><Field label="Quantity for the order" name="quantity" inputMode="numeric" defaultValue={toRelease || ""} error={err("quantity")} /></div>
+        {stock && (
+          <div className="w-32"><Field label="Extra for stock" name="stockQuantity" inputMode="numeric" defaultValue={stock.quantity || ""} placeholder="none" error={err("stockQuantity")} /></div>
+        )}
         <div className="w-44"><Field label="Job due date" name="dueDate" type="date" defaultValue={dateValue(promiseDate)} error={err("dueDate")} /></div>
         <div className="w-32"><SubmitButton pending={pending}>Make job</SubmitButton></div>
       </div>
+      {stock && stock.quantity > 0 && <p className="text-sm text-steel" data-testid="stock-hint">{stock.reason} Clear it to make only the order.</p>}
       {isAssembly && <AssemblyChoice name="assemblyMode" />}
       <FormError message={state?.fields ? undefined : state?.error} />
       <FormSuccess message={state?.ok} />

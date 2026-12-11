@@ -270,7 +270,7 @@ export async function shopFloorQueue(ctx: Ctx, filter: QueueFilter) {
           quantity: job.quantity,
           dueDate: job.dueDate,
           late: isLate(job, ctx.timeZone),
-          customer: job.customer.name,
+          customer: job.customer?.name ?? "For stock",
           part: itemOf(job),
           partId: job.partId,
           short: shortBy(job.quantity, job.operations),

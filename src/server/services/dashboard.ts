@@ -1,4 +1,5 @@
 import { Prisma } from "@/generated/prisma/client";
+import { orderQuantity } from "./job-finish";
 import { tenantDb } from "../db/tenant";
 import { hasRole, requireRole } from "../auth/permissions";
 import type { AuthContext } from "../auth/sessions";
@@ -47,7 +48,7 @@ export async function getDashboard(ctx: Ctx, now = new Date()) {
       listQuotes(ctx, { status: "SENT" }),
       db.job.findMany({
         where: { status: { in: ["OPEN", "IN_PROGRESS", "COMPLETE"] } },
-        select: { id: true, quantity: true, unitPrice: true },
+        select: { id: true, quantity: true, stockQuantity: true, unitPrice: true },
       }),
       db.shipmentLine.groupBy({
         by: ["jobId"],
@@ -80,7 +81,7 @@ export async function getDashboard(ctx: Ctx, now = new Date()) {
     (sum, j) =>
       sum.add(
         j.unitPrice.mul(
-          Math.max(0, j.quantity - (shippedSoFar.get(j.id) ?? 0)),
+          Math.max(0, orderQuantity(j) - (shippedSoFar.get(j.id) ?? 0)),
         ),
       ),
     new Prisma.Decimal(0),
@@ -95,7 +96,7 @@ export async function getDashboard(ctx: Ctx, now = new Date()) {
   return {
     ...workload,
     office: {
-      readyToShip: jobs.filter((j) => j.status === "COMPLETE"),
+      readyToShip: jobs.filter((j) => j.status === "COMPLETE" && j.customer !== null),
       quotesAwaiting: [...sent].sort(
         (a, b) => (a.sentAt?.getTime() ?? 0) - (b.sentAt?.getTime() ?? 0),
       ),

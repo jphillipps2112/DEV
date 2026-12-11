@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { chargesForJob } from "@/server/services/misc-charges";
+import { producedForJob } from "@/server/services/job-finish";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { getJob } from "@/server/services/jobs";
@@ -59,6 +60,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const supply = canManage ? await materialSupply(auth, job.id) : new Map<string, { toBuy: string; onOrder: string; pos: { id: string; label: string }[] }>();
   const lotsByPart = await openLotsFor(auth, job.materials.flatMap((m) => (m.partId && !m.madeInHouse ? [m.partId] : [])));
   const isSubJob = job.parentJob !== null;
+  const produced = await producedForJob(auth.companyId, job.id);
   const charges = canManage ? await chargesForJob(auth, job.id) : { charges: [], chargesTotal: "0.00" };
   const canShip = canManage && !isSubJob && ["OPEN", "IN_PROGRESS", "COMPLETE"].includes(job.status);
   // Steps are worked on the Shop floor screen; here Admin and Office can undo a finished step (rule 5).
@@ -104,7 +106,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
           </p>
           <NewerRevisionNote newer={newer} link={canManage} />
           <p className="text-slate-600">
-            {canManage ? <Link href={`/customers/${job.customer.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{job.customer.name}</Link> : job.customer.name}
+            {!job.customer ? "For stock" : canManage ? <Link href={`/customers/${job.customer.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{job.customer.name}</Link> : job.customer.name}
             {job.parentJob && (
               <> · sub-job of <Link href={`/jobs/${job.parentJob.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal" data-testid="parent-job">{job.parentJob.label}</Link></>
             )}
@@ -152,13 +154,22 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       )}
 
       <dl className="grid gap-4 rounded-lg border border-slate-200 bg-white p-5 sm:grid-cols-4">
-        <div><dt className="text-sm text-slate-500">Quantity</dt><dd className="text-lg font-semibold">{job.quantity.toLocaleString("en-US")}</dd></div>
+        <div data-testid="job-quantity">
+          <dt className="text-sm text-slate-500">{job.stockQuantity > 0 ? "Make" : "Quantity"}</dt>
+          <dd className="text-lg font-semibold">{job.quantity.toLocaleString("en-US")}</dd>
+          {job.stockQuantity > 0 && (
+            <dd className="text-sm text-slate-600">
+              {job.customer ? `${job.orderQuantity.toLocaleString("en-US")} for the order · ${job.stockQuantity.toLocaleString("en-US")} for stock` : "All for stock"}
+            </dd>
+          )}
+          {produced.quantity.gt(0) && <dd className="text-sm font-medium text-green-800" data-testid="put-into-stock">{produced.quantity.toString()} put into stock</dd>}
+        </div>
         <div><dt className="text-sm text-slate-500">Due</dt><dd className={`text-lg font-semibold ${job.late ? "text-red-700" : ""}`}>{fmtDue(job.dueDate)}</dd></div>
         <div><dt className="text-sm text-slate-500">Material</dt><dd className="text-lg">{job.part.material ?? "—"}</dd></div>
         {canManage ? (
           <div>
             <dt className="text-sm text-slate-500">Price</dt>
-            <dd className="text-lg font-semibold">{formatMoney(job.unitPrice!)} each · {formatMoney(job.total!)}</dd>
+            <dd className="text-lg font-semibold">{job.customer ? <>{formatMoney(job.unitPrice!)} each · {formatMoney(job.total!)}</> : "For stock"}</dd>
           </div>
         ) : (
           <div><dt className="text-sm text-slate-500">Customer PO</dt><dd className="text-lg">{job.customerPo ?? "—"}</dd></div>
@@ -473,13 +484,15 @@ export default async function JobPage({ params, searchParams }: { params: Promis
 
       {isSubJob ? (
         <p className="text-sm text-slate-600">This sub-job ships as part of {job.parentJob!.label}.</p>
+      ) : !job.customer ? (
+        <p className="text-sm text-slate-600">Made for stock: when the last step is finished, the good pieces go into stock.</p>
       ) : (
       <section className="space-y-3" data-testid="job-shipping">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">
             Shipping{" "}
             <span className="text-base font-normal text-slate-600">
-              · {shipping.shipped.toLocaleString("en-US")} of {job.quantity.toLocaleString("en-US")} shipped
+              · {shipping.shipped.toLocaleString("en-US")} of {job.orderQuantity.toLocaleString("en-US")} shipped
             </span>
           </h2>
           {canShip && (
@@ -509,6 +522,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
           <JobDetailsForm
             jobId={job.id}
             values={{ dueDate: job.dueDate.toISOString().slice(0, 10), customerPo: job.customerPo ?? "", notes: job.notes ?? "" }}
+            stock={job.part.id && !isSubJob && job.status !== "COMPLETE" && job.subJobs.length === 0 ? { quantity: job.stockQuantity, stockOnly: !job.customer } : null}
           />
         </section>
       ) : (

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { orderQuantity } from "./job-finish";
 import { itemOf } from "@/lib/items";
 import type { JobStatus } from "@/generated/prisma/client";
 import { tenantDb } from "../db/tenant";
@@ -90,9 +91,9 @@ export async function shippingCandidates(ctx: Ctx, customerId: string) {
         part: itemOf(j),
         customerPo: j.customerPo,
         dueDate: j.dueDate,
-        quantity: j.quantity,
+        quantity: orderQuantity(j),
         shipped: done,
-        remaining: Math.max(0, j.quantity - done),
+        remaining: Math.max(0, orderQuantity(j) - done),
       };
     }),
   };
@@ -342,7 +343,7 @@ export async function getShipment(ctx: Ctx, id: string) {
           customerPo: l.job.customerPo,
           part: itemOf(l.job),
         },
-        ordered: l.job.quantity,
+        ordered: orderQuantity(l.job),
         shippedBefore: prev,
         quantity: l.quantity,
         finalShipment: l.finalShipment,

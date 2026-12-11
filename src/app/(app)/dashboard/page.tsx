@@ -46,7 +46,7 @@ function JobList({ jobs, empty }: { jobs: JobView[]; empty: string }) {
         <li key={j.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
           <span>
             <Link href={`/jobs/${j.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{j.label}</Link>{" "}
-            {partLabel(j.part)} · {j.customer.name} · Qty {j.quantity.toLocaleString("en-US")}
+            {partLabel(j.part)} · {j.customer?.name ?? "For stock"} · Qty {j.quantity.toLocaleString("en-US")}
           </span>
           <span className="flex items-center gap-2 text-slate-600">
             {j.operations.length > 0 && <span>{j.stepsDone}/{j.operations.length} steps</span>}
@@ -109,7 +109,7 @@ export default async function DashboardPage() {
                     <li key={j.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                       <span>
                         <Link href={`/jobs/${j.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{j.label}</Link>{" "}
-                        {partLabel(j.part)} · {j.customer.name} · Due {fmtDue(j.dueDate)}
+                        {partLabel(j.part)} · {j.customer?.name ?? "For stock"} · Due {fmtDue(j.dueDate)}
                       </span>
                       <Link href={`/shipments/new?job=${j.id}`} className="rounded-md border border-slate-300 px-3 py-1 hover:bg-slate-100">Ship</Link>
                     </li>

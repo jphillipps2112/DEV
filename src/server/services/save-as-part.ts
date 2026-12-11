@@ -128,6 +128,7 @@ export async function saveJobAsPart(ctx: Ctx, jobId: string, input: z.input<type
   });
   if (!job) throw new UserFacingError("Job not found.");
   if (job.partId) throw new UserFacingError("This job is already for a part record.");
+  if (!job.customerId) throw new UserFacingError("This job has no customer.");
   const part = await makePart(
     ctx,
     job.customerId,

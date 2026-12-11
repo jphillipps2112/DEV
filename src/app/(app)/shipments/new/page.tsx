@@ -21,7 +21,7 @@ export default async function NewShipmentPage({ searchParams }: { searchParams: 
   let customerId = customerParam;
   if (jobParam && !customerId) {
     try {
-      customerId = (await getJob(auth, jobParam)).customer.id;
+      customerId = (await getJob(auth, jobParam)).customer?.id;
     } catch (e) {
       if (!(e instanceof UserFacingError)) throw e;
     }

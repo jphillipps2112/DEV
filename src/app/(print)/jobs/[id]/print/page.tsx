@@ -34,13 +34,18 @@ export default async function TravelerPage({ params }: { params: Promise<{ id: s
         <div className="text-right">
           <p className="text-lg font-semibold">Due {fmt(job.dueDate)}</p>
           <p>Qty <span className="text-2xl font-bold">{job.quantity.toLocaleString("en-US")}</span></p>
+          {job.stockQuantity > 0 && (
+            <p data-testid="traveler-split">
+              {job.customer ? `${job.orderQuantity.toLocaleString("en-US")} for the order + ${job.stockQuantity.toLocaleString("en-US")} for stock` : "All for stock"}
+            </p>
+          )}
         </div>
       </header>
       <dl className="grid grid-cols-2 gap-x-6 gap-y-1">
         <dt className="font-semibold">Part</dt><dd>{partLabel(job.part)}</dd>
         <dt className="font-semibold">Description</dt><dd>{job.part.description}</dd>
         <dt className="font-semibold">Material</dt><dd>{job.part.material ?? "—"}</dd>
-        <dt className="font-semibold">Customer</dt><dd>{job.customer.name}</dd>
+        <dt className="font-semibold">Customer</dt><dd>{job.customer?.name ?? "For stock"}</dd>
         <dt className="font-semibold">Customer PO</dt><dd>{job.customerPo ?? "—"}</dd>
         {job.parentJob && (<><dt className="font-semibold">Sub-job of</dt><dd>{job.parentJob.label}</dd></>)}
       </dl>

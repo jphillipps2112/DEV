@@ -150,7 +150,7 @@ export async function listRequirements(ctx: Ctx, opts: { show?: "TO_BUY" | "OPEN
     }
     return {
       id: r.id,
-      job: { id: r.job.id, label: jobNumberLabel(r.job.number, r.job.subNumber), customer: r.job.customer.name },
+      job: { id: r.job.id, label: jobNumberLabel(r.job.number, r.job.subNumber), customer: r.job.customer?.name ?? "For stock" },
       part: r.part ? { id: r.part.id, label: partLabel(r.part) } : null,
       description: r.description,
       unit: r.unit,

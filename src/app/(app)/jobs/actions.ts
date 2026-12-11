@@ -145,3 +145,12 @@ export async function pullMaterialsAction(jobId: string, _p: FormState, fd: Form
   revalidatePath("/purchasing/requirements");
   redirect(`/jobs/${jobId}?pulled=1`);
 }
+
+/** The suggested extra for stock for a part and order quantity, with a one-line reason. */
+export async function suggestStockAction(partId: string, quantity: string): Promise<{ quantity: number; message: string }> {
+  const auth = await requireAuth();
+  const order = /^\d+$/.test(quantity.trim()) ? Number(quantity.trim()) : 0;
+  if (!partId || order < 1) return { quantity: 0, message: "Enter the order quantity first." };
+  const s = await jobs.suggestedStockQuantity(auth, partId, order);
+  return { quantity: s.quantity, message: s.reason };
+}

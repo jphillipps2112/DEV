@@ -30,7 +30,7 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
   const receiving = po.status === "ORDERED" || po.status === "PARTIAL";
   const finished = po.status === "RECEIVED" || po.status === "CLOSED" || po.status === "CANCELLED";
   const [parts, jobs] = await Promise.all([draft ? listParts(auth, { usableOnly: true }) : [], finished ? [] : listJobs(auth, { status: "ACTIVE" })]);
-  const jobOptions = jobs.map((j) => ({ value: j.id, label: `${j.label} · ${partLabel(j.part)} · ${j.customer.name}` }));
+  const jobOptions = jobs.map((j) => ({ value: j.id, label: `${j.label} · ${partLabel(j.part)} · ${j.customer?.name ?? "For stock"}` }));
 
   return (
     <div className="space-y-6">
