@@ -7,8 +7,19 @@ import { Badge } from "@/components/ui";
 import { formatMoney } from "@/lib/money";
 import { formatQty } from "@/lib/quantity";
 import {
-  AddComponentForm, AddRoutingStepForm, ComponentQuantityForm, RemoveComponentButton, StepButtons, SwitchRevisionButton,
+  PartAddComponentRow, PartAddStepRow, RemoveComponentButton, StepButtons, SwitchRevisionButton,
 } from "./structure-forms";
+import { CellHidden, CellInput, CellSelect, EditableRow, LineGrid, type GridColumn } from "@/components/line-grid";
+import { updateBomLineAction, updatePartOperationAction } from "../structure-actions";
+
+const ROUTING_COLUMNS: GridColumn[] = [
+  { label: "Step" }, { label: "Where" }, { label: "Description" }, { label: "Setup hrs", right: true }, { label: "Run min/pc", right: true },
+  { label: "Outside $/pc", right: true }, { label: "Lot charge $", right: true }, { label: "" },
+];
+const BOM_COLUMNS: GridColumn[] = [
+  { label: "Component" }, { label: "Description" }, { label: "Type" }, { label: "Qty per", right: true }, { label: "Used at step" },
+  { label: "Note" }, { label: "" },
+];
 
 const link = "text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal";
 const th = "px-4 py-2 font-medium";
@@ -57,115 +68,122 @@ export async function PartStructure({ auth, part }: { auth: AuthContext; part: P
   return (
     <div className="space-y-6">
       {manufactured && (
-        <section className="space-y-3" data-testid="part-routing">
+        <section className="space-y-2" data-testid="part-routing">
           <h2 className="text-lg font-semibold">Routing</h2>
-          <p className="text-sm text-steel">The usual steps to make one lot of this part, in order.</p>
-          {operations.length > 0 && (
-            <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-slate-600">
-                  <tr>
-                    <th className={th}>Step</th>
-                    <th className={th}>Where</th>
-                    <th className={th}>Description</th>
-                    <th className={`${th} text-right`}>Setup hrs</th>
-                    <th className={`${th} text-right`}>Run min/pc</th>
-                    <th className={`${th} text-right`}>Outside cost</th>
-                    <th className={th} />
-                  </tr>
-                </thead>
-                <tbody>
-                  {operations.map((o, i) => (
-                    <tr key={o.id} className="border-t border-slate-100" data-testid="routing-row">
-                      <td className={td}>{i + 1}</td>
-                      <td className={td}>
-                        {o.kind === "OUTSIDE" ? <>Outside{o.vendor ? `: ${o.vendor}` : ""}</> : o.workCenter?.name}
+          <p className="text-sm text-steel">The usual steps to make one lot of this part, in order. Change a box and press Enter or Tab to save it.</p>
+          <LineGrid columns={ROUTING_COLUMNS} testId="routing-grid">
+            {operations.map((o, i) => {
+              const outside = o.kind === "OUTSIDE";
+              const num = (label: string, name: string, value: string, w = "w-20") =>
+                readOnly ? value : <CellInput label={label} name={name} defaultValue={value} inputMode="decimal" className={`${w} text-right tabular-nums`} />;
+              return (
+                <EditableRow
+                  key={o.id}
+                  testId="routing-row"
+                  colSpan={ROUTING_COLUMNS.length}
+                  action={readOnly ? undefined : updatePartOperationAction.bind(null, part.id, o.id)}
+                  cells={
+                    <>
+                      <td className="px-2 py-1.5 tabular-nums">{i + 1}</td>
+                      <td className="px-2 py-1.5">
+                        {outside ? (
+                          <>Outside{readOnly ? (o.vendor ? `: ${o.vendor}` : "") : <CellInput label="Vendor" name="vendor" defaultValue={o.vendor ?? ""} placeholder="Vendor" className="mt-0.5" />}</>
+                        ) : o.workCenter?.name}
                         {o.workCenter && !o.workCenter.active && <span className="ml-2"><Badge tone="amber">Inactive</Badge></span>}
                       </td>
-                      <td className={td}>{o.description ?? "—"}</td>
-                      <td className={`${td} text-right tabular-nums`}>{o.kind === "OUTSIDE" ? "—" : formatQty(o.setupHours)}</td>
-                      <td className={`${td} text-right tabular-nums`}>{o.kind === "OUTSIDE" ? "—" : formatQty(o.runMinutesPerPiece)}</td>
-                      <td className={`${td} text-right tabular-nums`}>
-                        {o.kind === "OUTSIDE"
-                          ? `${cost(o.costPerPiece)}/pc${o.lotCharge.gt(0) ? ` + ${formatMoney(o.lotCharge.toFixed(2))} lot` : ""}`
-                          : "—"}
+                      <td className="px-2 py-1.5">
+                        {readOnly ? (o.description ?? "—") : (
+                          <CellInput label={outside ? "Service" : "Step description"} name="description" defaultValue={o.description ?? ""} />
+                        )}
                       </td>
-                      <td className={`${td} text-right`}>
-                        {!readOnly && <StepButtons partId={part.id} opId={o.id} first={i === 0} last={i === operations.length - 1} />}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {!readOnly && <AddRoutingStepForm partId={part.id} workCenters={workCenters.filter((w) => w.active).map((w) => ({ value: w.id, label: w.name }))} />}
+                      <td className="px-2 py-1.5 text-right tabular-nums">{outside ? "—" : num("Setup hours", "setupHours", formatQty(o.setupHours))}</td>
+                      <td className="px-2 py-1.5 text-right tabular-nums">{outside ? "—" : num("Run min/pc", "runMinutesPerPiece", formatQty(o.runMinutesPerPiece))}</td>
+                      <td className="px-2 py-1.5 text-right tabular-nums">{outside ? (readOnly ? cost(o.costPerPiece) : num("Cost/pc ($)", "costPerPiece", formatQty(o.costPerPiece.toFixed(4)), "w-24")) : "—"}</td>
+                      <td className="px-2 py-1.5 text-right tabular-nums">{outside ? (readOnly ? formatMoney(o.lotCharge.toFixed(2)) : num("Lot charge ($)", "lotCharge", o.lotCharge.toFixed(2), "w-24")) : "—"}</td>
+                    </>
+                  }
+                  actions={!readOnly && <StepButtons partId={part.id} opId={o.id} first={i === 0} last={i === operations.length - 1} />}
+                />
+              );
+            })}
+            {operations.length === 0 && readOnly && (
+              <tbody><tr><td colSpan={ROUTING_COLUMNS.length} className="px-3 py-3 text-slate-600">No steps.</td></tr></tbody>
+            )}
+            {!readOnly && <PartAddStepRow partId={part.id} workCenters={workCenters.filter((w) => w.active).map((w) => ({ value: w.id, label: w.name }))} />}
+          </LineGrid>
         </section>
       )}
 
       {manufactured && (
-        <section className="space-y-3" data-testid="part-bom">
+        <section className="space-y-2" data-testid="part-bom">
           <h2 className="text-lg font-semibold">Bill of materials</h2>
           <p className="text-sm text-steel">
             What one of this part is made from. Quantities are in each component’s stock unit. Manufactured components can have
             their own bill of materials (sub-assemblies).
           </p>
-          {bomLines.length > 0 && (
-            <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-slate-600">
-                  <tr>
-                    <th className={th}>Component</th>
-                    <th className={th}>Description</th>
-                    <th className={th}>Type</th>
-                    <th className={th}>Qty per · note</th>
-                    <th className={th} />
-                  </tr>
-                </thead>
-                <tbody>
-                  {bomLines.map((l) => (
-                    <tr key={l.id} className="border-t border-slate-100 align-top" data-testid="bom-row">
-                      <td className={td}>
+          <LineGrid columns={BOM_COLUMNS} testId="bom-grid">
+            {bomLines.map((l) => {
+              const nw = newer.get(l.componentPartId);
+              return (
+                <EditableRow
+                  key={l.id}
+                  testId="bom-row"
+                  colSpan={BOM_COLUMNS.length}
+                  action={readOnly ? undefined : updateBomLineAction.bind(null, part.id, l.id)}
+                  cells={
+                    <>
+                      <td className="px-2 py-1.5">
                         <Link href={`/parts/${l.component.id}`} className={link}>{partLabel(l.component)}</Link>
                         {!l.component.active && <span className="ml-2"><Badge tone="amber">Archived</Badge></span>}
                         {l.component.revisionStatus !== "ACTIVE" && (
                           <div className="mt-1 space-y-1 text-xs text-amber-900" data-testid="bom-revision-warning">
                             <p>⚠ Uses {l.component.revisionStatus === "DRAFT" ? "a draft" : "an inactive"} revision.
-                              {newer.get(l.componentPartId) ? ` ${newer.get(l.componentPartId)!.label} is active.` : ""}</p>
-                            {!readOnly && newer.get(l.componentPartId) && (
-                              <SwitchRevisionButton partId={part.id} lineId={l.id} label={`Switch to ${newer.get(l.componentPartId)!.revision ? `Rev ${newer.get(l.componentPartId)!.revision}` : newer.get(l.componentPartId)!.label}`} />
+                              {nw ? ` ${nw.label} is active.` : ""}</p>
+                            {!readOnly && nw && (
+                              <SwitchRevisionButton partId={part.id} lineId={l.id} label={`Switch to ${nw.revision ? `Rev ${nw.revision}` : nw.label}`} />
                             )}
                           </div>
                         )}
                       </td>
-                      <td className={td}>{l.component.description}</td>
-                      <td className={td}>{PART_TYPE_LABELS[l.component.type]}</td>
-                      <td className={td}>
-                        {readOnly ? (
-                          <span>{formatQty(l.quantityPer)} {l.component.stockUnit}{l.notes ? ` · ${l.notes}` : ""}</span>
-                        ) : (
-                        <ComponentQuantityForm
-                          partId={part.id}
-                          lineId={l.id}
-                          quantityPer={formatQty(l.quantityPer)}
-                          notes={l.notes ?? ""}
-                          unit={l.component.stockUnit}
-                          operationId={l.operationId}
-                          steps={stepChoices}
-                        />
-                        )}
-                        {l.component.issueMethod === "BACKFLUSH" && <p className="mt-1 text-xs text-steel">Backflushed</p>}
+                      <td className="px-2 py-1.5">{l.component.description}</td>
+                      <td className="px-2 py-1.5">
+                        {PART_TYPE_LABELS[l.component.type]}
+                        {l.component.issueMethod === "BACKFLUSH" && <span className="block text-xs text-steel">Backflushed</span>}
                       </td>
-                      <td className={`${td} text-right`}>{!readOnly && <RemoveComponentButton partId={part.id} lineId={l.id} />}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {readOnly ? null : componentChoices.length > 0 ? (
-            <AddComponentForm partId={part.id} components={componentChoices} steps={stepChoices} />
-          ) : (
+                      <td className="px-2 py-1.5 text-right tabular-nums">
+                        {readOnly ? <>{formatQty(l.quantityPer)} {l.component.stockUnit}</> : (
+                          <span className="inline-flex items-center gap-1">
+                            <CellInput label={`Quantity per (${l.component.stockUnit})`} name="quantityPer" defaultValue={formatQty(l.quantityPer)} inputMode="decimal" className="w-24 text-right" />
+                            <span className="text-slate-600">{l.component.stockUnit}</span>
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-2 py-1.5">
+                        {readOnly || stepChoices.length === 0 ? (
+                          <>
+                            {stepChoices.find((c) => c.value === l.operationId)?.label ?? "First step"}
+                            {!readOnly && <CellHidden name="operationId" value={l.operationId ?? ""} />}
+                          </>
+                        ) : (
+                          <CellSelect label="Used at step" name="operationId" defaultValue={l.operationId ?? ""}
+                            options={[{ value: "", label: "First step" }, ...stepChoices]} />
+                        )}
+                      </td>
+                      <td className="px-2 py-1.5">
+                        {readOnly ? (l.notes ?? "") : <CellInput label="Note" name="notes" defaultValue={l.notes ?? ""} placeholder="Note" />}
+                      </td>
+                    </>
+                  }
+                  actions={!readOnly && <RemoveComponentButton partId={part.id} lineId={l.id} />}
+                />
+              );
+            })}
+            {bomLines.length === 0 && (readOnly || componentChoices.length === 0) && (
+              <tbody><tr><td colSpan={BOM_COLUMNS.length} className="px-3 py-3 text-slate-600">No components.</td></tr></tbody>
+            )}
+            {!readOnly && componentChoices.length > 0 && <PartAddComponentRow partId={part.id} components={componentChoices} steps={stepChoices} />}
+          </LineGrid>
+          {!readOnly && componentChoices.length === 0 && (
             <p className="text-sm text-steel">
               <Link href="/parts/new?type=PURCHASED" className={link}>Add a purchased part</Link> (bar stock, sheet, hardware)
               to use as a component.

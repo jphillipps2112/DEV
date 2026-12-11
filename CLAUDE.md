@@ -571,6 +571,12 @@ Online customers, invoices and items later.
   issue/return and "Buy for this job" stay on the row; the last row adds a part or something typed in. New service
   `updateJobOperation` (only the fields sent; only fields of the step's kind; done steps refused). Browser tests find grid
   add rows with `formWith` like forms (`data-add-row`). 271 logic + 51 browser tests.
+  **Parts** (branch `record-grid-parts`): the part's details (the same form as New part, still with "Save changes"),
+  draft/inactive banners and "Make active" sit in the header card; then the **routing grid** (description, setup hours,
+  run minutes, and for outside steps vendor, cost per piece and lot charge, edited in place; ↑/↓ and Remove on the row;
+  add-step row shared with jobs, `src/components/step-add-cells.tsx`) and the **bill of materials grid** (quantity per,
+  used-at step and note edited in place; add-component row). Then all levels, used in, revisions and stock. Inactive
+  revisions show the grids read-only. New service `updatePartOperation` in `services/bom.ts`. 272 logic + 51 browser tests.
 - **Work center and estimating plan (owner 2026-12-11, "go with your recommendations on all four")**, in this order,
   each to the test site when done: (1) alternates per machine (done, above); (2) **availability calendar** (done, above): a company
   calendar (hours per weekday + holidays/shutdowns), each work center uses it unless its own weekly hours or specific

@@ -116,62 +116,63 @@ export default async function PartPage({
   const picture = await imageFor(auth, "PART", id);
 
   return (
-    <div className="max-w-5xl space-y-6">
+    <div className="space-y-6">
       <Link href="/parts" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Parts</Link>
-      <PageHeader
-        title={partLabel(part)}
-        picture={<RecordPicture image={picture} alt={`${partLabel(part)} picture`} edit={canEditImage(auth, "PART") ? { kind: "parts", recordId: id, path: `/parts/${id}` } : undefined} />}
-        actions={
-          <form action={setPartActiveAction.bind(null, id, !part.active)} className="flex items-center">
-            <span className="mr-3"><StatusBadge status={part.revisionStatus} /></span>
-            {!part.active && <span className="mr-3"><Badge tone="amber">Archived</Badge></span>}
-            <button className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-100">
-              {part.active ? "Archive" : "Restore"}
-            </button>
-          </form>
-        }
-      />
-      <p className="text-slate-600">
-        {PART_TYPE_LABELS[part.type]} part ·{" "}
-        {part.customer ? (
-          <>
-            Customer:{" "}
-            <Link href={`/customers/${part.customer.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{part.customer.name}</Link>
-          </>
-        ) : part.type === "PURCHASED" ? (
-          "Bought in"
-        ) : (
-          "Shop part (no customer)"
+      {/* Header: the part's own details */}
+      <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm" data-testid="record-header">
+        <PageHeader
+          title={partLabel(part)}
+          picture={<RecordPicture image={picture} alt={`${partLabel(part)} picture`} edit={canEditImage(auth, "PART") ? { kind: "parts", recordId: id, path: `/parts/${id}` } : undefined} />}
+          actions={
+            <form action={setPartActiveAction.bind(null, id, !part.active)} className="flex items-center">
+              <span className="mr-3"><StatusBadge status={part.revisionStatus} /></span>
+              {!part.active && <span className="mr-3"><Badge tone="amber">Archived</Badge></span>}
+              <button className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-100">
+                {part.active ? "Archive" : "Restore"}
+              </button>
+            </form>
+          }
+        />
+        <p className="text-slate-600">
+          {PART_TYPE_LABELS[part.type]} part ·{" "}
+          {part.customer ? (
+            <>
+              Customer:{" "}
+              <Link href={`/customers/${part.customer.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{part.customer.name}</Link>
+            </>
+          ) : part.type === "PURCHASED" ? (
+            "Bought in"
+          ) : (
+            "Shop part (no customer)"
+          )}
+        </p>
+        <NextStep auth={auth} part={part} quoteId={quoteId} jobCustomerId={jobCustomerId} />
+        {part.revisionStatus === "INACTIVE" && (
+          <div className="rounded-lg border-2 border-slate-300 bg-slate-100 p-4 text-sm" data-testid="read-only-banner">
+            <p className="font-medium">{partLabel(part)} is inactive and kept for history; it can’t be changed.</p>
+            <p className="mt-1">
+              {part.activeRevision ? (
+                <>
+                  <Link href={`/parts/${part.activeRevision.id}`} className="underline">{partLabel({ partNumber: part.partNumber, revision: part.activeRevision.revision })}</Link>{" "}
+                  is the active revision. Quotes, orders and jobs already made with this revision keep it.
+                </>
+              ) : (
+                "No revision of this part number is active."
+              )}
+            </p>
+          </div>
         )}
-      </p>
-      <NextStep auth={auth} part={part} quoteId={quoteId} jobCustomerId={jobCustomerId} />
-      {part.revisionStatus === "INACTIVE" && (
-        <div className="rounded-lg border-2 border-slate-300 bg-slate-100 p-4 text-sm" data-testid="read-only-banner">
-          <p className="font-medium">{partLabel(part)} is inactive and kept for history; it can’t be changed.</p>
-          <p className="mt-1">
-            {part.activeRevision ? (
-              <>
-                <Link href={`/parts/${part.activeRevision.id}`} className="underline">{partLabel({ partNumber: part.partNumber, revision: part.activeRevision.revision })}</Link>{" "}
-                is the active revision. Quotes, orders and jobs already made with this revision keep it.
-              </>
-            ) : (
-              "No revision of this part number is active."
-            )}
-          </p>
-        </div>
-      )}
-      {part.revisionStatus === "DRAFT" && (
-        <div className="space-y-2 rounded-lg border-2 border-sky-300 bg-sky-50 p-4 text-sm" data-testid="draft-banner">
-          <p>
-            <strong>Draft revision.</strong> Make the changes it needs (details, routing, bill of materials, picture), then make it
-            active. It can’t go on quotes, sales orders or jobs until then
-            {part.activeRevision ? <>; {partLabel({ partNumber: part.partNumber, revision: part.activeRevision.revision })} stays in use</> : null}.
-          </p>
-        </div>
-      )}
-      <MakeActiveButton action={activateRevisionAction.bind(null, id)} show={part.revisionStatus === "DRAFT" && part.active} />
-      <section className="max-w-2xl rounded-lg border border-slate-200 bg-white p-5">
-        <fieldset disabled={part.revisionStatus === "INACTIVE"} className="disabled:opacity-70">
+        {part.revisionStatus === "DRAFT" && (
+          <div className="space-y-2 rounded-lg border-2 border-sky-300 bg-sky-50 p-4 text-sm" data-testid="draft-banner">
+            <p>
+              <strong>Draft revision.</strong> Make the changes it needs (details, routing, bill of materials, picture), then make it
+              active. It can’t go on quotes, sales orders or jobs until then
+              {part.activeRevision ? <>; {partLabel({ partNumber: part.partNumber, revision: part.activeRevision.revision })} stays in use</> : null}.
+            </p>
+          </div>
+        )}
+        <MakeActiveButton action={activateRevisionAction.bind(null, id)} show={part.revisionStatus === "DRAFT" && part.active} />
+        <fieldset disabled={part.revisionStatus === "INACTIVE"} className="max-w-3xl disabled:opacity-70">
         <PartForm
           action={updatePartAction.bind(null, id)}
           customers={customers.map((c) => ({ id: c.id, name: c.name }))}
@@ -196,6 +197,7 @@ export default async function PartPage({
         />
         </fieldset>
       </section>
+      <PartStructure auth={auth} part={part} />
       <section className="space-y-3" data-testid="part-revisions">
         <h2 className="text-lg font-semibold">Revisions</h2>
         <p className="text-sm text-steel">
@@ -245,7 +247,6 @@ export default async function PartPage({
         </div>
         <div className="max-w-2xl"><RevisionForm action={createRevisionAction.bind(null, id)} /></div>
       </section>
-      <PartStructure auth={auth} part={part} />
       <PartStock auth={auth} part={part} />
     </div>
   );

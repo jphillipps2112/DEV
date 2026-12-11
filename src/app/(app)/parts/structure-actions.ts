@@ -31,6 +31,9 @@ const form = <T,>(fd: FormData) => Object.fromEntries(fd) as T;
 export async function addPartOperationAction(partId: string, _p: FormState, fd: FormData) {
   return change(partId, (a) => bom.addPartOperation(a, partId, form(fd)), "Step added.");
 }
+export async function updatePartOperationAction(partId: string, opId: string, _p: FormState, fd: FormData) {
+  return change(partId, (a) => bom.updatePartOperation(a, opId, form(fd)), "Saved.");
+}
 export async function removePartOperationAction(partId: string, opId: string, _p: FormState, _fd: FormData) {
   return change(partId, (a) => bom.removePartOperation(a, opId));
 }
