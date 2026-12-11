@@ -36,6 +36,7 @@ export default async function WorkCentersPage() {
             { key: "description", label: "Description" },
             { key: "alternates", label: "Alternates" },
             { key: "reassign", label: "Moves to alternates" },
+            { key: "scheduling", label: "Scheduling" },
             { key: "rate", label: "Hourly rate", kind: "money" },
             { key: "machine", label: "Machine + overhead", kind: "money" },
             { key: "state", label: "Status" },
@@ -44,7 +45,7 @@ export default async function WorkCentersPage() {
           rows={centers.map((w) => ({
             id: w.id,
             testId: "work-center-row",
-            values: { pic: null, name: w.name, description: w.description ?? null, alternates: w.alternates.filter((a) => a.active).map((a) => a.name).join(", ") || null, reassign: w.reassignMode === "AUTOMATIC" ? "Automatically" : "By hand", rate: w.hourlyRate, machine: w.machineRate ?? null, state: w.active ? "Active" : "Inactive", actions: null },
+            values: { pic: null, name: w.name, description: w.description ?? null, alternates: w.alternates.filter((a) => a.active).map((a) => a.name).join(", ") || null, reassign: w.reassignMode === "AUTOMATIC" ? "Automatically" : "By hand", scheduling: w.scheduling === "FINITE" ? "Finite" : "Infinite", rate: w.hourlyRate, machine: w.machineRate ?? null, state: w.active ? "Active" : "Inactive", actions: null },
             cells: {
               pic: pictures.get(w.id) ? <RecordPicture image={pictures.get(w.id)!} alt={`${w.name} photo`} size="xs" /> : null,
               name: (

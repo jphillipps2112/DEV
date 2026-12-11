@@ -7,6 +7,14 @@ import { UserFacingError } from "@/server/services/errors";
 import { NoAccess, PageHeader } from "@/components/ui";
 import { WorkCenterForm } from "../work-center-form";
 import { updateWorkCenterAction } from "../actions";
+import { availability, getWorkCenterCalendar } from "@/server/services/calendar";
+import { todayIn } from "@/lib/dates";
+import { ActionButton } from "@/components/action-button";
+import { DayChangeForm, WeekForm } from "../../settings/calendar/calendar-forms";
+import { AvailabilityPreview, DayChangeList } from "../../settings/calendar/calendar-views";
+import {
+  removeWorkCenterDayAction, setWorkCenterDaysAction, setWorkCenterWeekAction, useShopWeekAction,
+} from "../../settings/calendar/actions";
 
 export const metadata = { title: "Edit work center — WorkingMan ERP" };
 
@@ -24,11 +32,46 @@ export default async function EditWorkCenterPage({ params }: { params: Promise<{
   const listed = new Set(w.alternates.map((a) => a.id));
   const others = (await listWorkCenters(auth, { includeInactive: true })).filter((x) => x.id !== id && (x.active || listed.has(x.id)));
   const picture = await imageFor(auth, "WORK_CENTER", id);
+  const today = todayIn(auth.timeZone);
+  const [cal, next] = await Promise.all([
+    getWorkCenterCalendar(auth, id, today),
+    availability(auth, { from: today, days: 14, workCenterId: id }),
+  ]);
   return (
-    <div className="max-w-md space-y-5">
+    <div className="max-w-5xl space-y-5">
       <Link href="/work-centers" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Work centers</Link>
       <PageHeader title={`Edit ${w.name}`} picture={<RecordPicture image={picture} alt={`${w.name} photo`} edit={canEditImage(auth, "WORK_CENTER") ? { kind: "work-centers", recordId: id, path: `/work-centers/${id}` } : undefined} />} />
-      <WorkCenterForm action={updateWorkCenterAction.bind(null, id)} values={w} others={others} submitLabel="Save changes" />
+      <div className="max-w-md">
+        <WorkCenterForm action={updateWorkCenterAction.bind(null, id)} values={w} others={others} submitLabel="Save changes" />
+      </div>
+
+      <section className="space-y-3" data-testid="wc-calendar">
+        <h2 className="text-lg font-semibold">Hours available</h2>
+        {w.scheduling === "INFINITE" && (
+          <p className="text-sm text-slate-600">This work center is infinite, so scheduling won&apos;t limit it to these hours.</p>
+        )}
+        {cal.ownWeek ? (
+          <>
+            <p className="text-sm text-slate-600" data-testid="week-source">Uses its own weekly hours (not the shop calendar&apos;s).</p>
+            <WeekForm action={setWorkCenterWeekAction.bind(null, id)} week={cal.ownWeek} submitLabel="Save this machine's week" />
+            <ActionButton action={useShopWeekAction.bind(null, id)}>Use the shop calendar&apos;s week instead</ActionButton>
+          </>
+        ) : (
+          <>
+            <p className="text-sm text-slate-600" data-testid="week-source">
+              Uses the shop calendar&apos;s weekly hours. To give this machine different hours (e.g. a second shift), change
+              them below and save.
+            </p>
+            <WeekForm action={setWorkCenterWeekAction.bind(null, id)} week={cal.shopWeek} submitLabel="Give this machine its own week" />
+          </>
+        )}
+        <h3 className="font-semibold">This machine&apos;s dates</h3>
+        <p className="text-sm text-slate-600">Days this machine differs from everything else: maintenance, an extra Saturday. These win over shop holidays.</p>
+        <DayChangeList days={cal.days} remove={(dayId) => removeWorkCenterDayAction.bind(null, id, dayId)} empty="None coming up." />
+        <DayChangeForm action={setWorkCenterDaysAction.bind(null, id)} submitLabel="Add to this machine" notePlaceholder="e.g. Spindle rebuild" />
+        <h3 className="font-semibold">Next 14 days</h3>
+        <AvailabilityPreview days={next} />
+      </section>
     </div>
   );
 }

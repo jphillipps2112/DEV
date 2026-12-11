@@ -49,7 +49,12 @@ function menuFor(role: "ADMIN" | "OFFICE" | "SHOP_FLOOR"): MenuGroup[] {
     { label: "Shipping", items: [{ href: "/shipments", label: "Shipping" }] },
   );
   const setup: MenuGroup = { label: "Setup", items: [] };
-  if (office) setup.items.push({ href: "/employees", label: "Employees", hint: "Badges, PINs, qualifications" });
+  if (office) {
+    setup.items.push(
+      { href: "/employees", label: "Employees", hint: "Badges, PINs, qualifications" },
+      { href: "/settings/calendar", label: "Shop calendar", hint: "Hours per day, holidays" },
+    );
+  }
   if (role === "ADMIN") {
     setup.items.push(
       { href: "/employees/pay", label: "Pay classes & burden" },

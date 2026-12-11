@@ -16,6 +16,7 @@ export function WorkCenterForm({
     hourlyRate: string;
     machineRate: string | null;
     reassignMode: "MANUAL" | "AUTOMATIC";
+    scheduling: "FINITE" | "INFINITE";
     alternates: { id: string }[];
   };
   /** The other work centers that could be alternates (active ones, plus any already listed). */
@@ -85,6 +86,17 @@ export function WorkCenterForm({
           Automatically: the scheduler may move the work
         </label>
         <p className="text-sm text-slate-600">Automatic moves start when the scheduling board is built; until then work moves by hand.</p>
+      </fieldset>
+      <fieldset className="space-y-1">
+        <legend className="text-sm font-medium">Scheduling</legend>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="radio" name="scheduling" value="FINITE" defaultChecked={(values?.scheduling ?? "FINITE") === "FINITE"} />
+          Finite: only the hours on its calendar
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="radio" name="scheduling" value="INFINITE" defaultChecked={values?.scheduling === "INFINITE"} />
+          Infinite: no limit (e.g. a department or bench)
+        </label>
       </fieldset>
       <SubmitButton pending={pending}>{submitLabel}</SubmitButton>
     </form>

@@ -481,8 +481,22 @@ Online customers, invoices and items later.
   for each other in both directions (the same moves as before; tested on a scratch database, safe to run twice). The
   old `WorkCenterGroup` table and `WorkCenter.groupId` column are no longer used and are left in the database for now
   (rolling-out rule: add first, remove in a later release). 243 logic + 47 browser tests.
+- **Availability calendar** (branch `wc-calendar`, on the test site). **Shop calendar** (Setup menu; Admin changes,
+  Office views): hours available per weekday (starts Mon–Fri 8, Sat–Sun 0; up to 24, e.g. 16 for two shifts), the
+  weekly total, and **holidays and special days** (one date or a range of up to 62 days, hours (0 = closed), note;
+  re-entering a date changes it; Remove). Each **work center's page** has "Hours available": it uses the shop's week
+  until given **its own week** ("Give this machine its own week"; "Use the shop calendar's week instead" goes back) and
+  **its own dates** (maintenance, an extra Saturday). Which hours win, most specific first: the machine's date → a shop
+  holiday/special day → the machine's own week → the shop week. Both pages show the **next 14 days** with the hours
+  and where they come from. Each work center is **Finite** (default; only its calendar hours) or **Infinite** (no limit,
+  e.g. a bench or department), shown in the work centers list; the scheduler will use it. Tables `ShopCalendar`,
+  `ShopDay`, `WorkCenterWeek`, `WorkCenterDay`, `WorkCenter.scheduling`; maths in `services/calendar-math.ts`
+  (hand-checked), logic in `services/calendar.ts` (`availability` is what the scheduler will call). No data conversion
+  needed. Known: the full-cycle browser test now logs one "client.query() while already executing" deprecation warning
+  from inside the database library (not an error; all tests pass); look into it before the pg 9 upgrade.
+  249 logic + 48 browser tests.
 - **Work center and estimating plan (owner 2026-12-11, "go with your recommendations on all four")**, in this order,
-  each to the test site when done: (1) alternates per machine (done, above); (2) **availability calendar**: a company
+  each to the test site when done: (1) alternates per machine (done, above); (2) **availability calendar** (done, above): a company
   calendar (hours per weekday + holidays/shutdowns), each work center uses it unless its own weekly hours or specific
   dates are changed; each work center is **Finite** or **Infinite** for scheduling; (3) **billing rates**: rate names
   defined once for the company (e.g. Standard, Rush, Best customer; renamable), a price per name on each work center;
@@ -615,4 +629,5 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | QuickBooks Online: each customer connects its own QuickBooks company through one WorkingMan Intuit app; tokens live in the customer's database; built with invoicing in Phase 4. |
 | 2026-12-11 | Work centers and estimating (owner: "go with your recommendations on all four"): groups removed; alternates are a per-machine, one-direction list with a by-hand/automatic setting. Billing rate names are company-wide, priced per work center; a quote picks one, a line may override. Pricing method per quote: Billing rate or Cost + markup; worksheet rows each with their own %; markup % (on cost) for Cost + markup, profit % (of price) on material/outside for Billing rate. Estimating labor cost = a standard labor cost per hour per work center, burden as its own row. Order: alternates → calendar (company default, per-machine changes, finite/infinite) → billing rates → worksheet → receiving/issue screens. |
 | 2026-12-11 | Owner asked for a text message when work finishes. Claude can't send text messages from this session; it sends a Claude app notification to the owner's phone instead when a piece is finished. The phone number is not stored anywhere. |
+| 2026-12-11 | Calendar (owner: "go ahead"): hours per weekday (decimal hours, not shift times) for the shop, holidays/special days as dates or ranges; each work center may have its own week and its own dates; most specific wins (machine date → shop date → machine week → shop week). New work centers are Finite by default. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

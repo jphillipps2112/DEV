@@ -32,6 +32,7 @@ export const workCenterSchema = z.object({
     .pipe(decimalField("a machine and overhead rate", { places: 2, max: 100000 }).optional())
     .transform((v) => v ?? null),
   reassignMode: z.enum(["MANUAL", "AUTOMATIC"]).default("MANUAL"),
+  scheduling: z.enum(["FINITE", "INFINITE"]).default("FINITE"),
   /** Machines that can take this one's work. Left out = keep the current list. */
   alternateIds: z.array(z.string().min(1).max(100)).max(200).optional(),
 });
@@ -45,6 +46,7 @@ export type WorkCenterView = {
   hourlyRate: string; // exact decimal, e.g. "95.50"
   machineRate: string | null;
   reassignMode: "MANUAL" | "AUTOMATIC";
+  scheduling: "FINITE" | "INFINITE";
   /** Machines that can take this one's work (one direction), by name. */
   alternates: { id: string; name: string; active: boolean }[];
   active: boolean;
@@ -57,6 +59,7 @@ function toView(w: {
   hourlyRate: Prisma.Decimal;
   machineRate: Prisma.Decimal | null;
   reassignMode: "MANUAL" | "AUTOMATIC";
+  scheduling: "FINITE" | "INFINITE";
   alternates?: { alternate: { id: string; name: string; active: boolean } }[];
   active: boolean;
 }): WorkCenterView {
@@ -67,10 +70,16 @@ function toView(w: {
     hourlyRate: w.hourlyRate.toFixed(2),
     machineRate: w.machineRate ? w.machineRate.toFixed(2) : null,
     reassignMode: w.reassignMode,
+    scheduling: w.scheduling,
     alternates: (w.alternates ?? []).map((a) => a.alternate).sort((x, y) => x.name.localeCompare(y.name)),
     active: w.active,
   };
 }
+
+export const SCHEDULING_LABELS = {
+  FINITE: "Finite: only the hours on its calendar",
+  INFINITE: "Infinite: no limit (e.g. a department or bench)",
+} as const;
 
 export const REASSIGN_LABELS = {
   MANUAL: "By hand: someone moves the work",
