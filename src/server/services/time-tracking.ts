@@ -9,6 +9,7 @@ import { UserFacingError } from "./errors";
 import { entryCost, hoursBetween } from "./job-cost";
 import { syncJobStatus } from "./jobs";
 import { syncBackflushInTx } from "./job-stock";
+import { scrapReasonById } from "./scrap-reasons";
 
 /**
  * Time on job steps, recorded at the shop tablet (labor step 2). Owner's rules (2026-12-11):
@@ -46,6 +47,14 @@ const pieces = (what: string) =>
     .transform(Number)
     .pipe(z.number().int().max(10_000_000, { error: `${what}: that's too many.` }));
 
+const percentField = z
+  .string()
+  .optional()
+  .transform((v) => (v === undefined || v.trim() === "" ? undefined : v.trim().replace(/%$/, "")))
+  .pipe(z.string().regex(/^\d{1,3}$/, { error: "Setup % complete: enter a whole number from 0 to 100." }).optional())
+  .transform((v) => (v === undefined ? undefined : Number(v)))
+  .pipe(z.number().max(100, { error: "Setup % complete: enter a whole number from 0 to 100." }).optional());
+
 const checkbox = z
   .union([z.literal("on"), z.literal("true"), z.literal(""), z.boolean()])
   .optional()
@@ -63,17 +72,19 @@ export const clockOffSchema = z
     pin: z.string().trim().max(8).optional().default(""),
     good: pieces("Good pieces"),
     scrap: pieces("Scrap pieces"),
-    scrapReason: z.enum(["SETUP_PIECE", "MACHINING_ERROR", "MATERIAL_DEFECT", "OTHER"]).optional().or(z.literal("").transform(() => undefined)),
+    /** A scrap reason from the company list (its id). */
+    scrapReason: z.string().trim().max(100).optional().default(""),
     scrapNote: z.string().trim().max(500).optional().default(""),
+    /** Setup entries: how far the setup got, 0–100; 100 = complete. Blank = not said. */
+    setupPercent: percentField,
     setupComplete: checkbox,
     finishStep: checkbox,
     confirmOver: checkbox,
   })
   .superRefine((v, c) => {
     if (v.scrap > 0 && !v.scrapReason) c.addIssue({ code: "custom", path: ["scrapReason"], message: "Choose why the pieces were scrapped." });
-    if (v.scrap > 0 && v.scrapReason === "OTHER" && !v.scrapNote)
-      c.addIssue({ code: "custom", path: ["scrapNote"], message: "Say what happened (scrap reason Other)." });
-  });
+  })
+  .transform((v) => ({ ...v, setupComplete: v.setupComplete || v.setupPercent === 100, setupPercent: v.setupComplete ? 100 : v.setupPercent }));
 
 export const correctEntrySchema = z
   .object({
@@ -82,7 +93,7 @@ export const correctEntrySchema = z
     endedAt: z.coerce.date({ error: "Enter the stop time." }),
     good: pieces("Good pieces"),
     scrap: pieces("Scrap pieces"),
-    scrapReason: z.enum(["SETUP_PIECE", "MACHINING_ERROR", "MATERIAL_DEFECT", "OTHER"]).optional().or(z.literal("").transform(() => undefined)),
+    scrapReason: z.string().trim().max(100).optional().default(""),
     scrapNote: z.string().trim().max(500).optional().default(""),
     rateClassId: z.string().trim().optional().default(""),
   })
@@ -91,9 +102,15 @@ export const correctEntrySchema = z
     if (v.endedAt.getTime() - v.startedAt.getTime() > 7 * 24 * 3_600_000)
       c.addIssue({ code: "custom", path: ["endedAt"], message: "An entry can't be longer than a week." });
     if (v.scrap > 0 && !v.scrapReason) c.addIssue({ code: "custom", path: ["scrapReason"], message: "Choose why the pieces were scrapped." });
-    if (v.scrap > 0 && v.scrapReason === "OTHER" && !v.scrapNote)
-      c.addIssue({ code: "custom", path: ["scrapNote"], message: "Say what happened (scrap reason Other)." });
   });
+
+/** The chosen scrap reason (from the company list), checking a note is given when it needs one. */
+async function scrapFields(companyId: string, v: { scrap: number; scrapReason: string; scrapNote: string }) {
+  if (v.scrap <= 0) return { scrapReason: null, scrapReasonId: null, scrapReasonName: null, scrapNote: null };
+  const reason = await scrapReasonById(companyId, v.scrapReason);
+  if (reason.needsNote && !v.scrapNote) throw new UserFacingError(`Say what happened (scrap reason ${reason.name}).`);
+  return { scrapReason: null, scrapReasonId: reason.id, scrapReasonName: reason.name, scrapNote: v.scrapNote || null };
+}
 
 /** Locks the step row for the rest of the transaction, so two people can't change it at once. */
 async function lockStep(tx: Tx, companyId: string, operationId: string) {
@@ -101,7 +118,7 @@ async function lockStep(tx: Tx, companyId: string, operationId: string) {
   const op = await tx.jobOperation.findFirst({
     where: { id: operationId, companyId },
     include: {
-      job: { select: { id: true, status: true, quantity: true, operations: { select: { id: true, sequence: true, quantityDone: true, status: true }, orderBy: { sequence: "asc" } } } },
+      job: { select: { id: true, status: true, quantity: true, operations: { select: { id: true, sequence: true, quantityDone: true, status: true, addedOnFloor: true }, orderBy: { sequence: "asc" } } } },
       workCenter: { select: { id: true, name: true, machineRate: true } },
     },
   });
@@ -113,10 +130,10 @@ async function lockStep(tx: Tx, companyId: string, operationId: string) {
 
 type LockedStep = Awaited<ReturnType<typeof lockStep>>;
 
-/** The step worked just before this one (by step number), if any. */
+/** The planned step worked just before this one (by step number), if any. Unplanned floor steps are skipped. */
 function previousStep(op: LockedStep) {
   const i = op.job.operations.findIndex((o) => o.id === op.id);
-  return i > 0 ? op.job.operations[i - 1] : undefined;
+  return op.job.operations.slice(0, Math.max(i, 0)).filter((o) => !o.addedOnFloor).at(-1);
 }
 
 /**
@@ -124,6 +141,7 @@ function previousStep(op: LockedStep) {
  * for confirmation over the job quantity; later steps are limited to what the step before passed on.
  */
 function checkGoodTotal(op: LockedStep, total: number, confirmOver: boolean) {
+  if (op.addedOnFloor) return; // unplanned work (step 0): whatever was done
   const prev = previousStep(op);
   if (prev) {
     if (total > prev.quantityDone)
@@ -173,7 +191,7 @@ function costed(hours: Prisma.Decimal, r: Awaited<ReturnType<typeof ratesFor>>) 
 }
 
 /** Checks a badge number + PIN at the tablet. */
-async function identify(ctx: Ctx, badge: string, pin: string) {
+export async function identify(ctx: Ctx, badge: string, pin: string) {
   const e = await tenantDb(ctx.companyId).employee.findFirst({ where: { number: badge, active: true } });
   if (!e || (e.pinHash && !(pin && (await verifyPassword(e.pinHash, pin)))))
     throw new UserFacingError("That badge number and PIN don't match an active employee.");
@@ -245,6 +263,7 @@ export async function clockOff(ctx: Ctx, entryId: string, input: z.input<typeof 
     throw new UserFacingError(`Enter ${found.employeeName}'s PIN to stop their time.`);
   if (found.kind === "SETUP" && data.finishStep && !data.setupComplete)
     throw new UserFacingError("Mark the setup 100% complete before finishing the step.");
+  const scrap = await scrapFields(ctx.companyId, data);
 
   return db.$transaction(async (tx) => {
     const op = await lockStep(tx, ctx.companyId, found.jobOperationId);
@@ -269,9 +288,9 @@ export async function clockOff(ctx: Ctx, entryId: string, input: z.input<typeof 
         ...costed(hoursBetween(found.startedAt, now), rates),
         goodQuantity: data.good,
         scrapQuantity: data.scrap,
-        scrapReason: data.scrap > 0 ? data.scrapReason : null,
-        scrapNote: data.scrap > 0 && data.scrapNote ? data.scrapNote : null,
+        ...scrap,
         setupComplete: found.kind === "SETUP" && data.setupComplete,
+        setupPercent: found.kind === "SETUP" ? (data.setupPercent ?? null) : null,
       },
     });
     if (count === 0) throw new UserFacingError("That time entry was just stopped by someone else. Refresh.");
@@ -325,6 +344,11 @@ export async function correctEntry(ctx: Ctx, entryId: string, input: z.input<typ
   if (!found.endedAt) throw new UserFacingError("Stop the entry first, then correct it.");
   if (data.rateClassId && !(await db.rateClass.findFirst({ where: { id: data.rateClassId } })))
     throw new UserFacingError("Pay class not found.");
+  // A correction keeps the reason it had unless a different one is picked.
+  const scrap =
+    data.scrap > 0 && data.scrapReason && data.scrapReason === found.scrapReasonId
+      ? { scrapReason: found.scrapReason, scrapReasonId: found.scrapReasonId, scrapReasonName: found.scrapReasonName, scrapNote: data.scrapNote || null }
+      : await scrapFields(ctx.companyId, data);
   await db.$transaction(async (tx) => {
     const op = await lockStep(tx, ctx.companyId, found.jobOperationId);
     // Keep the rates copied when the entry stopped; a new pay class takes its multiplier.
@@ -353,8 +377,7 @@ export async function correctEntry(ctx: Ctx, entryId: string, input: z.input<typ
         machineCost: c.machine,
         goodQuantity: data.good,
         scrapQuantity: data.scrap,
-        scrapReason: data.scrap > 0 ? data.scrapReason : null,
-        scrapNote: data.scrap > 0 && data.scrapNote ? data.scrapNote : null,
+        ...scrap,
         correctedByName: ctx.userName,
         correctedAt: new Date(),
       },
@@ -397,9 +420,11 @@ export type EntryView = {
   good: number;
   scrap: number;
   scrapReason: string | null;
-  scrapReasonCode: ScrapReason | null;
+  /** The reason's id in the company list (for the correction form). */
+  scrapReasonCode: string | null;
   scrapNote: string | null;
   setupComplete: boolean;
+  setupPercent: number | null;
   rateClassId: string | null;
   rateClassName: string | null;
   /** Admin only (it reveals pay). */
@@ -421,10 +446,11 @@ function entryView(ctx: Ctx, e: Prisma.TimeEntryGetPayload<object>): EntryView {
     hours: e.hours?.toFixed(2) ?? null,
     good: e.goodQuantity,
     scrap: e.scrapQuantity,
-    scrapReason: e.scrapReason ? SCRAP_REASON_LABELS[e.scrapReason] : null,
-    scrapReasonCode: e.scrapReason,
+    scrapReason: e.scrapReasonName ?? (e.scrapReason ? SCRAP_REASON_LABELS[e.scrapReason] : null),
+    scrapReasonCode: e.scrapReasonId,
     scrapNote: e.scrapNote,
     setupComplete: e.setupComplete,
+    setupPercent: e.setupPercent ?? (e.setupComplete ? 100 : null),
     rateClassId: e.rateClassId,
     rateClassName: e.rateClassName,
     laborCost: admin ? (e.laborCost?.toFixed(2) ?? null) : null,

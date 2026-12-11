@@ -103,8 +103,9 @@ export function hoursBetween(start: Date, end: Date) {
  * How many pieces a job is short: the order quantity less the fewest good pieces that came off any
  * finished step (each later step can only work what the one before passed on). 0 = not short.
  */
-export function shortBy(orderQuantity: number, steps: { status: string; quantityDone: number }[]) {
-  const done = steps.filter((s) => s.status === "DONE");
+export function shortBy(orderQuantity: number, steps: { status: string; quantityDone: number; addedOnFloor?: boolean }[]) {
+  // Unplanned work added on the shop floor (step 0) never makes a job short.
+  const done = steps.filter((s) => s.status === "DONE" && !s.addedOnFloor);
   if (done.length === 0) return 0;
   const fewest = Math.min(...done.map((s) => s.quantityDone));
   return Math.max(0, orderQuantity - fewest);

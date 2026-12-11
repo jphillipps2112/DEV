@@ -10,6 +10,7 @@ import { addMember } from "@/server/services/members";
 import { jobCostReport } from "@/server/services/job-cost-report";
 import { ForbiddenError } from "@/server/auth/permissions";
 import { db } from "@/server/db/client";
+import { listScrapReasons } from "@/server/services/scrap-reasons";
 import { makeCompany, resetDb } from "./helpers";
 
 beforeEach(resetDb);
@@ -43,6 +44,11 @@ const backdate = (id: string, hours: number) =>
 
 const stop = { pin: "4321", good: "0", scrap: "0" };
 
+/** The id of a scrap reason in the company's list (it starts with the four standard ones). */
+async function reasonId(ctx: Parameters<typeof listScrapReasons>[0], name: string) {
+  return (await listScrapReasons(ctx)).find((r) => r.name === name)!.id;
+}
+
 describe("time entry maths (hand-checked)", () => {
   it("labor = hours × pay × class multiplier × (1 + burden); machine = hours × machine rate", () => {
     // 1.5 h × $20 × 1.5 (overtime) × 1.25 = $56.25; 1.5 h × $30 = $45.00
@@ -73,7 +79,7 @@ describe("clocking time on job steps", () => {
     expect((await getJob(s.ctx, s.job.id)).status).toBe("IN_PROGRESS");
     await backdate(setup.id, 1.5);
     // Stopped without ticking "complete": setup still open, production still refused
-    await clockOff(s.floor, setup.id, { ...stop, scrap: "1", scrapReason: "SETUP_PIECE" });
+    await clockOff(s.floor, setup.id, { ...stop, scrap: "1", scrapReason: await reasonId(s.floor, "Setup piece") });
     await expect(clockOn(s.floor, s.ops[0].id, { badge: "7", pin: "4321", kind: "PRODUCTION" })).rejects.toThrow(/Finish the setup first/);
     const setup2 = await clockOn(s.floor, s.ops[0].id, { badge: "7", pin: "4321", kind: "SETUP" });
     await backdate(setup2.id, 0.5);
@@ -136,9 +142,9 @@ describe("clocking time on job steps", () => {
     const s = await shop();
     const e = await clockOn(s.floor, s.ops[1].id, { badge: "8", kind: "PRODUCTION" });
     await expect(clockOff(s.floor, e.id, { good: "0", scrap: "2" })).rejects.toThrow(/why the pieces were scrapped/);
-    await expect(clockOff(s.floor, e.id, { good: "0", scrap: "2", scrapReason: "OTHER" })).rejects.toThrow(/Say what happened/);
+    await expect(clockOff(s.floor, e.id, { good: "0", scrap: "2", scrapReason: await reasonId(s.floor, "Other") })).rejects.toThrow(/Say what happened/);
     await expect(clockOff(s.floor, e.id, { good: "0", scrap: "-1" })).rejects.toThrow(/whole number/);
-    await clockOff(s.floor, e.id, { good: "0", scrap: "2", scrapReason: "OTHER", scrapNote: "Dropped" });
+    await clockOff(s.floor, e.id, { good: "0", scrap: "2", scrapReason: await reasonId(s.floor, "Other"), scrapNote: "Dropped" });
     const [entry] = await jobTimeEntries(s.ctx, s.job.id);
     expect([entry.scrap, entry.scrapReason, entry.scrapNote]).toEqual([2, "Other", "Dropped"]);
   });
@@ -166,7 +172,7 @@ describe("clocking time on job steps", () => {
     const setup = await clockOn(s.floor, s.ops[0].id, { badge: "7", pin: "4321", kind: "SETUP" });
     await clockOff(s.floor, setup.id, { ...stop, setupComplete: "on" });
     const run = await clockOn(s.floor, s.ops[0].id, { badge: "7", pin: "4321", kind: "PRODUCTION" });
-    await clockOff(s.floor, run.id, { ...stop, good: "8", scrap: "2", scrapReason: "MACHINING_ERROR", finishStep: "on" });
+    await clockOff(s.floor, run.id, { ...stop, good: "8", scrap: "2", scrapReason: await reasonId(s.floor, "Machining error"), finishStep: "on" });
     const queue = await shopFloorQueue(s.floor, undefined);
     expect(queue[0]).toMatchObject({ sequence: 20, suggestedQuantity: 8, previousGood: 8, job: { short: 2 } });
   });

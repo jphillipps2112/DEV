@@ -250,8 +250,10 @@ export async function shopFloorQueue(ctx: Ctx, filter: QueueFilter) {
         /** Rule 1: production waits until setup is marked complete (steps with planned setup only). */
         needsSetup: op.kind === "WORK_CENTER" && op.setupHours.gt(0) && !op.setupDone,
         /** Rule 3: the first step may go over the job quantity (with a check); later ones are capped. */
-        isFirst: i === 0,
-        previousGood: i > 0 ? job.operations[i - 1].quantityDone : null,
+        isFirst: i === 0 && !op.addedOnFloor,
+        // The step before that the shop planned (unplanned floor steps don't cap anything and aren't capped).
+        previousGood: op.addedOnFloor ? null : (job.operations.slice(0, i).filter((o) => !o.addedOnFloor).at(-1)?.quantityDone ?? null),
+        addedOnFloor: op.addedOnFloor,
         forPart: op.forPart,
         startedAt: op.startedAt,
         /** Suggested count when finishing: what came off the previous step, else the order quantity. */

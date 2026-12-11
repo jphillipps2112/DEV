@@ -78,6 +78,7 @@ model Company {
   employees            Employee[]
   employeeWcs          EmployeeWorkCenter[]
   rateClasses          RateClass[]
+  scrapReasonCodes     ScrapReasonCode[]
   wcGroups             WorkCenterGroup[]
   salesOrders          SalesOrder[]
   soLines              SalesOrderLine[]
@@ -578,6 +579,25 @@ model RateClass {
   @@unique([companyId, id])
 }
 
+/// Why pieces were scrapped (Setup piece, Machining error, …): a company list kept in Company setup.
+/// Switched off, never deleted; the name is copied onto each time entry.
+model ScrapReasonCode {
+  id        String   @id @default(cuid())
+  companyId String
+  name      String
+  /// The operator must say what happened (e.g. "Other").
+  needsNote Boolean  @default(false)
+  sortOrder Int      @default(0)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, name])
+  @@unique([companyId, id])
+}
+
 /// A part the shop makes, identified by the customer's part number and revision.
 /// Each revision is its own row so old quotes and jobs keep the revision they used.
 enum PartType {
@@ -1049,6 +1069,8 @@ model JobOperation {
   completedAt         DateTime?
   completedByName     String? // who marked it done (name copied, so it stays if the user is removed)
   setupDone           Boolean            @default(false) // operator ticked "Setup 100% complete"
+  /// Unplanned work an operator started on the shop floor (step 0): not limited by the step before, never makes the job short.
+  addedOnFloor        Boolean            @default(false)
   scrapQuantity       Int                @default(0) // pieces scrapped on this step (sum of its time entries)
   createdAt           DateTime           @default(now())
   updatedAt           DateTime           @updatedAt
@@ -1469,9 +1491,14 @@ model TimeEntry {
   hours           Decimal?      @db.Decimal(10, 4)
   goodQuantity    Int           @default(0)
   scrapQuantity   Int           @default(0)
-  scrapReason     ScrapReason?
+  scrapReason     ScrapReason? // NO LONGER SET (replaced by the company list 2026-12-11); drop in a later release
+  /// The scrap reason from the company list: its id and its name when the entry was saved.
+  scrapReasonId   String?
+  scrapReasonName String?
   scrapNote       String?
   setupComplete   Boolean       @default(false) // a setup entry that finished the setup
+  /// Setup entries: how far the setup got, 0–100 (100 = complete). Null on older entries.
+  setupPercent    Int?
   rateClassId     String?
   rateClassName   String?
   payRate         Decimal?      @db.Decimal(10, 2) // base wage per hour when stopped

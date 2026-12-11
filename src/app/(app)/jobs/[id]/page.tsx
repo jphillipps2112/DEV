@@ -28,6 +28,7 @@ import { listRateClasses } from "@/server/services/employees";
 import { ActionButton } from "@/components/action-button";
 import { reopenStepAction } from "../../shop-floor/actions";
 import { CorrectEntry, type EntryRow } from "./job-time";
+import { listScrapReasons } from "@/server/services/scrap-reasons";
 import { dateToZonedInput, fmtDateTime } from "@/lib/dates";
 import { sumDecimalStrings } from "@/lib/decimal-string";
 import { shipmentNumberLabel, shipmentsForJob } from "@/server/services/shipping";
@@ -69,10 +70,11 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const canShip = canManage && !isSubJob && ["OPEN", "IN_PROGRESS", "COMPLETE"].includes(job.status);
   // Steps are worked on the Shop floor screen; here Admin and Office can undo a finished step (rule 5).
   const workable = job.status !== "SHIPPED" && job.status !== "CANCELLED";
-  const [entries, actualLabor, rateClasses] = await Promise.all([
+  const [entries, actualLabor, rateClasses, scrapReasons] = await Promise.all([
     jobTimeEntries(auth, job.id),
     canManage ? jobActualLabor(auth, job.id) : null,
     canManage ? listRateClasses(auth) : [],
+    canManage ? listScrapReasons(auth) : [],
   ]);
   const stepNo = new Map(job.operations.map((o) => [o.id, o.sequence]));
   const entryRows: EntryRow[] = entries.map((e) => ({
@@ -520,7 +522,11 @@ export default async function JobPage({ params, searchParams }: { params: Promis
                     <td className="px-3 py-2">{e.employeeName}</td>
                     <td className="px-3 py-2">
                       {e.kind === "SETUP" ? "Setup" : "Production"}
-                      {e.setupComplete && <span className="block text-xs text-green-800">setup complete</span>}
+                      {e.setupComplete ? (
+                        <span className="block text-xs text-green-800">setup complete</span>
+                      ) : e.kind === "SETUP" && e.setupPercent !== null ? (
+                        <span className="block text-xs text-slate-600" data-testid="setup-percent">setup {e.setupPercent}% complete</span>
+                      ) : null}
                       {e.rateClassName && e.rateClassName !== "Regular" && <span className="block text-xs text-slate-500">{e.rateClassName}</span>}
                     </td>
                     <td className="px-3 py-2">{e.started}</td>
@@ -537,7 +543,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
                     )}
                     {canManage && (
                       <td className="px-3 py-2">
-                        {e.stopped && workable && <CorrectEntry jobId={job.id} entry={e} rateClasses={rateClasses} />}
+                        {e.stopped && workable && <CorrectEntry jobId={job.id} entry={e} rateClasses={rateClasses} reasons={scrapReasons} />}
                         {e.correctedByName && <span className="block text-xs text-slate-500">corrected by {e.correctedByName}</span>}
                       </td>
                     )}

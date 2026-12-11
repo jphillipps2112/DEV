@@ -7,14 +7,16 @@ import { CompanyDetailsForm, LogoForm, PricingDefaultsForm, ShopPreferencesForm,
 import { RecordHeaderCard, RecordSection } from "@/components/record-card";
 import { getValuation, valuationLocked, VALUATION_LABELS } from "@/server/services/inventory";
 import { ValuationForm } from "../../inventory/stock-forms";
+import { listScrapReasons } from "@/server/services/scrap-reasons";
+import { ScrapReasonsGrid } from "./scrap-reasons";
 
 export const metadata = { title: "Company settings — WorkingMan ERP" };
 
 export default async function CompanySettingsPage() {
   const auth = await requireAuth();
   if (auth.role !== "ADMIN") return <p>Only Admins can change company settings.</p>;
-  const [s, letterhead, method, locked] = await Promise.all([
-    getCompanySettings(auth), getLetterhead(auth), getValuation(auth.companyId), valuationLocked(auth),
+  const [s, letterhead, method, locked, reasons] = await Promise.all([
+    getCompanySettings(auth), getLetterhead(auth), getValuation(auth.companyId), valuationLocked(auth), listScrapReasons(auth, { includeInactive: true }),
   ]);
   // Keep the shop's current zone in the list even if it isn't one of the common ones.
   const zones = COMMON_TIME_ZONES.some((z) => z.value === s.timeZone)
@@ -48,6 +50,10 @@ export default async function CompanySettingsPage() {
 
       <RecordSection title="Quote pricing defaults" hint="New quote lines start with these; each line's pricing worksheet (the calculator on the quote) can change them." card>
         <PricingDefaultsForm values={values} />
+      </RecordSection>
+
+      <RecordSection title="Scrap reasons" testId="scrap-reasons-section" hint="What operators pick when they report scrapped pieces on the shop floor.">
+        <ScrapReasonsGrid reasons={reasons} />
       </RecordSection>
 
       <RecordSection
