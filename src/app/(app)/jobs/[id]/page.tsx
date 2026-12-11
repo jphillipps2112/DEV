@@ -2,7 +2,8 @@ import Link from "next/link";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { getJob } from "@/server/services/jobs";
-import { listParts, partLabel } from "@/server/services/parts";
+import { listParts, newerRevisions, partLabel } from "@/server/services/parts";
+import { NewerRevisionNote } from "@/components/revision-note";
 import { quoteNumberLabel } from "@/server/services/quotes";
 import { listWorkCenters } from "@/server/services/work-centers";
 import { UserFacingError } from "@/server/services/errors";
@@ -42,11 +43,12 @@ export default async function JobPage({ params, searchParams }: { params: Promis
     throw e;
   }
   const canManage = hasRole(auth, "ADMIN", "OFFICE");
+  const newer = job.part.id ? (await newerRevisions(auth, [job.part.id])).get(job.part.id) : undefined;
   const changeable = canManage && job.status !== "SHIPPED" && job.status !== "CANCELLED";
   const [workCenters, shipping, parts] = await Promise.all([
     changeable ? listWorkCenters(auth) : [],
     shipmentsForJob(auth, job.id),
-    changeable ? listParts(auth) : [],
+    changeable ? listParts(auth, { usableOnly: true }) : [],
   ]);
   // Alternates for each work center: the other active machines in its group.
   const alternatesOf = new Map(
@@ -101,6 +103,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
             — {job.part.description}
             {job.freeform && <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">Quick job</span>}
           </p>
+          <NewerRevisionNote newer={newer} link={canManage} />
           <p className="text-slate-600">
             {canManage ? <Link href={`/customers/${job.customer.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{job.customer.name}</Link> : job.customer.name}
             {job.parentJob && (

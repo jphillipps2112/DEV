@@ -5,7 +5,7 @@ import { ActionButton } from "@/components/action-button";
 import { Field, FormError, FormSuccess, SelectField, SubmitButton } from "@/components/form";
 import {
   addBomLineAction, addPartOperationAction, movePartOperationAction, removeBomLineAction,
-  removePartOperationAction, updateBomLineAction,
+  removePartOperationAction, switchBomLineAction, updateBomLineAction,
 } from "../structure-actions";
 
 export function StepButtons({ partId, opId, first, last }: { partId: string; opId: string; first: boolean; last: boolean }) {
@@ -141,4 +141,8 @@ export function ComponentQuantityForm({
 
 export function RemoveComponentButton({ partId, lineId }: { partId: string; lineId: string }) {
   return <ActionButton action={removeBomLineAction.bind(null, partId, lineId)} tone="danger">Remove</ActionButton>;
+}
+
+export function SwitchRevisionButton({ partId, lineId, label }: { partId: string; lineId: string; label: string }) {
+  return <ActionButton action={switchBomLineAction.bind(null, partId, lineId)}>{label}</ActionButton>;
 }

@@ -8,7 +8,7 @@ import type { AuthContext } from "../auth/sessions";
 import { UserFacingError } from "./errors";
 import { dateField, decimalField, optionalDateField, optionalText } from "./validation";
 import { priceQuantity } from "./quote-pricing";
-import { partFitsCustomer } from "./parts";
+import { assertUsableRevision, partFitsCustomer } from "./parts";
 import { buildJobPlan, type JobPlan } from "./job-plan";
 import {
   assemblyModeField, createJobsWithOps, jobNumberLabel, planToJob, quantityField, quotedSteps, type NewJob,
@@ -301,6 +301,7 @@ export async function addSalesOrderLine(ctx: Ctx, orderId: string, input: z.inpu
     if (!part || !partFitsCustomer(part, o.customerId))
       throw new UserFacingError("Choose a manufactured part of this customer's, or a shop part.");
     if (!part.active) throw new UserFacingError("That part is archived.");
+    await assertUsableRevision(ctx, part);
   }
   const last = await t.salesOrderLine.findFirst({ where: { salesOrderId: orderId }, orderBy: { lineNumber: "desc" } });
   return t.salesOrderLine.create({

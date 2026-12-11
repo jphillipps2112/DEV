@@ -2,7 +2,8 @@ import Link from "next/link";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { getQuote, quoteNumberLabel, STATUS_CHANGES } from "@/server/services/quotes";
-import { listParts, partLabel } from "@/server/services/parts";
+import { listParts, newerRevisions, partLabel } from "@/server/services/parts";
+import { NewerRevisionNote } from "@/components/revision-note";
 import { listWorkCenters } from "@/server/services/work-centers";
 import { UserFacingError } from "@/server/services/errors";
 import { formatMoney } from "@/lib/money";
@@ -36,11 +37,12 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
     throw e;
   }
   const editable = quote.status === "DRAFT";
+  const newer = await newerRevisions(auth, quote.lines.map((l) => l.part.id));
   const [jobs, orders] = quote.status === "WON" ? await Promise.all([jobsForQuote(auth, quote.id), salesOrdersForQuote(auth, quote.id)]) : [[], []];
   const assemblies =
     quote.status === "WON" ? await assemblyPartIds(auth, quote.lines.flatMap((l) => (l.part.id ? [l.part.id] : []))) : new Set<string>();
   const [parts, workCenters] = editable
-    ? await Promise.all([listParts(auth, { customerId: quote.customerId, includeShopParts: true, type: "MANUFACTURED" }), listWorkCenters(auth)])
+    ? await Promise.all([listParts(auth, { customerId: quote.customerId, includeShopParts: true, type: "MANUFACTURED", usableOnly: true }), listWorkCenters(auth)])
     : [[], []];
 
   return (
@@ -117,13 +119,15 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
 
       <div className="space-y-4">
         {quote.lines.map((line) => (
-          <LineCard
-            key={line.id}
-            quoteId={quote.id}
-            line={line}
-            editable={editable}
-            workCenters={workCenters.map((w) => ({ value: w.id, label: `${w.name} (${formatMoney(w.hourlyRate)}/h)` }))}
-          />
+          <div key={line.id} className="space-y-1">
+            <NewerRevisionNote newer={line.part.id ? newer.get(line.part.id) : undefined} />
+            <LineCard
+              quoteId={quote.id}
+              line={line}
+              editable={editable}
+              workCenters={workCenters.map((w) => ({ value: w.id, label: `${w.name} (${formatMoney(w.hourlyRate)}/h)` }))}
+            />
+          </div>
         ))}
         {quote.lines.length === 0 && <p className="text-slate-600">Nothing on this quote yet.</p>}
         {editable && (

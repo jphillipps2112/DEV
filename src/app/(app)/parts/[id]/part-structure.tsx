@@ -1,20 +1,27 @@
 import Link from "next/link";
 import type { AuthContext } from "@/server/auth/sessions";
 import { explodePart, getPartStructure } from "@/server/services/bom";
-import { listParts, partLabel, PART_TYPE_LABELS } from "@/server/services/parts";
+import { listParts, newerRevisions, partLabel, PART_TYPE_LABELS } from "@/server/services/parts";
 import { listWorkCenters } from "@/server/services/work-centers";
 import { Badge } from "@/components/ui";
 import { formatMoney } from "@/lib/money";
 import { formatQty } from "@/lib/quantity";
 import {
-  AddComponentForm, AddRoutingStepForm, ComponentQuantityForm, RemoveComponentButton, StepButtons,
+  AddComponentForm, AddRoutingStepForm, ComponentQuantityForm, RemoveComponentButton, StepButtons, SwitchRevisionButton,
 } from "./structure-forms";
 
 const link = "text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal";
 const th = "px-4 py-2 font-medium";
 const td = "px-4 py-2";
 
-type Part = { id: string; type: "MANUFACTURED" | "PURCHASED"; partNumber: string; revision: string; stockUnit: string };
+type Part = {
+  id: string;
+  type: "MANUFACTURED" | "PURCHASED";
+  partNumber: string;
+  revision: string;
+  stockUnit: string;
+  revisionStatus: "DRAFT" | "ACTIVE" | "INACTIVE";
+};
 
 /** Costs can carry 4 decimal places ($0.1234); show them all when they matter. */
 const cost = (d: { decimalPlaces(): number; toFixed(n: number): string }) =>
@@ -27,9 +34,12 @@ export async function PartStructure({ auth, part }: { auth: AuthContext; part: P
     getPartStructure(auth, part.id),
     manufactured ? explodePart(auth, part.id) : null,
     manufactured ? listWorkCenters(auth) : [],
-    manufactured ? listParts(auth) : [],
+    manufactured ? listParts(auth, { usableOnly: true }) : [],
   ]);
   const { operations, bomLines, usedIn } = structure;
+  /** Inactive revisions can't be changed: no edit controls. */
+  const readOnly = part.revisionStatus === "INACTIVE";
+  const newer = await newerRevisions(auth, bomLines.map((l) => l.componentPartId));
   const onList = new Set(bomLines.map((l) => l.componentPartId));
   const stepChoices = operations.map((o) => ({
     value: o.id,
@@ -81,7 +91,7 @@ export async function PartStructure({ auth, part }: { auth: AuthContext; part: P
                           : "—"}
                       </td>
                       <td className={`${td} text-right`}>
-                        <StepButtons partId={part.id} opId={o.id} first={i === 0} last={i === operations.length - 1} />
+                        {!readOnly && <StepButtons partId={part.id} opId={o.id} first={i === 0} last={i === operations.length - 1} />}
                       </td>
                     </tr>
                   ))}
@@ -89,7 +99,7 @@ export async function PartStructure({ auth, part }: { auth: AuthContext; part: P
               </table>
             </div>
           )}
-          <AddRoutingStepForm partId={part.id} workCenters={workCenters.filter((w) => w.active).map((w) => ({ value: w.id, label: w.name }))} />
+          {!readOnly && <AddRoutingStepForm partId={part.id} workCenters={workCenters.filter((w) => w.active).map((w) => ({ value: w.id, label: w.name }))} />}
         </section>
       )}
 
@@ -118,10 +128,22 @@ export async function PartStructure({ auth, part }: { auth: AuthContext; part: P
                       <td className={td}>
                         <Link href={`/parts/${l.component.id}`} className={link}>{partLabel(l.component)}</Link>
                         {!l.component.active && <span className="ml-2"><Badge tone="amber">Archived</Badge></span>}
+                        {l.component.revisionStatus !== "ACTIVE" && (
+                          <div className="mt-1 space-y-1 text-xs text-amber-900" data-testid="bom-revision-warning">
+                            <p>⚠ Uses {l.component.revisionStatus === "DRAFT" ? "a draft" : "an inactive"} revision.
+                              {newer.get(l.componentPartId) ? ` ${newer.get(l.componentPartId)!.label} is active.` : ""}</p>
+                            {!readOnly && newer.get(l.componentPartId) && (
+                              <SwitchRevisionButton partId={part.id} lineId={l.id} label={`Switch to ${newer.get(l.componentPartId)!.revision ? `Rev ${newer.get(l.componentPartId)!.revision}` : newer.get(l.componentPartId)!.label}`} />
+                            )}
+                          </div>
+                        )}
                       </td>
                       <td className={td}>{l.component.description}</td>
                       <td className={td}>{PART_TYPE_LABELS[l.component.type]}</td>
                       <td className={td}>
+                        {readOnly ? (
+                          <span>{formatQty(l.quantityPer)} {l.component.stockUnit}{l.notes ? ` · ${l.notes}` : ""}</span>
+                        ) : (
                         <ComponentQuantityForm
                           partId={part.id}
                           lineId={l.id}
@@ -131,16 +153,17 @@ export async function PartStructure({ auth, part }: { auth: AuthContext; part: P
                           operationId={l.operationId}
                           steps={stepChoices}
                         />
+                        )}
                         {l.component.issueMethod === "BACKFLUSH" && <p className="mt-1 text-xs text-steel">Backflushed</p>}
                       </td>
-                      <td className={`${td} text-right`}><RemoveComponentButton partId={part.id} lineId={l.id} /></td>
+                      <td className={`${td} text-right`}>{!readOnly && <RemoveComponentButton partId={part.id} lineId={l.id} />}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
-          {componentChoices.length > 0 ? (
+          {readOnly ? null : componentChoices.length > 0 ? (
             <AddComponentForm partId={part.id} components={componentChoices} steps={stepChoices} />
           ) : (
             <p className="text-sm text-steel">

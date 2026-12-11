@@ -3,6 +3,7 @@ import { DataTable } from "@/components/data-table";
 import { Badge } from "@/components/ui";
 import { RecordPicture, type PictureRef } from "@/components/record-picture";
 import { PART_TYPE_LABELS } from "@/server/services/parts";
+import { REVISION_STATUS_LABELS } from "@/server/services/revision-rules";
 
 export function PartsTable({
   parts,
@@ -16,6 +17,7 @@ export function PartsTable({
     description: string;
     material: string | null;
     active: boolean;
+    revisionStatus: "DRAFT" | "ACTIVE" | "INACTIVE";
     type: "MANUFACTURED" | "PURCHASED";
     stockUnit: string;
     customer: { id: string; name: string } | null;
@@ -49,7 +51,8 @@ export function PartsTable({
           customer: p.customer?.name ?? "Shop part",
           material: p.material ?? null,
           unit: p.stockUnit,
-          state: p.active ? "Active" : "Archived",
+          // The revision's status (Draft / Active / Inactive), or Archived.
+          state: p.active ? REVISION_STATUS_LABELS[p.revisionStatus] : "Archived",
         },
         cells: {
           pic: pictures[p.id] ? <RecordPicture image={pictures[p.id]} alt={`${p.partNumber} picture`} size="xs" /> : null,

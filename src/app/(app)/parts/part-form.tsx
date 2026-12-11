@@ -195,15 +195,16 @@ export function RevisionForm({ action }: { action: (prev: FormState, fd: FormDat
   return (
     <form action={formAction} className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
       <p className="text-sm text-slate-600">
-        New drawing or spec? Start a new revision. It copies these details; the current revision stays unchanged.
+        New drawing or spec? Start a new revision. It copies these details, the routing, bill of materials and picture, and
+        starts as a <strong>draft</strong>: change what’s needed, then click “Make active”. Until then the current revision
+        stays in use.
       </p>
       <FormError message={state?.error} />
-      <div className="flex items-end gap-2">
-        <div className="w-32">
-          <Field label="New revision" name="revision" required error={state?.fields?.revision} />
-        </div>
-        <div className="w-48"><SubmitButton pending={pending}>Create revision</SubmitButton></div>
+      <div className="w-32">
+        <Field label="New revision" name="revision" required error={state?.fields?.revision} />
       </div>
+      <TextAreaField label="What changed" name="revisionNote" rows={2} error={state?.fields?.revisionNote} />
+      <div className="w-48"><SubmitButton pending={pending}>Create revision</SubmitButton></div>
     </form>
   );
 }

@@ -8,8 +8,10 @@ import { UserFacingError } from "./errors";
 import { decimalField, optionalText } from "./validation";
 import { UNIT_CODES } from "@/lib/units";
 import { copyStructure } from "./bom";
+import { readOnlyProblem, revisionProblem } from "./revision-rules";
 
-type Ctx = Pick<AuthContext, "companyId" | "userId" | "role">;
+type Ctx = Pick<AuthContext, "companyId" | "userId" | "role"> & { userName?: string };
+type Tx = Parameters<Parameters<ReturnType<typeof tenantDb>["$transaction"]>[0]>[0];
 
 const CAN_USE = ["ADMIN", "OFFICE"] as const;
 
@@ -139,6 +141,8 @@ export async function listParts(
     includeShopParts?: boolean;
     type?: PartType;
     includeArchived?: boolean;
+    /** Only active revisions: the ones that can go on new quotes, orders, jobs, BOMs and POs. */
+    usableOnly?: boolean;
   } = {},
 ) {
   requireRole(ctx, ...CAN_USE);
@@ -146,6 +150,7 @@ export async function listParts(
   return tenantDb(ctx.companyId).part.findMany({
     where: {
       ...(opts.includeArchived ? {} : { active: true }),
+      ...(opts.usableOnly ? { revisionStatus: "ACTIVE" as const } : {}),
       ...(opts.type ? { type: opts.type } : {}),
       ...(opts.customerId
         ? opts.includeShopParts
@@ -175,22 +180,174 @@ export async function getPart(ctx: Ctx, id: string) {
     include: { customer: { select: { id: true, name: true } } },
   });
   if (!part) throw new UserFacingError("Part not found.");
-  const otherRevisions = await tenantDb(ctx.companyId).part.findMany({
-    where: { customerId: part.customerId, partNumber: part.partNumber, id: { not: part.id } },
-    select: { id: true, revision: true, active: true },
-    orderBy: { revision: "asc" },
+  const revisions = await tenantDb(ctx.companyId).part.findMany({
+    where: family(part),
+    select: {
+      id: true,
+      revision: true,
+      active: true,
+      revisionStatus: true,
+      revisionNote: true,
+      createdAt: true,
+      activatedAt: true,
+      activatedByName: true,
+    },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
-  return { ...part, otherRevisions };
+  const otherRevisions = revisions.filter((r) => r.id !== part.id);
+  const activeRevision = revisions.find((r) => r.revisionStatus === "ACTIVE") ?? null;
+  return { ...part, revisions, otherRevisions, activeRevision };
 }
 
-export async function createPart(ctx: Ctx, input: PartInput) {
+// ---------- revisions ----------
+
+/** All revisions of one part number: same customer (or shop part), number compared ignoring case. */
+function family(p: { customerId: string | null; partNumber: string }) {
+  return { customerId: p.customerId, partNumber: { equals: p.partNumber, mode: "insensitive" as const } };
+}
+
+/**
+ * Holds a lock on one part number until the transaction ends, so two people can't make two
+ * revisions active (or add the first revision twice) at the same moment.
+ */
+async function lockPartNumber(tx: Tx, companyId: string, p: { customerId: string | null; partNumber: string }) {
+  const key = `part-number|${companyId}|${p.customerId ?? ""}|${p.partNumber.toLowerCase()}`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+}
+
+/** Throws a clear message unless this part is the active revision (for new quotes, orders, jobs, BOMs, POs). */
+export async function assertUsableRevision(
+  ctx: Ctx,
+  part: { customerId: string | null; partNumber: string; revision: string; revisionStatus: "DRAFT" | "ACTIVE" | "INACTIVE" },
+) {
+  if (part.revisionStatus === "ACTIVE") return;
+  const active = await tenantDb(ctx.companyId).part.findFirst({ where: { ...family(part), revisionStatus: "ACTIVE" } });
+  throw new UserFacingError(revisionProblem(part, active)!);
+}
+
+/** Throws when the part is an inactive (read-only) revision. */
+export function assertEditableRevision(part: { partNumber: string; revision: string; revisionStatus: "DRAFT" | "ACTIVE" | "INACTIVE" }) {
+  const problem = readOnlyProblem(part);
+  if (problem) throw new UserFacingError(problem);
+}
+
+/**
+ * For parts on existing quotes, orders, jobs and BOMs: when one isn't the active revision any more,
+ * which revision is (part id → the active revision). Parts that are active, or whose number has no
+ * active revision, are left out.
+ */
+export async function newerRevisions(ctx: Pick<Ctx, "companyId">, partIds: (string | null | undefined)[]) {
+  const db = tenantDb(ctx.companyId);
+  const ids = [...new Set(partIds.filter((x): x is string => !!x))];
+  const result = new Map<string, { id: string; partNumber: string; revision: string; label: string }>();
+  if (ids.length === 0) return result;
+  const parts = await db.part.findMany({
+    where: { id: { in: ids }, revisionStatus: { not: "ACTIVE" } },
+    select: { id: true, customerId: true, partNumber: true },
+  });
+  for (const p of parts) {
+    const active = await db.part.findFirst({
+      where: { ...family(p), revisionStatus: "ACTIVE" },
+      select: { id: true, partNumber: true, revision: true },
+    });
+    if (active) result.set(p.id, { ...active, label: partLabel(active) });
+  }
+  return result;
+}
+
+export type ActivationResult = {
+  previous: { id: string; label: string } | null;
+  /** Things to look at now that the old revision is inactive (never blocks the change). */
+  warnings: string[];
+};
+
+/**
+ * Makes a draft (or an old inactive) revision the active one; the revision that was active becomes
+ * inactive. Existing quotes, orders and jobs keep the revision they were made with.
+ */
+export async function activateRevision(ctx: Ctx, id: string): Promise<ActivationResult> {
+  requireRole(ctx, ...CAN_USE);
+  const db = tenantDb(ctx.companyId);
+  const part = await db.part.findFirst({ where: { id } });
+  if (!part) throw new UserFacingError("Part not found.");
+  if (!part.active) throw new UserFacingError("This part is archived. Restore it first.");
+  const previous = await db.$transaction(async (tx) => {
+    await lockPartNumber(tx, ctx.companyId, part);
+    const now = await tx.part.findFirst({ where: { id, companyId: ctx.companyId }, select: { revisionStatus: true } });
+    if (now?.revisionStatus === "ACTIVE") throw new UserFacingError(`${partLabel(part)} is already the active revision.`);
+    const old = await tx.part.findMany({
+      where: { companyId: ctx.companyId, ...family(part), revisionStatus: "ACTIVE", id: { not: id } },
+      select: { id: true, partNumber: true, revision: true, onHand: true, stockUnit: true },
+    });
+    await tx.part.updateMany({
+      where: { companyId: ctx.companyId, id: { in: old.map((o) => o.id) } },
+      data: { revisionStatus: "INACTIVE" },
+    });
+    await tx.part.update({
+      where: { id, companyId: ctx.companyId },
+      data: { revisionStatus: "ACTIVE", activatedAt: new Date(), activatedByName: ctx.userName ?? null },
+    });
+    return old[0] ?? null;
+  });
+  if (!previous) return { previous: null, warnings: [] };
+  return { previous: { id: previous.id, label: partLabel(previous) }, warnings: await activationWarnings(ctx, previous, partLabel(part)) };
+}
+
+async function activationWarnings(
+  ctx: Ctx,
+  old: { id: string; partNumber: string; revision: string; onHand: Prisma.Decimal; stockUnit: string },
+  newLabel: string,
+) {
+  const db = tenantDb(ctx.companyId);
+  const oldLabel = partLabel(old);
+  const [assemblies, quoteLines, orderLines, jobs] = await Promise.all([
+    db.bomLine.findMany({
+      where: { componentPartId: old.id, parent: { revisionStatus: { not: "INACTIVE" } } },
+      select: { parent: { select: { partNumber: true, revision: true } } },
+    }),
+    db.quoteLine.count({ where: { partId: old.id, quote: { status: { in: ["DRAFT", "SENT"] } } } }),
+    db.salesOrderLine.count({ where: { partId: old.id, salesOrder: { status: "OPEN" } } }),
+    db.job.count({ where: { partId: old.id, status: { in: ["OPEN", "IN_PROGRESS"] } } }),
+  ]);
+  const warnings: string[] = [];
+  if (old.onHand.gt(0)) warnings.push(`${old.onHand.toString()} ${old.stockUnit} of ${oldLabel} still in stock.`);
+  if (assemblies.length) {
+    const names = assemblies.map((a) => partLabel(a.parent)).join(", ");
+    warnings.push(`${oldLabel} is used in ${assemblies.length === 1 ? "an assembly" : `${assemblies.length} assemblies`} (${names}): switch to ${newLabel} on each assembly's page.`);
+  }
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  if (quoteLines) warnings.push(`${plural(quoteLines, "open quote line uses", "open quote lines use")} ${oldLabel}.`);
+  if (orderLines) warnings.push(`${plural(orderLines, "open sales order line uses", "open sales order lines use")} ${oldLabel}.`);
+  if (jobs) warnings.push(`${plural(jobs, "open job is", "open jobs are")} for ${oldLabel}; they keep it.`);
+  return warnings;
+}
+
+/**
+ * Adds a part. A new part number starts as the active revision; another revision of a number that
+ * already exists starts as a draft, to be made active when it's ready.
+ */
+export async function createPart(ctx: Ctx, input: PartInput, opts: { revisionNote?: string | null } = {}) {
   requireRole(ctx, ...CAN_USE);
   const data = partSchema.parse(input);
   const customer = await assertCustomer(ctx, data.customerId);
   if (customer && !customer.active) throw new UserFacingError("That customer is archived. Restore it first.");
   await assertUnique(ctx, data);
   try {
-    return await tenantDb(ctx.companyId).part.create({ data: { ...data, companyId: ctx.companyId } });
+    return await tenantDb(ctx.companyId).$transaction(async (tx) => {
+      await lockPartNumber(tx, ctx.companyId, data);
+      const existing = await tx.part.count({ where: { companyId: ctx.companyId, ...family(data) } });
+      const first = existing === 0;
+      return tx.part.create({
+        data: {
+          ...data,
+          companyId: ctx.companyId,
+          revisionStatus: first ? "ACTIVE" : "DRAFT",
+          revisionNote: opts.revisionNote?.trim() || null,
+          activatedAt: first ? new Date() : null,
+          activatedByName: first ? (ctx.userName ?? null) : null,
+        },
+      });
+    });
   } catch (e) {
     if (isDuplicate(e)) throw new UserFacingError(DUPLICATE);
     throw e;
@@ -201,6 +358,18 @@ export async function updatePart(ctx: Ctx, id: string, input: PartInput) {
   requireRole(ctx, ...CAN_USE);
   const data = partSchema.parse(input);
   const before = await getPart(ctx, id);
+  assertEditableRevision(before);
+  const sameFamily = before.customerId === data.customerId && before.partNumber.toLowerCase() === data.partNumber.toLowerCase();
+  if (!sameFamily) {
+    const db = tenantDb(ctx.companyId);
+    const [siblings, target] = await Promise.all([
+      db.part.count({ where: { ...family(before), id: { not: id } } }),
+      db.part.count({ where: { ...family(data), id: { not: id } } }),
+    ]);
+    if (siblings || target) {
+      throw new UserFacingError("This part number has other revisions, so its number and customer can't be changed here.");
+    }
+  }
   if (before.type === "MANUFACTURED" && data.type === "PURCHASED") {
     const db = tenantDb(ctx.companyId);
     const [ops, lines] = await Promise.all([db.partOperation.count({ where: { partId: id } }), db.bomLine.count({ where: { parentPartId: id } })]);
@@ -217,10 +386,10 @@ export async function updatePart(ctx: Ctx, id: string, input: PartInput) {
 }
 
 /**
- * Starts a new revision: copies the part's details under a new revision letter.
- * The old revision stays as it was (archive it if it should no longer be quoted).
+ * Starts a new revision as a draft: copies the part's details, routing, BOM and picture under a new
+ * revision letter. The active revision stays in use until the draft is made active.
  */
-export async function createRevision(ctx: Ctx, id: string, revision: string) {
+export async function createRevision(ctx: Ctx, id: string, revision: string, note?: string | null) {
   requireRole(ctx, ...CAN_USE);
   const part = await getPart(ctx, id);
   const s = (v: { toString(): string } | null) => (v === null ? undefined : v.toString());
@@ -240,7 +409,7 @@ export async function createRevision(ctx: Ctx, id: string, revision: string) {
     reorderPoint: s(part.reorderPoint),
     unitCost: s(part.unitCost),
     issueMethod: part.issueMethod,
-  });
+  }, { revisionNote: note });
   await copyStructure(ctx, part.id, created.id);
   await copyPartImage(ctx, part.id, created.id);
   return created;

@@ -303,6 +303,15 @@ enum PartType {
   PURCHASED // bought in: bar stock, sheet, hardware, ...
 }
 
+/// Where a revision is in its life: a Draft is being prepared (editable, can't be used on new work), the
+/// Active revision is the one new quotes, orders and jobs use (one per part number), Inactive ones are kept
+/// read-only for history.
+enum RevisionStatus {
+  DRAFT
+  ACTIVE
+  INACTIVE
+}
+
 /// How a material comes out of stock for a job: recorded by hand, or used up automatically
 /// ("backflushed") when the routing step it is linked to is completed.
 enum IssueMethod {
@@ -321,6 +330,12 @@ model Part {
   material    String?
   notes       String?
   active      Boolean  @default(true)
+
+  // Revision life cycle (one ACTIVE revision per customer + part number, kept by the app)
+  revisionStatus  RevisionStatus @default(ACTIVE)
+  revisionNote    String? // "what changed" in this revision
+  activatedAt     DateTime?
+  activatedByName String?
 
   // Units and quantities (exact decimals)
   stockUnit        String      @default("ea") // the unit it is counted and used in

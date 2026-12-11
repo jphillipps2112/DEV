@@ -452,8 +452,25 @@ Online customers, invoices and items later.
   over-run, scrap and short → office corrects times → ship → job cost summary, checked to the cent against costs worked
   out independently in the test. Screenshots and numbers go to `test-reports/full-cycle/<run>/` (not committed).
   230 logic + 46 browser tests.
-- **Next, in this order (owner 2026-12-11):** **revisions** (one active revision per part, see decision log); then the
-  rest of the receiving/issuing request; then the alternates change. (Shop floor labor moved ahead of revisions so the
+- **Part revisions** (branch `part-revisions`, on the test site). Each revision is **Draft → Active → Inactive**, one
+  Active revision per part number (same customer or shop part; number compared ignoring upper/lower case). A new part
+  number starts Active; a new revision (or another revision typed on the new-part form) starts as a **Draft** with a
+  copy of the details, routing, BOM and picture and a **"What changed"** note. **Make active** (Admin + Office) turns
+  the old active revision Inactive, records who and when, and lists what to look at: old-revision stock on hand,
+  assemblies using it, open quote lines, open sales order lines and open jobs on it (warnings, never a block). Old
+  revisions can be made active again. **Inactive revisions are read-only** (details, routing, BOM, picture; stock can
+  still move). **Only the active revision** can go on new quote lines, sales order lines, jobs (New job), BOM
+  components, job materials and PO lines: pickers list only active revisions and the server refuses others with e.g.
+  "BRK-100 Rev C is a draft; make it active first. Use Rev B." Existing quotes, orders and jobs keep their revision and
+  show "Rev B is now the active revision"; releasing an existing order line to a job keeps its revision. An assembly
+  whose BOM uses an inactive or draft component shows a warning with a one-click **Switch to Rev B** (not automatic;
+  loop and duplicate checks). A revision's part number or customer can't be changed while it has other revisions. The
+  part page has a **Revisions** table (status, created, made active, what changed); the parts list shows the status.
+  "Make active" is locked per part number in the database (advisory lock) so two clicks at once can't leave two
+  active. **Migration**: per part number the newest revision became Active and the rest Inactive (tested on a scratch
+  database, safe to run twice). Rules in `services/revision-rules.ts`, logic in `services/parts.ts` and
+  `services/bom.ts`. 243 logic + 47 browser tests.
+- **Next, in this order (owner 2026-12-11):** the rest of the receiving/issuing request; then the alternates change. (Shop floor labor moved ahead of revisions so the
   owner's overnight end-to-end test could report time.)
 - **Still to build from the same request:** (3) "Receiving" and "Issue Material" menu screens, with per-user
   permission so chosen Shop Floor users can use them. Then: **alternates change** (owner 2026-12-11, see
@@ -491,7 +508,25 @@ Online customers, invoices and items later.
   Owner to switch the default to `main` (Settings → General → Default branch), then delete
   `claude-push-test`.
 
+## QuickBooks Online notes (for Phase 4, with invoicing; owner asked 2026-12-11)
+
+Each customer company connects **its own** QuickBooks Online company. Nothing is built yet. When it is:
+- **One Intuit app** (WorkingMan's), connected per customer with OAuth; each customer's access/refresh tokens are stored
+  encrypted **in that customer's database**. The control database maps QuickBooks' company id (realmId) to the customer
+  database, so incoming webhooks find the right one.
+- QuickBooks requires **DisplayName to be unique across customers, suppliers and employees**; plan name clashes.
+- Invoice lines must equal quantity × price **to the cent** (our exact decimals already do this).
+- Store the QuickBooks id and "synced at" on each synced record, so nothing is posted twice; a **sync errors screen**
+  shows what failed and lets the office retry. Respect the QuickBooks **closing date** (no changes to closed periods).
+- Intuit App Partner Program: writing to QuickBooks (Core) is free; reading (CorePlus) is metered, so use **webhooks,
+  not polling**. Intuit reviews the app before it can go live. The owner needs an Intuit developer account.
+- This cloud session can't reach Intuit's servers yet (network allow-list).
+
 ## Open decisions
+
+- **QuickBooks Online (Phase 4):** (1) which system is the master for each kind of record (customers, suppliers,
+  items, invoices, payments); (2) inventory kept only in WorkingMan, sent to QuickBooks as non-inventory items
+  (suggested); (3) QuickBooks calculates sales tax (suggested); (4) who numbers invoices, WorkingMan or QuickBooks.
 
 - **Database hosting for one database per customer:** how many customer databases share a server, which
   provider/plan, backup schedule and retention, and whether any customer can buy a server of their own.
@@ -557,4 +592,6 @@ Online customers, invoices and items later.
 | 2026-12-11 | Labor is recorded only on the shop floor screen (not the job page). Operators choose Setup or Production. Owner said yes to five shop floor rules: (1) on stopping setup the operator ticks "Setup 100% complete" or leaves it to finish later; production can't start until setup is done, unless the step has no planned setup; (2) each entry records good and scrap pieces; scrap needs a reason (setup piece, machining error, material defect, other + note); a quality non-conformance / corrective action section comes later; (3) the first step may go over the job quantity after a "you're over by X" confirmation; later steps can't report more good pieces than came out of the step before; (4) a step can be completed short; the next step then expects the lower count and the job shows a red "Short X pcs" flag; (5) only Admin and Office can undo a finished step or correct a time entry. |
 | 2026-12-11 | Time tracking (built while the owner slept, from the rules already approved): time entries are per job step and per employee, identified by badge + PIN at the tablet; managers can stop someone's entry without the PIN. Entries use the first pay class (Regular) until corrected. Job cost summary compares the planned cost (all-in rates) with actual labor + machine, material and outside cost; outside actual = planned until vendor bills are linked. |
 | 2026-12-11 | **Every customer company gets its own database** (owner decision). A central control database holds logins, memberships, which database each company uses, and billing. Built as a platform piece before selling (Phase 3); until then the shared database stays, and new work follows "Building for one database per customer". Hosting cost and layout (how many customer databases per server) to be checked with the owner before buying. |
+| 2026-12-11 | Part revisions (owner: "go with your recommendations"): a new revision is a **Draft** (editable, unusable) until "Make active"; the old one then becomes **Inactive** (read-only). Assemblies using an inactive component revision get a warning with a one-click switch, never an automatic switch. Old-revision stock is a warning, not a block. |
+| 2026-12-11 | QuickBooks Online: each customer connects its own QuickBooks company through one WorkingMan Intuit app; tokens live in the customer's database; built with invoicing in Phase 4. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

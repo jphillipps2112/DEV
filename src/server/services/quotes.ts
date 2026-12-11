@@ -9,7 +9,7 @@ import { decimalField, optionalDateField, optionalText } from "./validation";
 import { priceQuantity, type QuantityPrice } from "./quote-pricing";
 import { withNextNumber } from "./numbering";
 import { defaultMarkupPercent } from "./company";
-import { partFitsCustomer, partLabel } from "./parts";
+import { assertUsableRevision, partFitsCustomer, partLabel } from "./parts";
 import { explodePart } from "./bom";
 
 type Ctx = Pick<AuthContext, "companyId" | "userId" | "role">;
@@ -255,6 +255,7 @@ export async function addLine(ctx: Ctx, quoteId: string, partId: string, opts: {
   if (part.type !== "MANUFACTURED") throw new UserFacingError("Only manufactured parts can be quoted.");
   if (!partFitsCustomer(part, quote.customerId)) throw new UserFacingError("That part belongs to a different customer.");
   if (!part.active) throw new UserFacingError("That part is archived.");
+  await assertUsableRevision(ctx, part);
   const copy = opts.copyStructure !== false;
   const routing = copy
     ? await db.partOperation.findMany({ where: { partId }, include: { workCenter: true }, orderBy: { sequence: "asc" } })
