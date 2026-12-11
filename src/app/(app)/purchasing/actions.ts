@@ -48,7 +48,9 @@ export async function createPurchaseOrderAction(_p: FormState, fd: FormData): Pr
     throw e;
   }
   revalidatePath("/purchasing");
-  redirect(`/purchasing/${id}`);
+  // From a part's "Create purchase order": the part is picked in the add-line row.
+  const partId = String(fd.get("partId") ?? "");
+  redirect(partId ? `/purchasing/${id}?part=${encodeURIComponent(partId)}` : `/purchasing/${id}`);
 }
 
 export async function updatePurchaseOrderAction(id: string, _p: FormState, fd: FormData) {

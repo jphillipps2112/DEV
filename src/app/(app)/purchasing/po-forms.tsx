@@ -12,12 +12,13 @@ import {
 
 const link = "text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal";
 
-export function NewPoForm({ suppliers, defaultSupplier }: { suppliers: { value: string; label: string }[]; defaultSupplier?: string }) {
+export function NewPoForm({ suppliers, defaultSupplier, partId }: { suppliers: { value: string; label: string }[]; defaultSupplier?: string; partId?: string }) {
   const [state, action, pending] = useActionState(createPurchaseOrderAction, undefined);
   const err = (k: string) => state?.fields?.[k];
   return (
     <form action={action} className="space-y-4 rounded-lg border border-slate-200 bg-white p-5">
       <FormError message={state?.fields ? undefined : state?.error} />
+      {partId && <input type="hidden" name="partId" value={partId} />}
       <SelectField label="Supplier" name="supplierId" defaultValue={defaultSupplier ?? ""} error={err("supplierId")}
         options={[{ value: "", label: "Choose a supplier…" }, ...suppliers]} />
       <p className="-mt-2 text-sm"><Link href="/suppliers/new?then=po" className={link}>New supplier</Link></p>
@@ -47,20 +48,20 @@ export type PoPartOption = { id: string; label: string; unit: string; price: str
 const TYPED = "__typed";
 
 /** The "add a line" row at the bottom of the PO grid (drafts). */
-export function PoAddRow({ id, parts, jobs }: { id: string; parts: PoPartOption[]; jobs: { value: string; label: string }[] }) {
+export function PoAddRow({ id, parts, jobs, defaultPart }: { id: string; parts: PoPartOption[]; jobs: { value: string; label: string }[]; defaultPart?: string }) {
   return (
     <AddRow
       action={addPoLineAction.bind(null, id)}
       testId="add-po-line"
       note="Pick a part (it goes into stock) or “Something else” and type it in. A job is optional; blank “for the job” = the whole line, the rest goes to stock."
-      cells={() => <PoAddCells parts={parts} jobs={jobs} />}
+      cells={() => <PoAddCells parts={parts} jobs={jobs} defaultPart={defaultPart} />}
     />
   );
 }
 
 // Its own component so the add row starts fresh after each line is added.
-function PoAddCells({ parts, jobs }: { parts: PoPartOption[]; jobs: { value: string; label: string }[] }) {
-  const [pick, setPick] = useState(parts.length ? "" : TYPED);
+function PoAddCells({ parts, jobs, defaultPart }: { parts: PoPartOption[]; jobs: { value: string; label: string }[]; defaultPart?: string }) {
+  const [pick, setPick] = useState(defaultPart && parts.some((p) => p.id === defaultPart) ? defaultPart : parts.length ? "" : TYPED);
   const chosen = parts.find((p) => p.id === pick);
   const typed = pick === TYPED;
   return (

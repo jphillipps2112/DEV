@@ -17,10 +17,11 @@ export const metadata = { title: "Purchase order — WorkingMan ERP" };
 const link = "text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal";
 const fmt = (d: Date | null) => (d ? d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "—");
 
-export default async function PurchaseOrderPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PurchaseOrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ part?: string }> }) {
   const auth = await requireAuth();
   if (!hasRole(auth, "ADMIN", "OFFICE")) return <NoAccess />;
   const { id } = await params;
+  const { part: startPart } = await searchParams;
   let po;
   try {
     po = await getPurchaseOrder(auth, id);
@@ -165,6 +166,7 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
           {draft && (
             <PoAddRow
               id={po.id}
+              defaultPart={startPart}
               parts={parts.map((p) => ({
                 id: p.id,
                 label: `${partLabel(p)} — ${p.description}`,

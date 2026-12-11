@@ -23,10 +23,11 @@ const link = "text-charcoal underline decoration-steel/50 underline-offset-2 hov
 const dateValue = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
 const fmt = (d: Date | null) => (d ? d.toLocaleDateString("en-US", { timeZone: "UTC" }) : "—");
 
-export default async function SalesOrderPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function SalesOrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ part?: string }> }) {
   const auth = await requireAuth();
   if (!hasRole(auth, "ADMIN", "OFFICE")) return <NoAccess />;
   const { id } = await params;
+  const { part: startPart } = await searchParams;
   let o;
   try {
     o = await getSalesOrder(auth, id);
@@ -217,7 +218,7 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
               />
             );
           })}
-          {open && <SoAddRow id={o.id} parts={parts.map((p) => ({ value: p.id, label: `${partLabel(p)} — ${p.description}` }))} />}
+          {open && <SoAddRow id={o.id} defaultPart={startPart} parts={parts.map((p) => ({ value: p.id, label: `${partLabel(p)} — ${p.description}` }))} />}
         </LineGrid>
       </section>
     </div>

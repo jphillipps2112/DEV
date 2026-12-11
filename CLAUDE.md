@@ -729,6 +729,13 @@ Online customers, invoices and items later.
   that matches shows all its lines, otherwise only matching lines); "Make job" opens the same release form as on the order
   and goes straight to the new job. "Quick job for a repeat order" (the old New job form) stays below. Services
   `releaseAllLines` and `linesToRelease` in `services/sales-orders.ts`. 320 logic + 59 browser tests.
+- **Part screen buttons** (branch `so-from-quote`, piece 3 of "start from either end"). An active part (active revision,
+  not archived) has **Create quote**, **Create sales order** and **Create stock job** (manufactured parts) and **Create purchase
+  order** (any part; purchase order lines already took made parts). Each opens the usual new form with the part named at the
+  top: a customer's part offers only that customer; a shop part asks for one. Create quote puts the part on as the first line
+  (routing and materials copied; checked before the quote is made, `assertQuotablePart`). Create sales order and Create
+  purchase order (choose the supplier) open the new record with the part already picked in its add-line row, ready for
+  quantity and price. Create stock job opens "New stock job" with Stock only and the part chosen. 321 logic + 60 browser tests.
 - **Quotes vs engineering (owner 2026-12-11, "Quote copy + send back")**: a quote line holds its **own editable copy** of
   the part's routing, outside services and materials; editing it never changes the part master. A changed line shows
   "differs from part master". After a quote is won, **"Update part master from this quote"** makes a new **draft
@@ -916,4 +923,5 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | Product class: a company list kept by Admin + Office; switched off, never deleted; replaces Material on screens and printouts (old text kept, hidden). Quote add buttons QUICK QUOTE + PART SEARCH next (owner). |
 | 2026-12-11 | Quotes: QUICK QUOTE (freeform with quantity + price) and PART SEARCH (word search, filters, keyboard, several at once) replace the add row's drop-down (owner). Sales orders and jobs keep their drop-downs for now; the same search can be added there. |
 | 2026-12-11 | Start from either end (owner): quote ↔ sales order, sales order ↔ job, part and supplier screen buttons; part type becomes "how we usually get it", so manufactured parts can be bought and purchased parts made. Order: see the plan above. |
+| 2026-12-11 | Part screen buttons open the normal new-record forms with the part filled in, rather than one-click records: quantities, prices, customer and supplier are still typed by a person. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

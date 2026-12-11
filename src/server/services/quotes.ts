@@ -354,15 +354,22 @@ async function nextSortOrder(db: ReturnType<typeof tenantDb>, quoteId: string) {
  * and its bill of materials becomes the line's materials list (purchased parts, all levels, editable on the
  * quote); the material cost per piece is that list's total.
  */
+/** Can this part go on a quote for this customer? Throws the reason if not. */
+export async function assertQuotablePart(ctx: Ctx, partId: string, customerId: string) {
+  requireRole(ctx, ...CAN_USE);
+  const part = await tenantDb(ctx.companyId).part.findFirst({ where: { id: partId } });
+  if (!part) throw new UserFacingError("Part not found.");
+  if (part.type !== "MANUFACTURED") throw new UserFacingError("Only manufactured parts can be quoted.");
+  if (!partFitsCustomer(part, customerId)) throw new UserFacingError("That part belongs to a different customer.");
+  if (!part.active) throw new UserFacingError("That part is archived.");
+  await assertUsableRevision(ctx, part);
+  return part;
+}
+
 export async function addLine(ctx: Ctx, quoteId: string, partId: string, opts: { copyStructure?: boolean } = {}) {
   const quote = await getDraftQuote(ctx, quoteId);
   const db = tenantDb(ctx.companyId);
-  const part = await db.part.findFirst({ where: { id: partId } });
-  if (!part) throw new UserFacingError("Part not found.");
-  if (part.type !== "MANUFACTURED") throw new UserFacingError("Only manufactured parts can be quoted.");
-  if (!partFitsCustomer(part, quote.customerId)) throw new UserFacingError("That part belongs to a different customer.");
-  if (!part.active) throw new UserFacingError("That part is archived.");
-  await assertUsableRevision(ctx, part);
+  await assertQuotablePart(ctx, partId, quote.customerId);
   const copy = opts.copyStructure !== false;
   const routing = copy
     ? await db.partOperation.findMany({ where: { partId }, include: { workCenter: true }, orderBy: { sequence: "asc" } })

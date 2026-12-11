@@ -19,11 +19,12 @@ const link = "text-charcoal underline decoration-steel/50 underline-offset-2 hov
 export default async function NewJobPage({
   searchParams,
 }: {
-  searchParams: Promise<{ customer?: string; part?: string; q?: string }>;
+  searchParams: Promise<{ customer?: string; part?: string; q?: string; for?: string }>;
 }) {
   const auth = await requireAuth();
   if (!hasRole(auth, "ADMIN", "OFFICE")) return <NoAccess />;
-  const { customer, part, q = "" } = await searchParams;
+  const { customer, part, q = "", for: forWhat } = await searchParams;
+  const forStock = forWhat === "stock";
   const [customers, parts, waiting] = await Promise.all([
     listCustomers(auth),
     listParts(auth, { type: "MANUFACTURED", usableOnly: true }),
@@ -32,7 +33,8 @@ export default async function NewJobPage({
   const assemblies = await assemblyPartIds(auth, [...parts.map((p) => p.id), ...waiting.flatMap((w) => (w.line.partId ? [w.line.partId] : []))]);
   return (
     <div className="space-y-6">
-      <PageHeader title="New job" />
+      <PageHeader title={forStock ? "New stock job" : "New job"} />
+      {!forStock && (
       <RecordSection
         title="From a sales order"
         testId="from-sales-order"
@@ -104,14 +106,18 @@ export default async function NewJobPage({
           </table>
         </div>
       </RecordSection>
+      )}
 
-      <RecordSection title="Quick job for a repeat order" hint="Also writes a one-line sales order behind the job.">
+      <RecordSection
+        title={forStock ? "Make it for stock" : "Quick job for a repeat order"}
+        hint={forStock ? "No customer and no price; finished pieces go into stock at the job's actual cost." : "Also writes a one-line sales order behind the job."}
+      >
       <div className="max-w-xl">
-      {customers.length === 0 ? (
+      {customers.length === 0 && !forStock ? (
         <p><Link href="/customers/new?then=job" className={link}>Add a customer first.</Link></p>
       ) : (
         <NewJobForm
-          key={`${customer ?? ""}|${part ?? ""}`}
+          key={`${customer ?? ""}|${part ?? ""}|${forStock}`}
           customers={customers.map((c) => ({ id: c.id, name: c.name }))}
           parts={parts.map((p) => ({
             id: p.id,
@@ -120,7 +126,7 @@ export default async function NewJobPage({
             hasRouting: p._count.operations > 0,
             isAssembly: assemblies.has(p.id),
           }))}
-          initial={{ customerId: customer, partId: part }}
+          initial={{ customerId: customer, partId: part, forStock }}
         />
       )}
       </div>

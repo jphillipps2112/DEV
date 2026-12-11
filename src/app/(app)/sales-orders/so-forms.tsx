@@ -15,12 +15,13 @@ type Option = { value: string; label: string };
 const link = "text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal";
 const dateValue = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString().slice(0, 10) : "");
 
-export function NewSalesOrderForm({ customers, customerId }: { customers: Option[]; customerId?: string }) {
+export function NewSalesOrderForm({ customers, customerId, partId }: { customers: Option[]; customerId?: string; partId?: string }) {
   const [state, action, pending] = useActionState(createSalesOrderAction, undefined);
   const err = (k: string) => state?.fields?.[k];
   return (
     <form action={action} className="space-y-4 rounded-lg border border-slate-200 bg-white p-5">
       <FormError message={state?.error} />
+      {partId && <input type="hidden" name="partId" value={partId} />}
       <div className="space-y-1">
         <SelectField label="Customer" name="customerId" defaultValue={customerId ?? ""} error={err("customerId")}
           options={[{ value: "", label: "Choose a customer…" }, ...customers]} />
@@ -40,19 +41,19 @@ export function NewSalesOrderForm({ customers, customerId }: { customers: Option
 const QUICK = "__quick";
 
 /** The "add a line" row at the bottom of the order's grid. */
-export function SoAddRow({ id, parts }: { id: string; parts: Option[] }) {
+export function SoAddRow({ id, parts, defaultPart }: { id: string; parts: Option[]; defaultPart?: string }) {
   return (
     <AddRow
       action={addSalesOrderLineAction.bind(null, id)}
       testId="so-add-line"
       note="Pick a part or “Quick item” and type it in. Leave the dates blank to use the order’s dates."
-      cells={() => <SoAddCells parts={parts} />}
+      cells={() => <SoAddCells parts={parts} defaultPart={defaultPart} />}
     />
   );
 }
 
-function SoAddCells({ parts }: { parts: Option[] }) {
-  const [pick, setPick] = useState(parts.length ? "" : QUICK);
+function SoAddCells({ parts, defaultPart }: { parts: Option[]; defaultPart?: string }) {
+  const [pick, setPick] = useState(defaultPart && parts.some((p) => p.value === defaultPart) ? defaultPart : parts.length ? "" : QUICK);
   const quick = pick === QUICK;
   return (
     <>
