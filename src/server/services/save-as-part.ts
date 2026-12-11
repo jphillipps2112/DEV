@@ -10,8 +10,8 @@ import { getDraftLine } from "./quotes";
 
 /**
  * Turns a freeform quote line or job into a real part record. The line's or job's steps become
- * the part's standard routing, and the line or job then points at the new part. The part's bill
- * of materials is added afterwards on the part page.
+ * the part's standard routing, and the line or job then points at the new part. A job's materials
+ * that are parts become the bill of materials; otherwise the BOM is added on the part page.
  */
 
 type Ctx = Pick<AuthContext, "companyId" | "userId" | "role">;
@@ -110,14 +110,43 @@ export async function saveQuoteLineAsPart(ctx: Ctx, lineId: string, input: z.inp
   return part;
 }
 
-/** Freeform job → part record, so the next order can be a repeat of a real part. */
+/**
+ * Freeform job → part record, so the next order can be a repeat of a real part. Its steps become
+ * the routing and materials picked from parts become the bill of materials (typed-in materials
+ * have no part record, so they are left off).
+ */
 export async function saveJobAsPart(ctx: Ctx, jobId: string, input: z.input<typeof saveAsPartSchema>) {
   requireRole(ctx, "ADMIN", "OFFICE");
   const db = tenantDb(ctx.companyId);
-  const job = await db.job.findFirst({ where: { id: jobId }, include: { operations: { orderBy: { sequence: "asc" } } } });
+  const job = await db.job.findFirst({
+    where: { id: jobId },
+    include: { operations: { orderBy: { sequence: "asc" } }, materials: { orderBy: { sequence: "asc" } } },
+  });
   if (!job) throw new UserFacingError("Job not found.");
   if (job.partId) throw new UserFacingError("This job is already for a part record.");
-  const part = await makePart(ctx, job.customerId, input, job.operations);
+  const part = await makePart(
+    ctx,
+    job.customerId,
+    input,
+    job.operations.map((o) => ({ ...o, costPerPiece: o.outsideCostPerPiece, lotCharge: o.outsideLotCharge })),
+  );
+  // One BOM row per component part; the same part listed twice is added together.
+  const perComponent = new Map<string, Prisma.Decimal>();
+  for (const m of job.materials) {
+    if (!m.partId) continue;
+    perComponent.set(m.partId, (perComponent.get(m.partId) ?? new Prisma.Decimal(0)).add(m.quantityPer));
+  }
+  if (perComponent.size) {
+    await db.bomLine.createMany({
+      data: [...perComponent].map(([componentPartId, quantityPer], i) => ({
+        companyId: ctx.companyId,
+        parentPartId: part.id,
+        componentPartId,
+        sequence: (i + 1) * 10,
+        quantityPer,
+      })),
+    });
+  }
   await db.job.update({
     where: { id: jobId },
     data: { partId: part.id, freeformNumber: null, freeformDescription: null },

@@ -1,5 +1,5 @@
 import { requireAuth } from "@/server/auth/current";
-import { getJob, jobNumberLabel } from "@/server/services/jobs";
+import { getJob } from "@/server/services/jobs";
 import { partLabel } from "@/server/services/parts";
 import { UserFacingError } from "@/server/services/errors";
 import { PrintButton } from "../../../print-button";
@@ -29,7 +29,7 @@ export default async function TravelerPage({ params }: { params: Promise<{ id: s
       <header className="flex items-start justify-between border-b-2 border-slate-800 pb-3">
         <div>
           <p className="text-sm text-slate-600">{letterhead.name} · Job traveler</p>
-          <p className="text-4xl font-bold" data-testid="traveler-job">{jobNumberLabel(job.number)}</p>
+          <p className="text-4xl font-bold" data-testid="traveler-job">{job.label}</p>
         </div>
         <div className="text-right">
           <p className="text-lg font-semibold">Due {fmt(job.dueDate)}</p>
@@ -42,6 +42,7 @@ export default async function TravelerPage({ params }: { params: Promise<{ id: s
         <dt className="font-semibold">Material</dt><dd>{job.part.material ?? "—"}</dd>
         <dt className="font-semibold">Customer</dt><dd>{job.customer.name}</dd>
         <dt className="font-semibold">Customer PO</dt><dd>{job.customerPo ?? "—"}</dd>
+        {job.parentJob && (<><dt className="font-semibold">Sub-job of</dt><dd>{job.parentJob.label}</dd></>)}
       </dl>
       {job.notes && <p className="whitespace-pre-line rounded border border-slate-400 p-2"><span className="font-semibold">Notes: </span>{job.notes}</p>}
       <table className="w-full border-collapse text-left">
@@ -57,7 +58,7 @@ export default async function TravelerPage({ params }: { params: Promise<{ id: s
             <tr key={o.id} data-testid="traveler-step">
               <td className={cell}>{o.sequence}</td>
               <td className={cell}>{o.kind === "OUTSIDE" ? `Outside${o.vendor ? `: ${o.vendor}` : ""}` : o.workCenter?.name}</td>
-              <td className={cell}>{o.description ?? ""}</td>
+              <td className={cell}>{o.description ?? ""}{o.forPart ? ` (for ${o.forPart})` : ""}</td>
               <td className={`${cell} text-right`}>{o.kind === "OUTSIDE" ? "" : o.setupHours}</td>
               <td className={`${cell} text-right`}>{o.kind === "OUTSIDE" ? "" : o.runMinutesPerPiece}</td>
               <td className={cell} /><td className={cell} /><td className={cell} />
@@ -65,6 +66,33 @@ export default async function TravelerPage({ params }: { params: Promise<{ id: s
           ))}
         </tbody>
       </table>
+      {job.materials.length > 0 && (
+        <table className="w-full border-collapse text-left" data-testid="traveler-materials">
+          <thead className="bg-slate-100">
+            <tr>
+              <th className={cell}>Material</th><th className={`${cell} text-right`}>Per piece</th>
+              <th className={`${cell} text-right`}>Total needed</th><th className={`${cell} w-28`}>Issued</th>
+            </tr>
+          </thead>
+          <tbody>
+            {job.materials.map((m) => (
+              <tr key={m.id}>
+                <td className={cell}>
+                  {m.description}
+                  {m.forPart ? ` (for ${m.forPart})` : ""}
+                  {m.notes ? ` · ${m.notes}` : ""}
+                </td>
+                <td className={`${cell} text-right`}>{m.quantityPer} {m.unit}</td>
+                <td className={`${cell} text-right`}>{m.required} {m.unit}</td>
+                <td className={cell} />
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {job.subJobs.length > 0 && (
+        <p>Sub-jobs: {job.subJobs.map((s) => `${s.label} (${partLabel(s.part)} × ${s.quantity})`).join(", ")}</p>
+      )}
       <PrintFooter letterhead={letterhead} />
     </div>
   );

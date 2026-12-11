@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { requireAuth } from "@/server/auth/current";
 import { getDashboard } from "@/server/services/dashboard";
-import { jobNumberLabel, type JobView } from "@/server/services/jobs";
+import { type JobView } from "@/server/services/jobs";
 import { partLabel } from "@/server/services/parts";
 import { quoteNumberLabel } from "@/server/services/quotes";
 import { formatMoney } from "@/lib/money";
@@ -45,7 +45,7 @@ function JobList({ jobs, empty }: { jobs: JobView[]; empty: string }) {
       {jobs.slice(0, MAX_ROWS).map((j) => (
         <li key={j.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
           <span>
-            <Link href={`/jobs/${j.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{jobNumberLabel(j.number)}</Link>{" "}
+            <Link href={`/jobs/${j.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{j.label}</Link>{" "}
             {partLabel(j.part)} · {j.customer.name} · Qty {j.quantity.toLocaleString("en-US")}
           </span>
           <span className="flex items-center gap-2 text-slate-600">
@@ -108,7 +108,7 @@ export default async function DashboardPage() {
                   {o.readyToShip.slice(0, MAX_ROWS).map((j) => (
                     <li key={j.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                       <span>
-                        <Link href={`/jobs/${j.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{jobNumberLabel(j.number)}</Link>{" "}
+                        <Link href={`/jobs/${j.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{j.label}</Link>{" "}
                         {partLabel(j.part)} · {j.customer.name} · Due {fmtDue(j.dueDate)}
                       </span>
                       <Link href={`/shipments/new?job=${j.id}`} className="rounded-md border border-slate-300 px-3 py-1 hover:bg-slate-100">Ship</Link>

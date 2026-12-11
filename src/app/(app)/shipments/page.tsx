@@ -44,7 +44,7 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
                   </td>
                   <td className="px-4 py-2">{fmtDue(s.shipDate)}</td>
                   <td className="px-4 py-2">{s.customer.name}</td>
-                  <td className="px-4 py-2">{s.jobs.map(jobNumberLabel).join(", ")}</td>
+                  <td className="px-4 py-2">{s.jobs.map((n) => jobNumberLabel(n)).join(", ")}</td>
                   <td className="px-4 py-2 text-right tabular-nums">{s.pieces.toLocaleString("en-US")}</td>
                   <td className="px-4 py-2">{[s.carrier, s.trackingNumber].filter(Boolean).join(" · ") || "—"}</td>
                 </tr>

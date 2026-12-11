@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
-import { getJob, jobNumberLabel } from "@/server/services/jobs";
-import { partLabel } from "@/server/services/parts";
+import { getJob } from "@/server/services/jobs";
+import { listParts, partLabel } from "@/server/services/parts";
 import { quoteNumberLabel } from "@/server/services/quotes";
 import { listWorkCenters } from "@/server/services/work-centers";
 import { UserFacingError } from "@/server/services/errors";
@@ -10,6 +10,7 @@ import { formatMoney } from "@/lib/money";
 import { fmtDue, JobStatusBadge, LateBadge } from "../job-badges";
 import { AddStepForm, JobDetailsForm, JobStatusButtons, RemoveStepButton } from "./job-editor";
 import { FreeformJobTools } from "./freeform-job-tools";
+import { AddMaterialForm, RemoveMaterialButton } from "./job-materials";
 import { StepControls } from "../../shop-floor/step-controls";
 import { STEP_STATUS_LABELS, suggestedQuantity } from "@/server/services/shop-floor";
 import { shipmentNumberLabel, shipmentsForJob } from "@/server/services/shipping";
@@ -31,8 +32,13 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   }
   const canManage = hasRole(auth, "ADMIN", "OFFICE");
   const changeable = canManage && job.status !== "SHIPPED" && job.status !== "CANCELLED";
-  const [workCenters, shipping] = await Promise.all([changeable ? listWorkCenters(auth) : [], shipmentsForJob(auth, job.id)]);
-  const canShip = canManage && ["OPEN", "IN_PROGRESS", "COMPLETE"].includes(job.status);
+  const [workCenters, shipping, parts] = await Promise.all([
+    changeable ? listWorkCenters(auth) : [],
+    shipmentsForJob(auth, job.id),
+    changeable ? listParts(auth) : [],
+  ]);
+  const isSubJob = job.parentJob !== null;
+  const canShip = canManage && !isSubJob && ["OPEN", "IN_PROGRESS", "COMPLETE"].includes(job.status);
   // Anyone (including Shop Floor) can work the steps until the job ships or is cancelled.
   const workable = job.status !== "SHIPPED" && job.status !== "CANCELLED";
 
@@ -42,7 +48,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <h1 className="flex flex-wrap items-center gap-3 text-2xl font-semibold">
-            {jobNumberLabel(job.number)} <JobStatusBadge status={job.status} /> {job.late && <LateBadge />}
+            {job.label} <JobStatusBadge status={job.status} /> {job.late && <LateBadge />}
           </h1>
           <p className="flex flex-wrap items-center gap-2 text-lg">
             {job.part.id && canManage ? (
@@ -55,6 +61,9 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           </p>
           <p className="text-slate-600">
             {canManage ? <Link href={`/customers/${job.customer.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{job.customer.name}</Link> : job.customer.name}
+            {job.parentJob && (
+              <> · sub-job of <Link href={`/jobs/${job.parentJob.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal" data-testid="parent-job">{job.parentJob.label}</Link></>
+            )}
             {job.quote && canManage && (
               <> · from <Link href={`/quotes/${job.quote.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{quoteNumberLabel(job.quote.number)}</Link></>
             )}
@@ -113,7 +122,10 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                     <td className="px-4 py-2">
                       {o.kind === "OUTSIDE" ? <>Outside{o.vendor ? `: ${o.vendor}` : ""}</> : o.workCenter?.name}
                     </td>
-                    <td className="px-4 py-2">{o.description ?? "—"}</td>
+                    <td className="px-4 py-2">
+                      {o.description ?? "—"}
+                      {o.forPart && <span className="block text-xs text-slate-500">for {o.forPart}</span>}
+                    </td>
                     <td className="px-4 py-2 text-right tabular-nums">{o.kind === "OUTSIDE" ? "—" : o.setupHours}</td>
                     <td className="px-4 py-2 text-right tabular-nums">{o.kind === "OUTSIDE" ? "—" : o.runMinutesPerPiece}</td>
                     <td className="px-4 py-2">
@@ -145,6 +157,112 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
         )}
       </section>
 
+      <section className="space-y-3" data-testid="job-materials">
+        <h2 className="text-lg font-semibold">Materials</h2>
+        {job.materials.length === 0 ? (
+          <p className="text-slate-600">No materials listed.</p>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-slate-600">
+                <tr>
+                  <th className="px-4 py-2 font-medium">Material</th>
+                  <th className="px-4 py-2 text-right font-medium">Per piece</th>
+                  <th className="px-4 py-2 text-right font-medium">For {job.quantity.toLocaleString("en-US")} pcs</th>
+                  {canManage && <th className="px-4 py-2 text-right font-medium">Unit cost</th>}
+                  {changeable && <th className="px-4 py-2" />}
+                </tr>
+              </thead>
+              <tbody>
+                {job.materials.map((m) => (
+                  <tr key={m.id} className="border-t border-slate-100" data-testid="job-material-row">
+                    <td className="px-4 py-2">
+                      {m.description}
+                      {m.forPart && <span className="block text-xs text-slate-500">for {m.forPart}</span>}
+                      {m.notes && <span className="block text-xs text-slate-500">{m.notes}</span>}
+                    </td>
+                    <td className="px-4 py-2 text-right tabular-nums">{m.quantityPer} {m.unit}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{m.required} {m.unit}</td>
+                    {canManage && (
+                      <td className="px-4 py-2 text-right tabular-nums">
+                        {m.madeInHouse ? "made in house" : m.unitCost !== null ? `$${m.unitCost}/${m.unit}` : "—"}
+                      </td>
+                    )}
+                    {changeable && <td className="px-4 py-2 text-right"><RemoveMaterialButton jobId={job.id} materialId={m.id} /></td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {changeable && (
+          <AddMaterialForm
+            jobId={job.id}
+            parts={parts.map((p) => ({ id: p.id, label: `${partLabel(p)} — ${p.description}`, unit: p.stockUnit }))}
+          />
+        )}
+      </section>
+
+      {job.subJobs.length > 0 && (
+        <section className="space-y-3" data-testid="sub-jobs">
+          <h2 className="text-lg font-semibold">Sub-jobs</h2>
+          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-slate-600">
+                <tr>
+                  <th className="px-4 py-2 font-medium">Job</th>
+                  <th className="px-4 py-2 font-medium">Part</th>
+                  <th className="px-4 py-2 text-right font-medium">Qty</th>
+                  <th className="px-4 py-2 font-medium">Status</th>
+                  <th className="px-4 py-2 font-medium">Steps done</th>
+                  {canManage && <th className="px-4 py-2 text-right font-medium">Planned cost</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {job.subJobs.map((s) => (
+                  <tr key={s.id} className="border-t border-slate-100" data-testid="sub-job-row">
+                    <td className="px-4 py-2"><Link href={`/jobs/${s.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{s.label}</Link></td>
+                    <td className="px-4 py-2">{partLabel(s.part)} — {s.part.description}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{s.quantity.toLocaleString("en-US")}</td>
+                    <td className="px-4 py-2"><JobStatusBadge status={s.status} /></td>
+                    <td className="px-4 py-2">{s.stepsDone} of {s.steps}</td>
+                    {canManage && <td className="px-4 py-2 text-right tabular-nums">{formatMoney(s.plannedTotal!)}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {job.plannedCost && (
+        <section className="space-y-2 rounded-lg border border-slate-200 bg-white p-5" data-testid="planned-cost">
+          <h2 className="text-lg font-semibold">Planned cost</h2>
+          <dl className="grid gap-3 sm:grid-cols-5">
+            <div><dt className="text-sm text-slate-500">Labor</dt><dd className="tabular-nums">{formatMoney(job.plannedCost.labor)}</dd></div>
+            <div><dt className="text-sm text-slate-500">Outside</dt><dd className="tabular-nums">{formatMoney(job.plannedCost.outside)}</dd></div>
+            <div><dt className="text-sm text-slate-500">Material</dt><dd className="tabular-nums">{formatMoney(job.plannedCost.material)}</dd></div>
+            <div><dt className="text-sm text-slate-500">This job</dt><dd className="font-semibold tabular-nums">{formatMoney(job.plannedCost.total)}</dd></div>
+            <div><dt className="text-sm text-slate-500">Per piece</dt><dd className="tabular-nums">{formatMoney(job.plannedCost.perPiece)}</dd></div>
+          </dl>
+          {job.plannedRollUp && (
+            <p data-testid="planned-rollup">
+              With sub-jobs: <span className="font-semibold">{formatMoney(job.plannedRollUp)}</span>
+              {job.total && <span className="text-slate-600"> · price {formatMoney(job.total)}</span>}
+            </p>
+          )}
+          {job.plannedCost.missing > 0 && (
+            <p className="text-sm text-amber-700">
+              {job.plannedCost.missing} {job.plannedCost.missing === 1 ? "item has" : "items have"} no rate or cost, so this is low.
+            </p>
+          )}
+          <p className="text-xs text-slate-500">Planned from the steps and materials at the rates when they were added. Actual cost tracking comes later.</p>
+        </section>
+      )}
+
+      {isSubJob ? (
+        <p className="text-sm text-slate-600">This sub-job ships as part of {job.parentJob!.label}.</p>
+      ) : (
       <section className="space-y-3" data-testid="job-shipping">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">
@@ -172,6 +290,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           </ul>
         )}
       </section>
+      )}
 
       {changeable ? (
         <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-5">

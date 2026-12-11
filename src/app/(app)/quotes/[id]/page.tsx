@@ -12,6 +12,7 @@ import { HeaderForm, LineCard, StatusButtons } from "./quote-editor";
 import { AddLineForm } from "./add-line";
 import { itemOf } from "@/lib/items";
 import { ConvertQuoteForm } from "./convert-form";
+import { assemblyPartIds } from "@/server/services/job-plan";
 import { jobNumberLabel, jobsForQuote } from "@/server/services/jobs";
 
 export const metadata = { title: "Quote — WorkingMan ERP" };
@@ -35,6 +36,8 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
   }
   const editable = quote.status === "DRAFT";
   const jobs = quote.status === "WON" ? await jobsForQuote(auth, quote.id) : [];
+  const assemblies =
+    quote.status === "WON" ? await assemblyPartIds(auth, quote.lines.flatMap((l) => (l.part.id ? [l.part.id] : []))) : new Set<string>();
   const [parts, workCenters] = editable
     ? await Promise.all([listParts(auth, { customerId: quote.customerId, includeShopParts: true, type: "MANUFACTURED" }), listWorkCenters(auth)])
     : [[], []];
@@ -80,7 +83,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
               {jobs.map((j, i) => (
                 <span key={j.id}>
                   {i > 0 && ", "}
-                  <Link href={`/jobs/${j.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{jobNumberLabel(j.number)}</Link>
+                  <Link href={`/jobs/${j.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{jobNumberLabel(j.number, j.subNumber)}</Link>
                   {` (${partLabel(itemOf(j))} × ${j.quantity})`}
                 </span>
               ))}
@@ -91,6 +94,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
             lines={quote.lines.map((l) => ({
               id: l.id,
               label: l.part.partNumber ? partLabel(l.part) : l.part.description,
+              isAssembly: l.part.id !== null && assemblies.has(l.part.id),
               quantities: l.quantities.map((q) => ({ quantity: q.quantity, unitPrice: q.price.unitPrice })),
             }))}
           />

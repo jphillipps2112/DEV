@@ -5,6 +5,7 @@ import { listCustomers } from "@/server/services/customers";
 import { listParts, partLabel } from "@/server/services/parts";
 import { NoAccess, PageHeader } from "@/components/ui";
 import { NewJobForm } from "./new-job-form";
+import { assemblyPartIds } from "@/server/services/job-plan";
 
 export const metadata = { title: "New job — WorkingMan ERP" };
 
@@ -19,6 +20,7 @@ export default async function NewJobPage({
   if (!hasRole(auth, "ADMIN", "OFFICE")) return <NoAccess />;
   const { customer, part } = await searchParams;
   const [customers, parts] = await Promise.all([listCustomers(auth), listParts(auth, { type: "MANUFACTURED" })]);
+  const assemblies = await assemblyPartIds(auth, parts.map((p) => p.id));
   return (
     <div className="max-w-xl space-y-5">
       <PageHeader title="New job" />
@@ -36,6 +38,7 @@ export default async function NewJobPage({
             customerId: p.customerId,
             label: `${partLabel(p)} — ${p.description}`,
             hasRouting: p._count.operations > 0,
+            isAssembly: assemblies.has(p.id),
           }))}
           initial={{ customerId: customer, partId: part }}
         />

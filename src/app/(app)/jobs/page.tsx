@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { JobStatus } from "@/generated/prisma/client";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
-import { jobNumberLabel, listJobs } from "@/server/services/jobs";
+import { listJobs } from "@/server/services/jobs";
 import { partLabel } from "@/server/services/parts";
 import { formatMoney } from "@/lib/money";
 import { ButtonLink, PageHeader } from "@/components/ui";
@@ -72,7 +72,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
               {rows.map((j) => (
                 <tr key={j.id} className="border-t border-slate-100" data-testid="job-row">
                   <td className="px-4 py-2">
-                    <Link href={`/jobs/${j.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{jobNumberLabel(j.number)}</Link>
+                    <Link href={`/jobs/${j.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{j.label}</Link>
                   </td>
                   <td className={`px-4 py-2 ${j.late ? "font-semibold text-red-700" : ""}`}>
                     {fmtDue(j.dueDate)} {j.late && <LateBadge />}

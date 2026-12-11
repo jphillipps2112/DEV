@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useActionState, useState } from "react";
+import { AssemblyChoice } from "../assembly-choice";
 import { Field, FormError, SelectField, SubmitButton, TextAreaField } from "@/components/form";
 import { createJobAction } from "../actions";
 
-export type JobPartOption = { id: string; customerId: string | null; label: string; hasRouting: boolean };
+export type JobPartOption = { id: string; customerId: string | null; label: string; hasRouting: boolean; isAssembly: boolean };
 type Mode = "part" | "freeform" | "new";
 
 const link = "text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal";
@@ -78,6 +79,7 @@ export function NewJobForm({
               {chosen.hasRouting ? "The part’s routing will be copied in as the job’s steps." : "This part has no routing yet; add steps on the job."}
             </p>
           )}
+          {chosen?.isAssembly && <AssemblyChoice key={chosen.id} name="assemblyMode" />}
         </div>
       )}
       {mode === "freeform" && (
