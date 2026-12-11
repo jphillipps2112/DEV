@@ -465,6 +465,30 @@ type QuotedLine = Prisma.QuoteLineGetPayload<{
   include: { operations: true; outside: true };
 }>;
 
+type QuotedMaterial = Prisma.QuoteMaterialGetPayload<object>;
+
+/**
+ * A job's materials from its quote line's materials list (the quoted quantities and costs). With
+ * `topLevelOnly` (main job of an assembly made with sub-jobs), only material that goes straight into
+ * the top part: the sub-jobs take theirs from the part master.
+ */
+export function quotedMaterials(materials: QuotedMaterial[], topLevelOnly = false): PlanMaterial[] {
+  return [...materials]
+    .sort((a, b) => a.sequence - b.sequence)
+    .filter((m) => !topLevelOnly || m.level === 1)
+    .map((m) => ({
+      partId: m.partId,
+      description: m.description,
+      quantityPer: m.quantityPer,
+      unit: m.unit,
+      unitCost: m.unitCost,
+      forPart: topLevelOnly ? null : m.forPart,
+      madeOnSub: null,
+      sourceOpId: null,
+      issueMethod: m.issueMethod,
+    }));
+}
+
 /** A quote line's steps and outside services, in step order, at the quoted rates and costs. */
 export function quotedSteps(line: QuotedLine): PlanStep[] {
   return [

@@ -13,7 +13,7 @@ import { quoteShipTo } from "./quotes";
 import { assertUsableRevision, partFitsCustomer } from "./parts";
 import { buildJobPlan, type JobPlan } from "./job-plan";
 import {
-  assemblyModeField, createJobsWithOps, jobNumberLabel, planToJob, quantityField, quotedSteps, stockQuantityField, type NewJob,
+  assemblyModeField, createJobsWithOps, jobNumberLabel, planToJob, quantityField, quotedMaterials, quotedSteps, stockQuantityField, type NewJob,
 } from "./jobs";
 import { createOrderRecord, discardOrderRecord, salesOrderLabel } from "./sales-order-core";
 import { chargeViews, lineChargeUpdateSchema, resolveCharge, type lineChargeSchema } from "./misc-charges";
@@ -345,7 +345,7 @@ async function getLine(ctx: Ctx, lineId: string) {
   requireRole(ctx, ...CAN_USE);
   const line = await tenantDb(ctx.companyId).salesOrderLine.findFirst({
     where: { id: lineId },
-    include: { salesOrder: true, quoteLine: { include: { operations: true, outside: true } } },
+    include: { salesOrder: true, quoteLine: { include: { operations: true, outside: true, materials: true } } },
   });
   if (!line) throw new UserFacingError("Order line not found.");
   if (line.salesOrder.status === "CANCELLED") throw new UserFacingError("This sales order is cancelled. Reopen it to change it.");
@@ -409,8 +409,19 @@ async function jobForLine(ctx: Ctx, line: LineForJob, quantity: number, dueDate:
   if (stockQuantity > 0 && !line.partId) throw new UserFacingError("Only part records can be made for stock.");
   let plan: JobPlan = { steps: [], materials: [], subs: [] };
   if (line.quoteLine) {
-    const steps = quotedSteps(line.quoteLine);
+    const q = line.quoteLine;
+    const steps = quotedSteps(q);
     plan = line.partId ? await buildJobPlan(ctx, line.partId, mode ?? "ONE_JOB", steps) : { steps, materials: [], subs: [] };
+    // Lines with their own materials list give the job its materials (older lines: the part's BOM).
+    if (q.materialsListed) {
+      const subJobs = plan.subs.length > 0;
+      plan = {
+        ...plan,
+        materials: subJobs
+          ? [...plan.materials.filter((m) => m.madeOnSub !== null), ...quotedMaterials(q.materials, true)]
+          : quotedMaterials(q.materials),
+      };
+    }
   } else if (line.partId) {
     const part = await tenantDb(ctx.companyId).part.findFirst({ where: { id: line.partId } });
     if (!part?.active) throw new UserFacingError("That part is archived.");

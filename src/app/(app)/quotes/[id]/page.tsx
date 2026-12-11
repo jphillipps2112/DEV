@@ -50,6 +50,9 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
   const [allRates, grid] = await Promise.all([listBillingRates(auth, { includeInactive: true }), billingRateGrid(auth)]);
   const standard = allRates.find((r) => r.isStandard);
   const chargeOptions = editable ? await listMiscCharges(auth) : [];
+  const materialParts = editable
+    ? (await listParts(auth, { type: "PURCHASED", usableOnly: true })).map((p) => ({ id: p.id, label: `${partLabel(p)} — ${p.description}`, unit: p.stockUnit }))
+    : [];
   const quoteRateName = quote.billingRate?.name ?? standard?.name ?? "Standard";
   // Rates that can be picked: those in use, plus any this quote already has.
   const inQuote = new Set([quote.billingRate?.id, ...quote.lines.map((l) => l.billingRate?.id)]);
@@ -238,6 +241,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
               rates={rateOptions}
               quoteRateName={quoteRateName}
               chargeOptions={chargeOptions}
+              materialParts={materialParts}
               note={<NewerRevisionNote newer={line.part.id ? newer.get(line.part.id) : undefined} />}
             />
           ))}

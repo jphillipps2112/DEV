@@ -9,15 +9,18 @@ import type { QuoteLineView } from "@/server/services/quotes";
 import { FreeformLineTools } from "./add-line";
 import { LineCharges } from "@/components/line-charges";
 import { StepAddCells } from "@/components/step-add-cells";
-import { AddInput, AddRow, CellInput, CellSelect, EditableRow, GridSection, LineGrid } from "@/components/line-grid";
+import { AddInput, AddRow, AddSelect, CellInput, CellSelect, EditableRow, GridSection, LineGrid } from "@/components/line-grid";
 import {
   addQuantityAction, addQuoteStepAction, addQuoteLineAction, removeLineAction,
   removeOperationAction, removeOutsideAction, removeQuantityAction, setOverrideAction,
   addQuoteChargeAction, removeQuoteChargeAction, updateQuoteChargeAction,
   setStatusAction, updateLineRowAction, updateOperationAction, updateOutsideAction,
+  addQuoteMaterialAction, copyPartMaterialsAction, dropQuoteMaterialAction, updateQuoteMaterialAction,
 } from "../actions";
 
 type Option = { value: string; label: string };
+/** A purchased part that can go on a line's materials list. */
+export type MaterialPartOption = { id: string; label: string; unit: string };
 const link = "text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal";
 
 // ---------- header ----------
@@ -43,9 +46,10 @@ export const QUOTE_LINE_COLUMNS = [
 
 /** One quote line: a grid row (rate, material, markup) with its steps, services, quantities and charges underneath. */
 export function QuoteLineRow({
-  quoteId, line, number, workCenters, editable, rates, quoteRateName, chargeOptions, note,
+  quoteId, line, number, workCenters, editable, rates, quoteRateName, chargeOptions, note, materialParts,
 }: {
   quoteId: string; line: QuoteLineView; number: number; workCenters: Option[]; editable: boolean; rates: Option[]; quoteRateName: string;
+  materialParts: MaterialPartOption[];
   chargeOptions: { id: string; name: string; defaultAmount: string }[];
   /** e.g. "Rev B is now the active revision". */
   note?: ReactNode;
@@ -60,6 +64,7 @@ export function QuoteLineRow({
       )}
       <Pricing quoteId={quoteId} line={line} editable={editable} />
       <Routing quoteId={quoteId} line={line} workCenters={workCenters} editable={editable} />
+      <Materials quoteId={quoteId} line={line} parts={materialParts} editable={editable} />
       <LineCharges
         editable={editable}
         total={line.chargesTotal}
@@ -104,8 +109,10 @@ export function QuoteLineRow({
               ? <CellSelect label="Billing rate for this line" name="billingRateId" defaultValue={line.billingRate?.id ?? ""} options={rateOptions} className="min-w-40 max-w-56" />
               : (line.billingRate?.name ?? quoteRateName)}
           </td>
-          <td className="px-2 py-1.5 text-right">
-            {editable
+          <td className="px-2 py-1.5 text-right" data-testid="line-material">
+            {line.materialFromList ? (
+              <>{formatMoney(line.materialCostPerPiece)}<span className="block text-xs text-steel">from materials</span></>
+            ) : editable
               ? <CellInput label="Material cost per piece ($)" name="materialCostPerPiece" inputMode="decimal" defaultValue={line.materialCostPerPiece} className="w-24 text-right" />
               : formatMoney(line.materialCostPerPiece)}
           </td>
@@ -206,6 +213,118 @@ function Routing({ quoteId, line, workCenters, editable }: { quoteId: string; li
   );
 }
 
+const TYPED = "__typed";
+
+/** The line's own materials list (copied from the part's BOM at every level, or typed in); its total is the material $/pc. */
+function Materials({ quoteId, line, parts, editable }: { quoteId: string; line: QuoteLineView; parts: MaterialPartOption[]; editable: boolean }) {
+  const columns = [
+    { label: "Material" }, { label: "Goes into" }, { label: "Qty per piece", right: true }, { label: "Unit" },
+    { label: "Unit cost $", right: true }, { label: "Cost/pc $", right: true }, { label: "" },
+  ];
+  const rows = line.materials;
+  if (!editable && rows.length === 0) return null;
+  const noCost = rows.filter((m) => m.unitCost === null).length;
+  const summary = rows.length === 0
+    ? (line.materialsListed ? "none" : `none listed · material typed as ${formatMoney(line.materialCostPerPiece)}/pc`)
+    : `${rows.length} · ${formatMoney(line.materialCostPerPiece)}/pc${noCost ? ` · ${noCost} without a cost` : ""}`;
+  const r = "px-2 py-1.5 text-right tabular-nums";
+  return (
+    <GridSection title="Materials" testId="materials-section" summary={summary}>
+      <LineGrid columns={columns}>
+        {rows.map((m) => (
+          <EditableRow
+            key={m.id}
+            testId="quote-material-row"
+            colSpan={columns.length}
+            action={editable ? updateQuoteMaterialAction.bind(null, quoteId, m.id) : undefined}
+            actions={editable ? <ActionButton action={dropQuoteMaterialAction.bind(null, quoteId, m.id)} tone="danger">Remove</ActionButton> : undefined}
+            cells={
+              <>
+                <td className="px-2 py-1.5">
+                  {editable && m.partId === null
+                    ? <CellInput label="Material" name="description" defaultValue={m.description} />
+                    : m.description}
+                </td>
+                <td className="px-2 py-1.5 text-xs text-slate-600">{m.forPart ?? "This part"}</td>
+                <td className={r}>
+                  {editable
+                    ? <CellInput label={`Quantity per piece for ${m.description}`} name="quantityPer" inputMode="decimal" defaultValue={m.quantityPer} className="w-24 text-right" />
+                    : m.quantityPer}
+                </td>
+                <td className="px-2 py-1.5">
+                  {editable && m.partId === null ? <CellInput label="Unit" name="unit" defaultValue={m.unit} className="w-16" /> : m.unit}
+                </td>
+                <td className={r}>
+                  {editable
+                    ? <CellInput label={`Unit cost for ${m.description}`} name="unitCost" inputMode="decimal" defaultValue={m.unitCost ?? ""} placeholder="no cost" className="w-24 text-right" />
+                    : m.unitCost === null ? "—" : `$${m.unitCost}`}
+                </td>
+                <td className={r}>
+                  {m.costPerPiece === null ? <span className="text-xs font-medium text-amber-800">No cost yet</span> : `$${priceText(m.costPerPiece)}`}
+                </td>
+              </>
+            }
+          />
+        ))}
+        {rows.length > 1 && (
+          <tbody>
+            <tr className="bg-slate-50 font-semibold" data-testid="materials-total">
+              <td className="px-2 py-1.5" colSpan={5}>Material per piece</td>
+              <td className={r}>{formatMoney(line.materialCostPerPiece)}</td>
+              <td />
+            </tr>
+          </tbody>
+        )}
+        {!editable ? null : (
+          <AddRow
+            action={addQuoteMaterialAction.bind(null, quoteId, line.id)}
+            button="Add material"
+            testId="add-quote-material"
+            note={
+              <span className="flex flex-wrap items-center gap-2">
+                Changes here stay on this quote; the part master doesn&apos;t change.
+                {line.part.id && (
+                  <ActionButton action={copyPartMaterialsAction.bind(null, quoteId, line.id)}
+                    confirmText={rows.length ? "Replace this line's materials with the part's current bill of materials?" : undefined}>
+                    {rows.length ? "Copy again from the part master" : "Copy from the part master"}
+                  </ActionButton>
+                )}
+              </span>
+            }
+            cells={(formId) => <MaterialAddCells formId={formId} parts={parts} />}
+          />
+        )}
+      </LineGrid>
+    </GridSection>
+  );
+}
+
+function MaterialAddCells({ formId, parts }: { formId: string; parts: MaterialPartOption[] }) {
+  const [pick, setPick] = useState(parts.length ? "" : TYPED);
+  const typed = pick === TYPED;
+  const unit = parts.find((p) => p.id === pick)?.unit;
+  return (
+    <>
+      <td className="px-2 py-1.5" colSpan={2}>
+        <div className="space-y-1">
+          <AddSelect label="Material part" value={pick} onChange={(e) => setPick(e.target.value)}
+            options={[{ value: "", label: "Choose a purchased part…" }, ...parts.map((p) => ({ value: p.id, label: p.label })), { value: TYPED, label: "Something else (type it in)" }]} />
+          <input type="hidden" form={formId} name="partId" value={typed ? "" : pick} />
+          {typed && <AddInput label="Material description" name="description" placeholder="e.g. 1 in 1018 CRS bar" />}
+        </div>
+      </td>
+      <td className="px-2 py-1.5"><AddInput label="Qty per piece" name="quantityPer" inputMode="decimal" placeholder="0" className="w-24 text-right" /></td>
+      <td className="px-2 py-1.5">
+        {typed ? <AddInput label="Material unit" name="unit" placeholder="ea" className="w-16" /> : <span className="text-slate-600">{unit ?? ""}</span>}
+      </td>
+      <td className="px-2 py-1.5">
+        <AddInput label="Material unit cost ($)" name="unitCost" inputMode="decimal" placeholder={typed ? "0" : "part's cost"} className="w-24 text-right" />
+      </td>
+      <td />
+    </>
+  );
+}
+
 function Pricing({ quoteId, line, editable }: { quoteId: string; line: QuoteLineView; editable: boolean }) {
   const columns = [
     { label: "Qty" }, { label: "Material", right: true }, { label: "Setup", right: true }, { label: "Run", right: true }, { label: "Outside", right: true },
@@ -285,7 +404,7 @@ export function QuoteAddRow({ quoteId, customerId, parts }: { quoteId: string; c
     <AddRow
       action={addQuoteLineAction.bind(null, quoteId)}
       testId="add-line"
-      note="A part copies its routing and material cost (untick to start empty). A quick line needs no part record: add quantities and type the price."
+      note="A part copies its routing and materials (untick to start empty). A quick line needs no part record: add quantities and type the price."
       cells={() => <QuoteAddCells quoteId={quoteId} customerId={customerId} parts={parts} />}
     />
   );
@@ -315,7 +434,7 @@ function QuoteAddCells({ quoteId, customerId, parts }: { quoteId: string; custom
         {pick !== QUICK && pick !== NEW && pick !== "" && (
           <label className="flex items-center gap-2 text-xs">
             <AddCheckbox name="copyStructure" />
-            Copy the part’s routing and material cost (from its bill of materials)
+            Copy the part’s routing and materials (its bill of materials, all levels)
           </label>
         )}
         {pick === NEW && (
@@ -330,5 +449,5 @@ function QuoteAddCells({ quoteId, customerId, parts }: { quoteId: string; custom
 }
 
 function AddCheckbox({ name }: { name: string }) {
-  return <AddInput label="Copy the part’s routing and material cost" name={name} type="checkbox" defaultChecked className="w-auto" />;
+  return <AddInput label="Copy the part’s routing and materials" name={name} type="checkbox" defaultChecked className="w-auto" />;
 }

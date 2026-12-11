@@ -7,7 +7,7 @@ export async function resetDb() {
     throw new Error("resetDb only runs against a *_test database");
   }
   await db.$executeRawUnsafe(
-    'TRUNCATE "TimeEntry", "RecordImage", "PoLineAllocation", "JobRequirement", "EmployeeWorkCenter", "Employee", "RateClass", "WorkCenterGroup", "WorkCenterAlternate", "WorkCenterRate", "BillingRate", "QuoteLineCharge", "SalesOrderLineCharge", "MiscCharge", "ShopCalendar", "ShopDay", "WorkCenterWeek", "WorkCenterDay", "PoReceipt", "PurchaseOrderLine", "PurchaseOrder", "Supplier", "StockMove", "InventoryLot", "JobMaterial", "BomLine", "PartOperation", "ShipmentLine", "Shipment", "JobOperation", "Job", "SalesOrderLine", "SalesOrder", "QuoteQuantity", "QuoteOutsideService", "QuoteOperation", "QuoteLine", "Quote", "Part", "Contact", "CustomerLocation", "Customer", "WorkCenter", "Session", "Membership", "User", "Company" RESTART IDENTITY CASCADE',
+    'TRUNCATE "TimeEntry", "RecordImage", "PoLineAllocation", "JobRequirement", "EmployeeWorkCenter", "Employee", "RateClass", "WorkCenterGroup", "WorkCenterAlternate", "WorkCenterRate", "BillingRate", "QuoteLineCharge", "QuoteMaterial", "SalesOrderLineCharge", "MiscCharge", "ShopCalendar", "ShopDay", "WorkCenterWeek", "WorkCenterDay", "PoReceipt", "PurchaseOrderLine", "PurchaseOrder", "Supplier", "StockMove", "InventoryLot", "JobMaterial", "BomLine", "PartOperation", "ShipmentLine", "Shipment", "JobOperation", "Job", "SalesOrderLine", "SalesOrder", "QuoteQuantity", "QuoteOutsideService", "QuoteOperation", "QuoteLine", "Quote", "Part", "Contact", "CustomerLocation", "Customer", "WorkCenter", "Session", "Membership", "User", "Company" RESTART IDENTITY CASCADE',
   );
 }
 

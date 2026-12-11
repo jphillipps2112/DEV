@@ -85,7 +85,7 @@ export async function addPartToQuote(page: Page, label: string | RegExp, { copy 
   const item = add.getByLabel("Item");
   if (typeof label === "string") await item.selectOption({ label });
   else await item.selectOption((await item.locator("option", { hasText: label }).first().getAttribute("value"))!);
-  if (!copy) await add.getByLabel("Copy the part’s routing and material cost").uncheck();
+  if (!copy) await add.getByLabel("Copy the part’s routing and materials").uncheck();
   await add.getByRole("button", { name: "Add line" }).click();
   await expect(lines).toHaveCount(before + 1);
   return lines.nth(before);

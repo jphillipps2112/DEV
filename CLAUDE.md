@@ -617,6 +617,20 @@ Online customers, invoices and items later.
   `contactName`, `address*`; **migration** gives every customer a default "Main" location (shipping, else billing address)
   and puts its contacts there (tested on a scratch database, safe to run twice). Logic in `services/customer-locations.ts`.
   279 logic + 52 browser tests.
+- **Quote materials** (branch `quote-materials`, piece 3a of the quote plan; owner's report: ABC-123 Rev A's cold rolled bar
+  didn't show on the quote). Each quote line has a **Materials** section (between Routing and Miscellaneous charges): adding
+  a part copies its **bought-in material at every level** of its bill of materials (quantities multiplied through
+  sub-assemblies; "Goes into PART-B" for deeper levels), with unit and current cost; quantity per piece and unit cost are
+  typed in place; rows without a cost say "No cost yet" (they count as $0); the last row adds a purchased part or something
+  typed in; **"Copy again from the part master"** replaces the list. When the list has rows, the line's **Material $/pc is
+  its total** ("from materials", no longer typed); with no rows it is typed as before. Editing never changes the part.
+  **Jobs from a won quote take the quote's materials** (one job: every row as quoted; main job + sub-jobs: the main job gets
+  the quote's top-level rows and its "Made on J-…-01" components, sub-jobs keep the part master). Quick lines can have
+  materials too, and their jobs get them. Older quote lines (before this release) have `materialsListed` = false: their
+  typed material cost stays and their jobs still take the part's BOM, until a material is added or copied. Table
+  `QuoteMaterial`, `QuoteLine.materialsListed` (no data conversion). Logic in `services/quote-materials.ts`;
+  `quotedMaterials` in `services/jobs.ts`. 285 logic + 53 browser tests. Still to come in piece 3: product class,
+  "differs from part master", "Update part master from this quote".
 - **Quotes vs engineering (owner 2026-12-11, "Quote copy + send back")**: a quote line holds its **own editable copy** of
   the part's routing, outside services and materials; editing it never changes the part master. A changed line shows
   "differs from part master". After a quote is won, **"Update part master from this quote"** makes a new **draft
@@ -705,11 +719,6 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
   provider/plan, backup schedule and retention, and whether any customer can buy a server of their own.
   Claude to bring options with monthly costs at the start of the platform piece.
 
-- **Form and report editor (owner asked 2026-12-11)**: whether shops can change their printed forms and reports
-  themselves. Claude's suggestion: no full drag-and-drop designer for now; instead (1) settings per form (logo, which
-  columns and fields show, terms text, footer notes), (2) saved views and exports (CSV/Excel) on every list table,
-  (3) a small report builder later if pilots ask. Revisit after pilot shops say what they change most.
-
 - **Footer discount.** Shops that keep the "is a WorkingMan Shop" footer on printed forms
   will get a subscription discount (amount and terms to decide with Stripe billing, Phase 3).
 
@@ -784,4 +793,6 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | Record screens (owner request): header information on top, then a grid of line items edited in place, with an add-line row where adding lines makes sense. Done before the pricing worksheet so new screens use it from the start; purchase orders first, for the owner to try. Cells save when you leave them (no Save button). |
 | 2026-12-11 | Quotes (owner): part master holds defaults; routing, outside services and materials are copied onto a quote line and edited there; materials copied at all levels; jobs from a won quote take the quote's materials; quote screen: collapsible sections, clear line boundaries, charges styled like the other sections. Customers get several locations (ship-to addresses); each contact belongs to a location; a quote's contact fills in its address, editable on the quote. Order: screen cleanup → locations/contact → quote materials → worksheet → outside-service POs. |
 | 2026-12-11 | Quote lines keep their own editable routing/outside/materials copy; the part master changes only through "Update part master from this quote" (a draft revision) after winning. Product class is a company list on parts, replacing Material in the part header. Quote sections: Quantities & pricing → Routing (with outside services) → Miscellaneous charges; part master: revisions above routing. |
+| 2026-12-11 | Printed forms and reports (owner agreed to Claude's plan): no drag-and-drop form designer for now. First, settings per form (logo, which columns and fields show, terms text, footer notes); then saved views and CSV/Excel export on every list table; a small report builder later only if pilot shops ask. |
+| 2026-12-11 | Quote materials: only bought-in (purchased) material is listed, at every level; made components stay as steps/sub-jobs. A line's material cost is its list's total once the list has rows. Jobs from a quote take its materials; sub-jobs of assemblies keep the part master. Quote lines made before this keep their typed cost and BOM-based jobs. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

@@ -6,6 +6,7 @@ import type { QuoteStatus } from "@/generated/prisma/client";
 import { requireAuth } from "@/server/auth/current";
 import { ForbiddenError } from "@/server/auth/permissions";
 import * as quotes from "@/server/services/quotes";
+import * as quoteMaterials from "@/server/services/quote-materials";
 import { saveQuoteLineAsPart } from "@/server/services/save-as-part";
 import { UserFacingError } from "@/server/services/errors";
 import { fieldErrors } from "@/server/services/validation";
@@ -83,7 +84,7 @@ export async function saveLineAsPartAction(quoteId: string, lineId: string, _p: 
   return change(quoteId, (a) => saveQuoteLineAsPart(a, lineId, form(fd)), "Saved as a part.");
 }
 
-/** From a part page: add the part (with its routing and material cost) to the quote and go back to it. */
+/** From a part page: add the part (with its routing and materials) to the quote and go back to it. */
 export async function addPartToQuoteAction(quoteId: string, partId: string, _p: FormState, _fd: FormData): Promise<FormState> {
   const result = await change(quoteId, (a) => quotes.addLine(a, quoteId, partId));
   if (result?.error || result?.fields) return result;
@@ -175,4 +176,22 @@ export async function updateQuoteChargeAction(quoteId: string, id: string, _p: F
 
 export async function removeQuoteChargeAction(quoteId: string, id: string, _p: FormState, _fd: FormData) {
   return change(quoteId, (a) => quotes.removeQuoteLineCharge(a, id));
+}
+
+// ---------- a line's materials list ----------
+
+export async function addQuoteMaterialAction(quoteId: string, lineId: string, _p: FormState, fd: FormData) {
+  return change(quoteId, (a) => quoteMaterials.addQuoteMaterial(a, lineId, form(fd)), "Material added.");
+}
+
+export async function updateQuoteMaterialAction(quoteId: string, id: string, _p: FormState, fd: FormData) {
+  return change(quoteId, (a) => quoteMaterials.updateQuoteMaterial(a, id, form(fd)));
+}
+
+export async function dropQuoteMaterialAction(quoteId: string, id: string, _p: FormState, _fd: FormData) {
+  return change(quoteId, (a) => quoteMaterials.removeQuoteMaterial(a, id));
+}
+
+export async function copyPartMaterialsAction(quoteId: string, lineId: string, _p: FormState, _fd: FormData) {
+  return change(quoteId, (a) => quoteMaterials.copyPartMaterials(a, lineId));
 }

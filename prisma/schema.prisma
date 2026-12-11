@@ -49,6 +49,7 @@ model Company {
   quoteLines           QuoteLine[]
   quoteOps             QuoteOperation[]
   quoteOsps            QuoteOutsideService[]
+  quoteMaterials       QuoteMaterial[]
   quoteQtys            QuoteQuantity[]
   jobs                 Job[]
   jobOps               JobOperation[]
@@ -591,14 +592,15 @@ model Part {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  company      Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  customer     Customer?       @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
-  quoteLines   QuoteLine[]
-  jobs         Job[]
-  operations   PartOperation[] // standard routing (manufactured parts)
-  bomLines     BomLine[]       @relation("BomParent") // what it is made from
-  usedIn       BomLine[]       @relation("BomComponent") // assemblies it goes into
-  jobMaterials JobMaterial[]
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer       Customer?       @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
+  quoteMaterials QuoteMaterial[]
+  quoteLines     QuoteLine[]
+  jobs           Job[]
+  operations     PartOperation[] // standard routing (manufactured parts)
+  bomLines       BomLine[]       @relation("BomParent") // what it is made from
+  usedIn         BomLine[]       @relation("BomComponent") // assemblies it goes into
+  jobMaterials   JobMaterial[]
 
   poLines         PurchaseOrderLine[]
   inventoryLots   InventoryLot[]
@@ -726,11 +728,16 @@ model QuoteLine {
   markupPercent        Decimal  @default(25) @db.Decimal(6, 2)
   /// This line's own billing rate; null = the quote's.
   billingRateId        String?
+  /// True for lines with their own materials list (every line made after quote materials arrived, or once one is
+  /// added): the material cost is the list's total when it has rows, and jobs take their materials from the list.
+  /// False = an older line: material cost was typed, and jobs take the part's bill of materials.
+  materialsListed      Boolean  @default(false)
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
   company         Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
   quote           Quote                 @relation(fields: [companyId, quoteId], references: [companyId, id], onDelete: Cascade)
+  materials       QuoteMaterial[]
   billingRate     BillingRate?          @relation(fields: [companyId, billingRateId], references: [companyId, id], onDelete: NoAction)
   part            Part?                 @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
   operations      QuoteOperation[]
@@ -760,6 +767,32 @@ model QuoteOperation {
   company    Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
   line       QuoteLine  @relation(fields: [companyId, quoteLineId], references: [companyId, id], onDelete: Cascade)
   workCenter WorkCenter @relation(fields: [companyId, workCenterId], references: [companyId, id], onDelete: NoAction)
+
+  @@index([companyId, quoteLineId])
+}
+
+/// A bought-in material on a quote line: copied from the part's bill of materials (all levels, quantities
+/// multiplied down) or typed in; editable on the quote without changing the part.
+model QuoteMaterial {
+  id          String      @id @default(cuid())
+  companyId   String
+  quoteLineId String
+  sequence    Int
+  partId      String? // a purchased part; null for a typed-in material
+  description String // copied from the part, or typed
+  quantityPer Decimal     @db.Decimal(14, 6) // per piece of the quote line, in `unit`
+  unit        String
+  unitCost    Decimal?    @db.Decimal(12, 4) // cost per `unit`; null = not known yet
+  /// 1 = directly in the quoted part; deeper = inside a sub-assembly (`forPart` names it).
+  level       Int         @default(1)
+  forPart     String?
+  issueMethod IssueMethod @default(MANUAL) // copied from the part
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  company Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  line    QuoteLine @relation(fields: [companyId, quoteLineId], references: [companyId, id], onDelete: Cascade)
+  part    Part?     @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
 
   @@index([companyId, quoteLineId])
 }

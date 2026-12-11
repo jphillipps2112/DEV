@@ -11,7 +11,7 @@ import { priceQuantity, type QuantityPrice } from "./quote-pricing";
 import { withNextNumber } from "./numbering";
 import { defaultMarkupPercent } from "./company";
 import { assertUsableRevision, partFitsCustomer, partLabel } from "./parts";
-import { explodePart } from "./bom";
+import { materialRowsFromPart, materialTotal, writeMaterialRows } from "./quote-materials";
 import { checkPickedRate, hourlyRateFor } from "./billing-rates";
 import { chargeViews, lineChargeUpdateSchema, resolveCharge, type lineChargeSchema } from "./misc-charges";
 
@@ -53,6 +53,7 @@ const lineInclude = {
   quantities: { orderBy: { quantity: "asc" as const } },
   billingRate: { select: { id: true, name: true, active: true } },
   charges: { orderBy: { createdAt: "asc" as const } },
+  materials: { orderBy: { sequence: "asc" as const } },
 } satisfies Prisma.QuoteLineInclude;
 
 type LineRow = Prisma.QuoteLineGetPayload<{ include: typeof lineInclude }>;
@@ -69,6 +70,20 @@ function lineView(line: LineRow) {
     part: itemOf(line),
     freeform: line.partId === null,
     materialCostPerPiece: line.materialCostPerPiece.toString(),
+    /** The line's own materials list; when it has rows, the material cost per piece is its total. */
+    materials: line.materials.map((m) => ({
+      id: m.id,
+      partId: m.partId,
+      description: m.description,
+      quantityPer: m.quantityPer.toString(),
+      unit: m.unit,
+      unitCost: m.unitCost?.toString() ?? null,
+      costPerPiece: m.unitCost === null ? null : m.quantityPer.mul(m.unitCost).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP).toString(),
+      level: m.level,
+      forPart: m.forPart,
+    })),
+    materialsListed: line.materialsListed,
+    materialFromList: line.materials.length > 0,
     markupPercent: line.markupPercent.toString(),
     /** This line's own billing rate; null = the quote's. */
     billingRate: line.billingRate,
@@ -332,7 +347,8 @@ async function nextSortOrder(db: ReturnType<typeof tenantDb>, quoteId: string) {
 /**
  * Adds a part to a draft quote. Unless `copyStructure` is false, the part's standard routing is
  * copied in (in-house steps at today's work-center rates; outside services at their usual cost)
- * and the material cost per piece is set from its bill of materials (purchased parts, all levels).
+ * and its bill of materials becomes the line's materials list (purchased parts, all levels, editable on the
+ * quote); the material cost per piece is that list's total.
  */
 export async function addLine(ctx: Ctx, quoteId: string, partId: string, opts: { copyStructure?: boolean } = {}) {
   const quote = await getDraftQuote(ctx, quoteId);
@@ -347,13 +363,16 @@ export async function addLine(ctx: Ctx, quoteId: string, partId: string, opts: {
   const routing = copy
     ? await db.partOperation.findMany({ where: { partId }, include: { workCenter: true }, orderBy: { sequence: "asc" } })
     : [];
-  const material = copy ? (await explodePart(ctx, partId)).materialCost.toDecimalPlaces(4) : new Prisma.Decimal(0);
+  // Bought-in material at every level becomes the line's own materials list; its total is the material cost.
+  const materials = copy ? await materialRowsFromPart(ctx, partId) : [];
+  const material = materialTotal(materials);
   const sortOrder = await nextSortOrder(db, quoteId);
   const markupPercent = await defaultMarkupPercent(ctx.companyId); // from Company settings
   return db.$transaction(async (tx) => {
     const line = await tx.quoteLine.create({
-      data: { companyId: ctx.companyId, quoteId, partId, sortOrder, markupPercent, materialCostPerPiece: material },
+      data: { companyId: ctx.companyId, quoteId, partId, sortOrder, markupPercent, materialCostPerPiece: material, materialsListed: true },
     });
+    await writeMaterialRows(tx, ctx.companyId, line.id, materials);
     for (const [i, o] of routing.entries()) {
       const sequence = (i + 1) * 10;
       if (o.kind === "WORK_CENTER" && o.workCenter) {
@@ -410,6 +429,7 @@ export async function addFreeformLine(ctx: Ctx, quoteId: string, input: z.input<
       freeformDescription: data.freeformDescription,
       sortOrder: await nextSortOrder(db, quoteId),
       markupPercent: await defaultMarkupPercent(ctx.companyId),
+      materialsListed: true,
     },
   });
 }
@@ -438,7 +458,7 @@ export const lineCostsSchema = z.object({
 export async function updateLineCosts(ctx: Ctx, lineId: string, input: z.input<typeof lineCostsSchema>) {
   const data = lineCostsSchema.parse(input);
   await getDraftLine(ctx, lineId);
-  await tenantDb(ctx.companyId).quoteLine.update({ where: { id: lineId }, data });
+  await tenantDb(ctx.companyId).quoteLine.update({ where: { id: lineId }, data: await keepListedMaterialCost(ctx, lineId, data) });
 }
 
 /** One save from the quote's line grid: the line's billing rate (re-prices its steps when changed) and its costs. */
@@ -452,7 +472,16 @@ export async function updateLineRow(
   if (input.billingRateId !== undefined && (input.billingRateId || null) !== line.billingRateId) {
     await setLineBillingRate(ctx, lineId, input.billingRateId || null);
   }
-  await tenantDb(ctx.companyId).quoteLine.update({ where: { id: lineId }, data: costs });
+  await tenantDb(ctx.companyId).quoteLine.update({ where: { id: lineId }, data: await keepListedMaterialCost(ctx, lineId, costs) });
+}
+
+/** A line with a materials list takes its material cost from the list, so a typed cost is ignored. */
+async function keepListedMaterialCost<T extends { materialCostPerPiece: string }>(ctx: Ctx, lineId: string, data: T) {
+  const rows = await tenantDb(ctx.companyId).quoteMaterial.count({ where: { quoteLineId: lineId } });
+  if (rows === 0) return data;
+  const { materialCostPerPiece, ...rest } = data;
+  void materialCostPerPiece;
+  return rest;
 }
 
 export async function removeLine(ctx: Ctx, lineId: string) {
