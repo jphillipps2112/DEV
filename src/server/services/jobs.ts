@@ -614,9 +614,13 @@ export async function createJob(ctx: Ctx, input: z.input<typeof newJobSchema>) {
 async function createStockJob(ctx: Ctx, data: z.output<typeof newJobSchema>) {
   const db = tenantDb(ctx.companyId);
   const part = await db.part.findFirst({ where: { id: data.partId! } });
-  if (!part || part.type !== "MANUFACTURED") throw new UserFacingError("Choose a manufactured part to make for stock.");
+  if (!part) throw new UserFacingError("Choose a part to make for stock.");
   if (!part.active) throw new UserFacingError("That part is archived.");
   await assertUsableRevision(ctx, part);
+  // A purchased part can be made too, but only from a routing: the job needs at least one step.
+  if (part.type === "PURCHASED" && (await db.partOperation.count({ where: { partId: part.id } })) === 0) {
+    throw new UserFacingError(`${partLabel(part)} is usually bought. To make it, give it a routing first (Make it in house too, on the part).`);
+  }
   const plan = await buildJobPlan(ctx, part.id, data.assemblyMode ?? "ONE_JOB");
   const [job] = await createJobsWithOps(ctx, [
     planToJob(plan, {
@@ -637,7 +641,7 @@ export async function suggestedStockQuantity(ctx: Ctx, partId: string, order: nu
   requireRole(ctx, ...CAN_MANAGE);
   const db = tenantDb(ctx.companyId);
   const part = await db.part.findFirst({ where: { id: partId } });
-  if (!part || part.type !== "MANUFACTURED") return { quantity: 0, reason: "Only manufactured parts are made for stock." };
+  if (!part) return { quantity: 0, reason: "Part not found." };
   // Already being made for stock on open jobs.
   const open = await db.job.findMany({
     where: { partId, parentJobId: null, status: { in: ["OPEN", "IN_PROGRESS"] }, stockQuantity: { gt: 0 } },

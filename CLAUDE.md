@@ -736,6 +736,17 @@ Online customers, invoices and items later.
   (routing and materials copied; checked before the quote is made, `assertQuotablePart`). Create sales order and Create
   purchase order (choose the supplier) open the new record with the part already picked in its add-line row, ready for
   quantity and price. Create stock job opens "New stock job" with Stock only and the part chosen. 321 logic + 60 browser tests.
+- **Part type = how we usually get it** (branch `so-from-quote`, piece 4 of "start from either end"). The part form says
+  "Manufactured (usually made in your shop; can also be bought)" / "Purchased (usually bought in …; can also be made)".
+  **Made parts can be bought**: purchase order lines take any part (they already did) and receiving puts them into stock at
+  the price paid; the part stays Manufactured. **Bought parts can be made**: a purchased part's page offers "Make it in house
+  too: add a routing" (`?make=1`), then shows its routing and bill of materials like a made part (always shown once it has
+  any); with at least one routing step it gets **Create stock job**, and New job lists it under Stock only ("usually bought").
+  A stock job for a purchased part with no routing is refused ("give it a routing first"); finished pieces go into stock at
+  the job's actual cost, as for made parts. Purchased parts still never go on quotes, sales orders or customer jobs, and in
+  another part's BOM they still count as bought material (their own BOM isn't opened up). A part with a routing or BOM can
+  now be switched to Purchased (it keeps them). Not yet: "Buy for this job" on a made component of a job (those are made on
+  sub-jobs). 324 logic + 61 browser tests.
 - **Quotes vs engineering (owner 2026-12-11, "Quote copy + send back")**: a quote line holds its **own editable copy** of
   the part's routing, outside services and materials; editing it never changes the part master. A changed line shows
   "differs from part master". After a quote is won, **"Update part master from this quote"** makes a new **draft
@@ -924,4 +935,5 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | Quotes: QUICK QUOTE (freeform with quantity + price) and PART SEARCH (word search, filters, keyboard, several at once) replace the add row's drop-down (owner). Sales orders and jobs keep their drop-downs for now; the same search can be added there. |
 | 2026-12-11 | Start from either end (owner): quote ↔ sales order, sales order ↔ job, part and supplier screen buttons; part type becomes "how we usually get it", so manufactured parts can be bought and purchased parts made. Order: see the plan above. |
 | 2026-12-11 | Part screen buttons open the normal new-record forms with the part filled in, rather than one-click records: quantities, prices, customer and supplier are still typed by a person. |
+| 2026-12-11 | Part type is how a part is usually got: made parts can be bought on POs; bought parts can be made on stock jobs once they have a routing, but stay off quotes, orders and customer jobs, and count as bought material inside other parts. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

@@ -39,15 +39,17 @@ const cost = (d: { decimalPlaces(): number; toFixed(n: number): string }) =>
   d.decimalPlaces() > 2 ? `$${formatQty(d.toFixed(4))}` : formatMoney(d.toFixed(2));
 
 /** Routing, bill of materials, full multi-level structure and "used in" for a part page. */
-export async function PartStructure({ auth, part }: { auth: AuthContext; part: Part }) {
-  const manufactured = part.type === "MANUFACTURED";
-  const [structure, exploded, workCenters, allParts] = await Promise.all([
-    getPartStructure(auth, part.id),
+export async function PartStructure({ auth, part, makeOpen = false }: { auth: AuthContext; part: Part; makeOpen?: boolean }) {
+  const structure = await getPartStructure(auth, part.id);
+  const { operations, bomLines, usedIn } = structure;
+  // The type is how the part is usually got. A purchased part can also be made: it shows its routing and BOM once it
+  // has some, or when "Make it in house too" is clicked.
+  const manufactured = part.type === "MANUFACTURED" || operations.length > 0 || bomLines.length > 0 || makeOpen;
+  const [exploded, workCenters, allParts] = await Promise.all([
     manufactured ? explodePart(auth, part.id) : null,
     manufactured ? listWorkCenters(auth) : [],
     manufactured ? listParts(auth, { usableOnly: true }) : [],
   ]);
-  const { operations, bomLines, usedIn } = structure;
   /** Inactive revisions can't be changed: no edit controls. */
   const readOnly = part.revisionStatus === "INACTIVE";
   const newer = await newerRevisions(auth, bomLines.map((l) => l.componentPartId));
@@ -67,6 +69,12 @@ export async function PartStructure({ auth, part }: { auth: AuthContext; part: P
 
   return (
     <div className="space-y-6">
+      {!manufactured && part.revisionStatus !== "INACTIVE" && (
+        <p className="text-sm text-steel" data-testid="make-in-house">
+          Usually bought in. Sometimes made in the shop?{" "}
+          <Link href={`/parts/${part.id}?make=1`} className={link}>Make it in house too: add a routing</Link> (a stock job then makes it).
+        </p>
+      )}
       {manufactured && (
         <section className="space-y-2" data-testid="part-routing">
           <h2 className="text-lg font-semibold">Routing</h2>
