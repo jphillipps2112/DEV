@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { formWith, setUpShop, signUpCompany } from "./helpers";
+import { formWith, setUpShop, signUpCompany, searchAndAdd } from "./helpers";
 
 test("enter a sales order by hand, release a line in two jobs, see it on the job and print the acknowledgment", async ({ browser }) => {
   const { page } = await signUpCompany(browser);
@@ -16,14 +16,10 @@ test("enter a sales order by hand, release a line in two jobs, see it on the job
   await expect(page.getByTestId("so-status")).toHaveText("Open");
 
   // Two lines typed into the grid: a part and a quick item with its own promise date
-  const add = page.getByTestId("so-add-line");
-  await add.getByLabel("Item").selectOption({ label: "VB-1 Rev A — Valve body" });
-  await add.getByLabel("Quantity").fill("100");
-  await add.getByLabel("Unit price ($)").fill("12.50");
-  await add.getByRole("button", { name: "Add line" }).click();
+  await searchAndAdd(page, "VB-1", { within: page.getByTestId("so-add"), qty: "100", price: "12.50" });
   const lines = page.getByTestId("so-line");
   await expect(lines).toHaveCount(1);
-  await add.getByLabel("Item").selectOption({ label: "Quick item (no part record)" });
+  const add = page.getByTestId("so-add-line");
   await add.getByLabel("Customer part number").fill("BRK-7");
   await add.getByLabel("What is being made").fill("Bracket per sketch");
   await add.getByLabel("Quantity").fill("20");

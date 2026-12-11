@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { formWith, goMenu, setUpShop, signUpCompany } from "./helpers";
+import { formWith, goMenu, setUpShop, signUpCompany, searchAndAdd } from "./helpers";
 
 test("a job makes the order plus extra for stock; finishing puts the extra into stock", async ({ browser }) => {
   const { page } = await signUpCompany(browser);
@@ -9,7 +9,7 @@ test("a job makes the order plus extra for stock; finishing puts the extra into 
   await page.goto("/jobs/new");
   const f = formWith(page, "Create job");
   await f.getByLabel("Customer", { exact: true }).selectOption({ index: 1 });
-  await f.getByLabel("Part", { exact: true }).selectOption({ index: 1 });
+  await searchAndAdd(page, "VB-1", { within: f, pick: true });
   await f.getByLabel("Quantity", { exact: true }).fill("10");
   await f.getByLabel("Unit price ($)").fill("40");
   await f.getByLabel("Due date").fill("2099-06-01");
@@ -50,7 +50,7 @@ test("a job makes the order plus extra for stock; finishing puts the extra into 
   await page.goto("/jobs/new");
   const s = formWith(page, "Create job");
   await s.getByLabel("Stock only").check();
-  await s.getByLabel("Part", { exact: true }).selectOption({ index: 1 });
+  await searchAndAdd(page, "VB-1", { within: s, pick: true });
   await s.getByLabel("Quantity to make for stock").fill("20");
   await s.getByLabel("Due date").fill("2099-07-01");
   await s.getByRole("button", { name: "Create job" }).click();

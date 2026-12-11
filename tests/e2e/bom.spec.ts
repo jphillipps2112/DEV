@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { formWith, setUpShop, signUpCompany } from "./helpers";
+import { formWith, setUpShop, signUpCompany, searchAndAdd } from "./helpers";
 
 async function newPart(page: Page, p: { number: string; desc: string; purchased?: { stock: string; buy?: string; per?: string; cost: string } }) {
   await page.goto("/parts/new");
@@ -22,12 +22,7 @@ async function newPart(page: Page, p: { number: string; desc: string; purchased?
 }
 
 async function addComponent(page: Page, number: string, qty: string) {
-  const f = formWith(page, "Add component");
-  const select = f.getByLabel("Component");
-  const value = await select.locator("option", { hasText: new RegExp(`^${number} —`) }).getAttribute("value");
-  await select.selectOption(value!);
-  await f.getByLabel(/^Qty per/).fill(qty);
-  await f.getByRole("button", { name: "Add component" }).click();
+  await searchAndAdd(page, number, { button: "Add component", qty });
 }
 
 test("build a multi-level assembly with routing; loops are refused", async ({ browser }) => {
@@ -96,8 +91,13 @@ test("build a multi-level assembly with routing; loops are refused", async ({ br
   await page.getByTestId("bom-row").filter({ visible: true }).getByRole("link", { name: "PART-B" }).click();
   await expect(page.getByRole("heading", { name: "PART-B" })).toBeVisible();
   await expect(page.getByTestId("part-used-in").filter({ visible: true })).toContainText("PART-A");
-  await addComponent(page, "PART-A", "1");
-  await expect(page.getByText("That would make the part contain itself")).toBeVisible();
+  await page.getByRole("button", { name: "Add component", exact: true }).click();
+  const dialog = page.getByTestId("part-search").filter({ visible: true });
+  await dialog.getByLabel("Search for a part").fill("PART-A");
+  await dialog.getByLabel("Qty per").fill("1");
+  await dialog.getByRole("button", { name: "Add PART-A" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("That would make the part contain itself");
+  await dialog.getByRole("button", { name: "Done" }).click();
   await expect(page.getByTestId("bom-row").filter({ visible: true })).toHaveCount(1);
 
   // Purchased parts have no routing or BOM, just "used in"

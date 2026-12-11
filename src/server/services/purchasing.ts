@@ -8,7 +8,9 @@ import { dateField, decimalField, optionalText } from "./validation";
 import { withNextNumber } from "./numbering";
 import { getValuation, receiveInTx, takeInTx, type Tx } from "./inventory";
 import { roundCost, roundQty } from "./inventory-math";
-import { assertUsableRevision, partLabel } from "./parts";
+import { assertUsableRevision, createPart, partLabel } from "./parts";
+import { ZodError } from "zod";
+import { UNITS } from "@/lib/units";
 import { jobNumberLabel } from "./jobs";
 import { formatQty } from "@/lib/quantity";
 
@@ -198,6 +200,37 @@ async function allocateInTx(
       })?.id ?? null;
   }
   return tx.poLineAllocation.create({ data: { companyId, poLineId: line.id, jobId, jobMaterialId, requirementId, quantity } });
+}
+
+/**
+ * A one-off item typed onto a PO (tooling, a special fastener). With `addToPartMaster` it also becomes a purchased part
+ * (part number required; unit from the unit list; cost = the price) and the line is a stocked part line; without it,
+ * it is a typed line that isn't stocked and nothing is added to the part master.
+ */
+export async function addOneOffPoLine(
+  ctx: Ctx,
+  poId: string,
+  input: z.input<typeof poLineSchema> & { addToPartMaster?: string | boolean; partNumber?: string },
+) {
+  const { addToPartMaster, partNumber, ...line } = input;
+  const data = poLineSchema.parse({ ...line, partId: undefined });
+  if (!(addToPartMaster === true || addToPartMaster === "on" || addToPartMaster === "true")) return addPoLine(ctx, poId, { ...line, partId: undefined });
+  await draftPo(ctx, poId);
+  const issues: z.core.$ZodIssue[] = [];
+  const issue = (path: string, message: string) => issues.push({ code: "custom", path: [path], message, input: undefined } as z.core.$ZodIssue);
+  if (!partNumber?.trim()) issue("partNumber", "Give it a part number to add it to the part master.");
+  if (!data.description) issue("description", "Describe what is being bought.");
+  if (data.unitPrice === undefined) issue("unitPrice", "Enter the price; it becomes the part's cost.");
+  if (data.unit && !UNITS.some((u) => u.code === data.unit)) issue("unit", "Use a unit from the part master's list (ea, in, ft, lb, …) to add it there.");
+  if (issues.length) throw new ZodError(issues);
+  const part = await createPart(ctx, {
+    type: "PURCHASED",
+    partNumber: partNumber!.trim(),
+    description: data.description!,
+    stockUnit: data.unit || "ea",
+    unitCost: data.unitPrice,
+  });
+  return addPoLine(ctx, poId, { ...line, partId: part.id, description: undefined, unit: undefined });
 }
 
 export async function addPoLine(ctx: Ctx, poId: string, input: z.input<typeof poLineSchema>) {

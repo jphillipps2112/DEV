@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { AssemblyChoice } from "../assembly-choice";
+import { PartSearchButton } from "@/components/part-search";
 import { Field, FormError, SelectField, SubmitButton, TextAreaField } from "@/components/form";
 import { createJobAction, suggestStockAction } from "../actions";
 
@@ -16,9 +17,11 @@ export function NewJobForm({
   customers,
   parts,
   initial = {},
+  productClasses = [],
 }: {
   customers: { id: string; name: string }[];
   parts: JobPartOption[];
+  productClasses?: { id: string; name: string }[];
   initial?: { customerId?: string; partId?: string; forStock?: boolean };
 }) {
   const [state, action, pending] = useActionState(createJobAction, undefined);
@@ -93,18 +96,34 @@ export function NewJobForm({
 
       {mode === "part" && (
         <div className="space-y-1">
-          <SelectField
-            label="Part"
-            name="partId"
-            value={partId}
-            onChange={(e) => setPartId(e.target.value)}
-            disabled={!customerId && !forStock}
-            error={err("partId")}
-            options={[
-              { value: "", label: forStock || customerId ? (choices.length ? "Choose a part…" : "No parts for this customer yet") : "Choose a customer first" },
-              ...choices.map((p) => ({ value: p.id, label: !p.made ? `${p.label} (usually bought)` : p.customerId ? p.label : `${p.label} (shop part)` })),
-            ]}
-          />
+          <div className="space-y-1" data-testid="job-part">
+            <span className="block text-sm font-medium">Part</span>
+            <input type="hidden" name="partId" value={chosen ? partId : ""} />
+            <div className="flex flex-wrap items-center gap-3">
+              {chosen ? (
+                <span className="font-medium" data-testid="job-part-chosen">
+                  {!chosen.made ? `${chosen.label} (usually bought)` : chosen.customerId ? chosen.label : `${chosen.label} (shop part)`}
+                </span>
+              ) : (
+                <span className="text-sm text-steel">{forStock || customerId ? "No part chosen yet." : "Choose a customer first."}</span>
+              )}
+              {(forStock || customerId) && (
+                <PartSearchButton
+                  label={chosen ? "Change part" : "Part search"}
+                  purpose={forStock ? "MAKE" : "SELL"}
+                  customerId={forStock ? undefined : customerId}
+                  customerName={customers.find((c) => c.id === customerId)?.name}
+                  productClasses={productClasses}
+                  intro={forStock
+                    ? "Parts that can be made for stock: manufactured parts, and purchased parts with a routing. Active revisions only."
+                    : "Parts that can go on this customer's job: their parts and shop parts, active revisions only."}
+                  emptyHint="Try fewer words or another filter, or set up a new part."
+                  onPick={(row) => setPartId(row.id)}
+                />
+              )}
+            </div>
+            {err("partId") && <p className="text-sm text-red-700">{err("partId")}</p>}
+          </div>
           {chosen && (
             <p className="text-sm text-steel">
               {chosen.hasRouting ? "The part’s routing will be copied in as the job’s steps." : "This part has no routing yet; add steps on the job."}

@@ -121,7 +121,7 @@ test("new job: quick job, and a new part started from the job screen", async ({ 
 
   f = formWith(page, "Create job");
   await expect(f.getByLabel("Customer", { exact: true })).toHaveValue(/.+/);
-  await expect(f.getByLabel("Part", { exact: true })).toHaveValue(/.+/);
+  await expect(f.getByTestId("job-part-chosen")).toBeVisible();
   await expect(f.getByText("The part’s routing will be copied in")).toBeVisible();
   await f.getByLabel("Quantity").fill("100");
   await f.getByLabel("Unit price ($)").fill("2");

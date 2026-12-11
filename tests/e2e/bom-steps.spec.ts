@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { formWith, setUpShop, signUpCompany } from "./helpers";
+import { formWith, setUpShop, signUpCompany, searchAndAdd } from "./helpers";
 
 test("a material is tied to a routing step and set to backflush; the job shows it", async ({ browser }) => {
   const { page } = await signUpCompany(browser);
@@ -31,14 +31,11 @@ test("a material is tied to a routing step and set to backflush; the job shows i
     await step.getByRole("button", { name: "Add step" }).click();
   }
   await expect(page.getByTestId("routing-row").filter({ visible: true })).toHaveCount(2);
-  const add = formWith(page, "Add component");
-  const select = add.getByLabel("Component");
-  await select.selectOption((await select.locator("option", { hasText: /^BAR-1 —/ }).getAttribute("value"))!);
-  await add.getByLabel(/^Qty per/).fill("3");
-  await add.getByLabel("Used at step").selectOption({ label: "Step 20 · Deburr" });
-  await add.getByRole("button", { name: "Add component" }).click();
+  await searchAndAdd(page, "BAR-1", { button: "Add component", qty: "3" });
   const row = page.getByTestId("bom-row").filter({ visible: true });
   await expect(row).toHaveCount(1);
+  await row.getByLabel("Used at step").selectOption({ label: "Step 20 · Deburr" });
+  await expect(row.getByText("Saved.")).toBeVisible();
   await expect(row.getByLabel("Used at step")).toHaveValue(/.+/);
   await expect(row).toContainText("Backflushed");
 
@@ -46,8 +43,7 @@ test("a material is tied to a routing step and set to backflush; the job shows i
   await page.goto("/jobs/new");
   f = formWith(page, "Create job");
   await f.getByLabel("Customer", { exact: true }).selectOption({ label: "Dayton Hydraulics" });
-  const part = f.getByLabel("Part", { exact: true });
-  await part.selectOption((await part.locator("option", { hasText: /^PIN-9/ }).getAttribute("value"))!);
+  await searchAndAdd(page, "PIN-9", { within: f, pick: true });
   await f.getByLabel("Quantity").fill("10");
   await f.getByLabel("Unit price ($)").fill("5");
   await f.getByLabel("Due date").fill("2099-03-01");

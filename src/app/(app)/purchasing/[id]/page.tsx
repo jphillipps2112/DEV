@@ -2,15 +2,17 @@ import Link from "next/link";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { getPurchaseOrder, PO_STATUS_LABELS } from "@/server/services/purchasing";
-import { listParts, partLabel } from "@/server/services/parts";
+import { partLabel } from "@/server/services/parts";
 import { listJobs } from "@/server/services/jobs";
 import { UserFacingError } from "@/server/services/errors";
 import { formatMoney, priceText } from "@/lib/money";
-import { formatQty } from "@/lib/quantity";
 import { Badge, NoAccess } from "@/components/ui";
 import { AutoSaveForm, CellInput, CellTextArea, EditableRow, HeaderField, LineGrid } from "@/components/line-grid";
 import { AddAllocationForm, PoAddRow, PoStatusButtons, ReceiveLineForm, RemoveAllocationButton, RemovePoLineButton } from "../po-forms";
-import { updatePoLineAction, updatePurchaseOrderAction } from "../actions";
+import { addPoPartAction, updatePoLineAction, updatePurchaseOrderAction } from "../actions";
+import { listProductClasses } from "@/server/services/product-classes";
+import { PartSearchButton } from "@/components/part-search";
+import { startingPart } from "../../parts/starting-part";
 
 export const metadata = { title: "Purchase order — WorkingMan ERP" };
 
@@ -32,7 +34,11 @@ export default async function PurchaseOrderPage({ params, searchParams }: { para
   const draft = po.status === "DRAFT";
   const receiving = po.status === "ORDERED" || po.status === "PARTIAL";
   const finished = po.status === "RECEIVED" || po.status === "CLOSED" || po.status === "CANCELLED";
-  const [parts, jobs] = await Promise.all([draft ? listParts(auth, { usableOnly: true }) : [], finished ? [] : listJobs(auth, { status: "ACTIVE" })]);
+  const [productClasses, jobs, started] = await Promise.all([
+    draft ? listProductClasses(auth) : [],
+    finished ? [] : listJobs(auth, { status: "ACTIVE" }),
+    draft ? startingPart(auth, startPart) : null,
+  ]);
   const jobOptions = jobs.map((j) => ({ value: j.id, label: `${j.label} · ${partLabel(j.part)} · ${j.customer?.name ?? "For stock"}` }));
 
   const dateInput = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
@@ -164,19 +170,26 @@ export default async function PurchaseOrderPage({ params, searchParams }: { para
             );
           })}
           {draft && (
-            <PoAddRow
-              id={po.id}
-              defaultPart={startPart}
-              parts={parts.map((p) => ({
-                id: p.id,
-                label: `${partLabel(p)} — ${p.description}`,
-                unit: p.buyUnit ?? p.stockUnit,
-                price: p.unitCost === null ? null : formatQty(p.unitCost),
-              }))}
-              jobs={jobOptions}
-            />
+            <PoAddRow id={po.id} jobs={jobOptions} />
           )}
         </LineGrid>
+        {draft && (
+          <div data-testid="po-add">
+            <PartSearchButton
+              big
+              startOpen={!!started}
+              initialQuery={started?.partNumber}
+              purpose="ANY"
+              productClasses={productClasses.map((c) => ({ id: c.id, name: c.name }))}
+              intro="Any part, active revisions only: purchased parts, and made parts you buy in. Type the quantity (and the price, or leave it blank for the part's cost) first; each Add makes a line in the part's buy unit."
+              quantityLabel="Quantity"
+              priceLabel="Unit price ($)"
+              addedTo="the PO"
+              emptyHint="Try fewer words or another filter, or type a one-off item in the last row."
+              onAdd={addPoPartAction.bind(null, po.id)}
+            />
+          </div>
+        )}
       </section>
     </div>
   );

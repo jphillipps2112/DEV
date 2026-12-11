@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState } from "react";
 import { Field, FormError, FormSuccess, SelectField, SubmitButton, TextAreaField } from "@/components/form";
 import { ActionButton } from "@/components/action-button";
 import { AddInput, AddRow } from "@/components/line-grid";
@@ -38,48 +38,31 @@ export function NewSalesOrderForm({ customers, customerId, partId }: { customers
   );
 }
 
-const QUICK = "__quick";
-
-/** The "add a line" row at the bottom of the order's grid. */
-export function SoAddRow({ id, parts, defaultPart }: { id: string; parts: Option[]; defaultPart?: string }) {
+/** The "add a line" row at the bottom of the order's grid: a quick item typed in (parts come from PART SEARCH). */
+export function SoAddRow({ id }: { id: string }) {
   return (
     <AddRow
       action={addSalesOrderLineAction.bind(null, id)}
       testId="so-add-line"
-      note="Pick a part or “Quick item” and type it in. Leave the dates blank to use the order’s dates."
-      cells={() => <SoAddCells parts={parts} defaultPart={defaultPart} />}
+      note="Quick item: something with no part record, typed in. For parts use Part search. Leave the dates blank to use the order’s dates."
+      cells={() => (
+        <>
+          <td className="px-2 py-1.5 text-steel">+</td>
+          <td className="px-2 py-1.5">
+            <div className="flex gap-1">
+              <AddInput label="Customer part number" name="freeformNumber" placeholder="Part no. (optional)" className="w-32" />
+              <AddInput label="What is being made" name="freeformDescription" placeholder="Quick item: what is being made" />
+            </div>
+          </td>
+          <td className="px-2 py-1.5"><AddInput label="Quantity" name="quantity" inputMode="numeric" className="w-20 text-right" /></td>
+          <td className="px-2 py-1.5"><AddInput label="Unit price ($)" name="unitPrice" inputMode="decimal" className="w-24 text-right" /></td>
+          <td className="px-2 py-1.5" />
+          <td className="px-2 py-1.5"><AddInput label="Need by" name="needBy" type="date" className="w-36" /></td>
+          <td className="px-2 py-1.5"><AddInput label="Promise date" name="promiseDate" type="date" className="w-36" /></td>
+          <td className="px-2 py-1.5" colSpan={2} />
+        </>
+      )}
     />
-  );
-}
-
-function SoAddCells({ parts, defaultPart }: { parts: Option[]; defaultPart?: string }) {
-  const [pick, setPick] = useState(defaultPart && parts.some((p) => p.value === defaultPart) ? defaultPart : parts.length ? "" : QUICK);
-  const quick = pick === QUICK;
-  return (
-    <>
-      <td className="px-2 py-1.5 text-steel">+</td>
-      <td className="space-y-1 px-2 py-1.5">
-        <select aria-label="Item" value={pick} onChange={(e) => setPick(e.target.value)}
-          className="w-full min-w-48 rounded border border-slate-300 bg-white px-1.5 py-1">
-          <option value="">Choose a part…</option>
-          {parts.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
-          <option value={QUICK}>Quick item (no part record)</option>
-        </select>
-        <AddInput label="partId" name="partId" type="hidden" value={quick ? "" : pick} readOnly />
-        {quick && (
-          <div className="flex gap-1">
-            <AddInput label="Customer part number" name="freeformNumber" placeholder="Part no. (optional)" className="w-32" />
-            <AddInput label="What is being made" name="freeformDescription" placeholder="What is being made" />
-          </div>
-        )}
-      </td>
-      <td className="px-2 py-1.5"><AddInput label="Quantity" name="quantity" inputMode="numeric" className="w-20 text-right" /></td>
-      <td className="px-2 py-1.5"><AddInput label="Unit price ($)" name="unitPrice" inputMode="decimal" className="w-24 text-right" /></td>
-      <td className="px-2 py-1.5" />
-      <td className="px-2 py-1.5"><AddInput label="Need by" name="needBy" type="date" className="w-36" /></td>
-      <td className="px-2 py-1.5"><AddInput label="Promise date" name="promiseDate" type="date" className="w-36" /></td>
-      <td className="px-2 py-1.5" colSpan={2} />
-    </>
   );
 }
 

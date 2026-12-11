@@ -1,16 +1,18 @@
 import Link from "next/link";
 import type { AuthContext } from "@/server/auth/sessions";
 import { explodePart, getPartStructure } from "@/server/services/bom";
-import { listParts, newerRevisions, partLabel, PART_TYPE_LABELS } from "@/server/services/parts";
+import { newerRevisions, partLabel, PART_TYPE_LABELS } from "@/server/services/parts";
+import { listProductClasses } from "@/server/services/product-classes";
+import { PartSearchButton } from "@/components/part-search";
 import { listWorkCenters } from "@/server/services/work-centers";
 import { Badge } from "@/components/ui";
 import { formatMoney } from "@/lib/money";
 import { formatQty } from "@/lib/quantity";
 import {
-  PartAddComponentRow, PartAddStepRow, RemoveComponentButton, StepButtons, SwitchRevisionButton,
+  PartAddStepRow, RemoveComponentButton, StepButtons, SwitchRevisionButton,
 } from "./structure-forms";
 import { CellHidden, CellInput, CellSelect, EditableRow, LineGrid, type GridColumn } from "@/components/line-grid";
-import { updateBomLineAction, updatePartOperationAction } from "../structure-actions";
+import { addBomPartAction, updateBomLineAction, updatePartOperationAction } from "../structure-actions";
 
 const ROUTING_COLUMNS: GridColumn[] = [
   { label: "Step" }, { label: "Where" }, { label: "Description" }, { label: "Setup hrs", right: true }, { label: "Run min/pc", right: true },
@@ -45,26 +47,18 @@ export async function PartStructure({ auth, part, makeOpen = false }: { auth: Au
   // The type is how the part is usually got. A purchased part can also be made: it shows its routing and BOM once it
   // has some, or when "Make it in house too" is clicked.
   const manufactured = part.type === "MANUFACTURED" || operations.length > 0 || bomLines.length > 0 || makeOpen;
-  const [exploded, workCenters, allParts] = await Promise.all([
+  const [exploded, workCenters, productClasses] = await Promise.all([
     manufactured ? explodePart(auth, part.id) : null,
     manufactured ? listWorkCenters(auth) : [],
-    manufactured ? listParts(auth, { usableOnly: true }) : [],
+    manufactured ? listProductClasses(auth) : [],
   ]);
   /** Inactive revisions can't be changed: no edit controls. */
   const readOnly = part.revisionStatus === "INACTIVE";
   const newer = await newerRevisions(auth, bomLines.map((l) => l.componentPartId));
-  const onList = new Set(bomLines.map((l) => l.componentPartId));
   const stepChoices = operations.map((o) => ({
     value: o.id,
     label: `Step ${o.sequence}${o.workCenter ? ` · ${o.workCenter.name}` : o.description ? ` · ${o.description}` : ""}`,
   }));
-  const componentChoices = allParts
-    .filter((p) => p.id !== part.id && !onList.has(p.id))
-    .map((p) => ({
-      id: p.id,
-      unit: p.stockUnit,
-      label: `${partLabel(p)} — ${p.description} (${PART_TYPE_LABELS[p.type]}, ${p.stockUnit})`,
-    }));
   const hasSubLevels = exploded?.rows.some((r) => r.level > 1) ?? false;
 
   return (
@@ -186,16 +180,25 @@ export async function PartStructure({ auth, part, makeOpen = false }: { auth: Au
                 />
               );
             })}
-            {bomLines.length === 0 && (readOnly || componentChoices.length === 0) && (
+            {bomLines.length === 0 && (
               <tbody><tr><td colSpan={BOM_COLUMNS.length} className="px-3 py-3 text-slate-600">No components.</td></tr></tbody>
             )}
-            {!readOnly && componentChoices.length > 0 && <PartAddComponentRow partId={part.id} components={componentChoices} steps={stepChoices} />}
           </LineGrid>
-          {!readOnly && componentChoices.length === 0 && (
-            <p className="text-sm text-steel">
-              <Link href="/parts/new?type=PURCHASED" className={link}>Add a purchased part</Link> (bar stock, sheet, hardware)
-              to use as a component.
-            </p>
+          {!readOnly && (
+            <div className="flex flex-wrap items-center gap-3" data-testid="bom-add">
+              <PartSearchButton
+                label="Add component"
+                purpose="ANY"
+                productClasses={productClasses.map((c) => ({ id: c.id, name: c.name }))}
+                intro="Any part, active revisions only. Type the quantity per one of this part first; each Add puts the part on the bill of materials (set its step and note in the grid)."
+                quantityLabel="Qty per"
+                addedTo="the bill of materials"
+                emptyHint="Try fewer words or another filter, or set up the part first."
+                onAdd={addBomPartAction.bind(null, part.id)}
+              />
+              <Link href="/parts/new?type=PURCHASED" className={`text-sm ${link}`}>New purchased part</Link>
+              <span className="text-sm text-steel">(bar stock, sheet, hardware)</span>
+            </div>
           )}
         </section>
       )}

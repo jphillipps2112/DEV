@@ -753,6 +753,19 @@ Online customers, invoices and items later.
   ordered, received and is still to come, and who it is for (jobs or stock); each line has the same receive form as on the PO.
   This is the first part of the shop-wide Receiving screen. **Create RFQ** waits for RFQs to be built. The "start from either
   end" plan is done apart from that. 324 logic + 62 browser tests.
+- **Part search everywhere** (branch `part-search-everywhere`, owner request). The quote's PART SEARCH window is now one shared
+  component (`src/components/part-search.tsx`, `PartSearchButton`; search action `parts/search-actions.ts`; service
+  `searchParts` with a purpose: **SELL** = a customer's quote, order or job: their made parts and shop parts; **MAKE** = a stock
+  job: made parts and bought parts with a routing; **ANY** = materials, BOM components, POs: every part, filter by type). Every
+  part drop-down is gone: **sales orders** (Part search with quantity and unit price; the last row is a typed quick item),
+  **job materials** (Part search with qty per piece; last row = typed material), **purchase orders** (Part search with quantity
+  and price, blank = the part's cost; last row = **one-off item** with an **"Add to part master"** tick: unticked = a one-time buy
+  that isn't stocked and adds nothing to the part master; ticked = asks for a part number and a unit from the list and makes a
+  purchased part (cost = the price) with a stocked line; nothing is made if anything is missing), **quote materials** (Part
+  search; last row = typed), **BOM components** ("Add component" search; step and note set in the grid), **New job** (Part search
+  chooses the part; stock jobs search made parts and bought parts with a routing). The part screen's Create sales order / Create
+  purchase order open the record with the search window already open on that part. Service `addOneOffPoLine`. Browser-test
+  helper `searchAndAdd`. 326 logic + 63 browser tests.
 - **Quotes vs engineering (owner 2026-12-11, "Quote copy + send back")**: a quote line holds its **own editable copy** of
   the part's routing, outside services and materials; editing it never changes the part master. A changed line shows
   "differs from part master". After a quote is won, **"Update part master from this quote"** makes a new **draft
@@ -942,4 +955,5 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | Start from either end (owner): quote ↔ sales order, sales order ↔ job, part and supplier screen buttons; part type becomes "how we usually get it", so manufactured parts can be bought and purchased parts made. Order: see the plan above. |
 | 2026-12-11 | Part screen buttons open the normal new-record forms with the part filled in, rather than one-click records: quantities, prices, customer and supplier are still typed by a person. |
 | 2026-12-11 | Part type is how a part is usually got: made parts can be bought on POs; bought parts can be made on stock jobs once they have a routing, but stay off quotes, orders and customer jobs, and count as bought material inside other parts. |
+| 2026-12-11 | Part search replaces every part drop-down; line grids keep their last row for typed-in items. A one-off PO item is added to the part master only when "Add to part master" is ticked (owner). |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

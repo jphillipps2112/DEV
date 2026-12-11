@@ -54,6 +54,15 @@ export async function updateSalesOrderAction(id: string, _p: FormState, fd: Form
   return { ok: "Saved." };
 }
 
+/** PART SEARCH on an order: adds the part with the quantity and price typed in the search window. */
+export async function addSalesOrderPartAction(id: string, partId: string, extra: { quantity: string; price: string }): Promise<FormState> {
+  const auth = await requireAuth();
+  const failed = await run(() => addSalesOrderLine(auth, id, { partId, quantity: extra.quantity, unitPrice: extra.price }));
+  if (failed) return failed;
+  revalidatePath(`/sales-orders/${id}`);
+  return { ok: "Line added." };
+}
+
 export async function addSalesOrderLineAction(id: string, _p: FormState, fd: FormData): Promise<FormState> {
   const auth = await requireAuth();
   const failed = await run(() => addSalesOrderLine(auth, id, form(fd)));

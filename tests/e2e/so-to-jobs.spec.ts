@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { formWith, goMenu, setUpShop, signUpCompany } from "./helpers";
+import { formWith, goMenu, setUpShop, signUpCompany, searchAndAdd } from "./helpers";
 
 test("jobs from sales orders both ways: Create jobs on the order, and New job → From a sales order", async ({ browser }) => {
   const { page } = await signUpCompany(browser);
@@ -14,11 +14,7 @@ test("jobs from sales orders both ways: Create jobs on the order, and New job �
     await form.getByLabel("Promise date (what you commit to)").fill("2099-03-10");
     await form.getByRole("button", { name: "Create sales order" }).click();
     await expect(page.getByRole("heading", { name: /SO-100/ })).toBeVisible();
-    const add = page.getByTestId("so-add-line");
-    await add.getByLabel("Item").selectOption({ label: "VB-1 Rev A — Valve body" });
-    await add.getByLabel("Quantity").fill(po === "PO-100" ? "25" : "8");
-    await add.getByLabel("Unit price ($)").fill("12.50");
-    await add.getByRole("button", { name: "Add line" }).click();
+    await searchAndAdd(page, "VB-1", { within: page.getByTestId("so-add"), qty: po === "PO-100" ? "25" : "8", price: "12.50" });
     await expect(page.getByTestId("so-line")).toHaveCount(1);
   }
 

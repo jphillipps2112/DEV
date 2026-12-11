@@ -2,7 +2,7 @@ import { getPart, partLabel } from "@/server/services/parts";
 import { UserFacingError } from "@/server/services/errors";
 import type { requireAuth } from "@/server/auth/current";
 
-export type StartingPart = { id: string; label: string; type: string; customerId: string | null; customerName: string | null };
+export type StartingPart = { id: string; partNumber: string; label: string; type: string; customerId: string | null; customerName: string | null };
 
 /** The part a "Create …" button on the part screen started from (`?part=`), or null if there is none or it's gone. */
 export async function startingPart(auth: Awaited<ReturnType<typeof requireAuth>>, id: string | undefined): Promise<StartingPart | null> {
@@ -10,7 +10,7 @@ export async function startingPart(auth: Awaited<ReturnType<typeof requireAuth>>
   try {
     const p = await getPart(auth, id);
     if (!p.active || p.revisionStatus !== "ACTIVE") return null;
-    return { id: p.id, label: `${partLabel(p)} — ${p.description}`, type: p.type, customerId: p.customerId, customerName: p.customer?.name ?? null };
+    return { id: p.id, partNumber: p.partNumber, label: `${partLabel(p)} — ${p.description}`, type: p.type, customerId: p.customerId, customerName: p.customer?.name ?? null };
   } catch (e) {
     if (e instanceof UserFacingError) return null;
     throw e;

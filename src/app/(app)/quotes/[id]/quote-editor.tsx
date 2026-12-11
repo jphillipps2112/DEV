@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { ActionButton } from "@/components/action-button";
 import type { QuoteStatus } from "@/generated/prisma/client";
 import { formatMoney, priceText } from "@/lib/money";
@@ -10,18 +10,18 @@ import { FreeformLineTools } from "./add-line";
 import { PricingWorksheetButton } from "./pricing-worksheet";
 import { LineCharges } from "@/components/line-charges";
 import { StepAddCells } from "@/components/step-add-cells";
-import { AddInput, AddRow, AddSelect, CellInput, CellSelect, EditableRow, GridSection, LineGrid } from "@/components/line-grid";
+import { AddInput, AddRow, CellInput, CellSelect, EditableRow, GridSection, LineGrid } from "@/components/line-grid";
+import { PartSearchButton } from "@/components/part-search";
 import {
   addQuantityAction, addQuoteStepAction, removeLineAction,
   removeOperationAction, removeOutsideAction, removeQuantityAction, setOverrideAction,
   addQuoteChargeAction, removeQuoteChargeAction, updateQuoteChargeAction,
   setStatusAction, updateLineRowAction, updateOperationAction, updateOutsideAction,
-  addQuoteMaterialAction, copyPartMaterialsAction, dropQuoteMaterialAction, updateQuoteMaterialAction,
+  addQuoteMaterialAction, addQuoteMaterialPartAction, copyPartMaterialsAction, dropQuoteMaterialAction, updateQuoteMaterialAction,
 } from "../actions";
 
 type Option = { value: string; label: string };
 /** A part that can go on a line's materials list (bought-in first). */
-export type MaterialPartOption = { id: string; label: string; unit: string };
 const link = "text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal";
 
 // ---------- header ----------
@@ -47,10 +47,10 @@ export const QUOTE_LINE_COLUMNS = [
 
 /** One quote line: a grid row (rate, material, pricing worksheet button) with its steps, services, quantities and charges underneath. */
 export function QuoteLineRow({
-  quoteId, line, number, workCenters, editable, rates, quoteRateName, chargeOptions, note, materialParts,
+  quoteId, line, number, workCenters, editable, rates, quoteRateName, chargeOptions, note, productClasses,
 }: {
   quoteId: string; line: QuoteLineView; number: number; workCenters: Option[]; editable: boolean; rates: Option[]; quoteRateName: string;
-  materialParts: MaterialPartOption[];
+  productClasses: { id: string; name: string }[];
   chargeOptions: { id: string; name: string; defaultAmount: string }[];
   /** e.g. "Rev B is now the active revision". */
   note?: ReactNode;
@@ -65,7 +65,7 @@ export function QuoteLineRow({
       )}
       <Pricing quoteId={quoteId} line={line} editable={editable} />
       <Routing quoteId={quoteId} line={line} workCenters={workCenters} editable={editable} />
-      <Materials quoteId={quoteId} line={line} parts={materialParts} editable={editable} />
+      <Materials quoteId={quoteId} line={line} productClasses={productClasses} editable={editable} />
       <LineCharges
         editable={editable}
         total={line.chargesTotal}
@@ -221,10 +221,9 @@ function Routing({ quoteId, line, workCenters, editable }: { quoteId: string; li
   );
 }
 
-const TYPED = "__typed";
 
 /** The line's own materials list (copied from the part's BOM at every level, or typed in); its total is the material $/pc. */
-function Materials({ quoteId, line, parts, editable }: { quoteId: string; line: QuoteLineView; parts: MaterialPartOption[]; editable: boolean }) {
+function Materials({ quoteId, line, productClasses, editable }: { quoteId: string; line: QuoteLineView; productClasses: { id: string; name: string }[]; editable: boolean }) {
   const columns = [
     { label: "Material" }, { label: "Goes into" }, { label: "Qty per piece", right: true }, { label: "Unit" },
     { label: "Unit cost $", right: true }, { label: "Cost/pc $", right: true }, { label: "" },
@@ -299,34 +298,38 @@ function Materials({ quoteId, line, parts, editable }: { quoteId: string; line: 
                 )}
               </span>
             }
-            cells={(formId) => <MaterialAddCells formId={formId} parts={parts} />}
+            cells={() => <MaterialAddCells />}
           />
         )}
       </LineGrid>
+      {editable && (
+        <div className="mt-2" data-testid="quote-material-add">
+          <PartSearchButton
+            purpose="ANY"
+            productClasses={productClasses}
+            intro="Any part, active revisions only (bar stock, hardware, made components). Type the quantity per piece first; each Add puts the part on this line's materials at its cost."
+            quantityLabel="Qty per piece"
+            addedTo="this line's materials"
+            emptyHint="Try fewer words or another filter, or type the material in the last row."
+            onAdd={addQuoteMaterialPartAction.bind(null, quoteId, line.id)}
+          />
+        </div>
+      )}
     </GridSection>
   );
 }
 
-function MaterialAddCells({ formId, parts }: { formId: string; parts: MaterialPartOption[] }) {
-  const [pick, setPick] = useState(parts.length ? "" : TYPED);
-  const typed = pick === TYPED;
-  const unit = parts.find((p) => p.id === pick)?.unit;
+/** The materials grid's last row: material typed in (parts come from "Add material" search). */
+function MaterialAddCells() {
   return (
     <>
       <td className="px-2 py-1.5" colSpan={2}>
-        <div className="space-y-1">
-          <AddSelect label="Material part" value={pick} onChange={(e) => setPick(e.target.value)}
-            options={[{ value: "", label: "Choose a part…" }, ...parts.map((p) => ({ value: p.id, label: p.label })), { value: TYPED, label: "Something else (type it in)" }]} />
-          <input type="hidden" form={formId} name="partId" value={typed ? "" : pick} />
-          {typed && <AddInput label="Material description" name="description" placeholder="e.g. 1 in 1018 CRS bar" />}
-        </div>
+        <AddInput label="Material description" name="description" placeholder="Typed in, e.g. 1 in 1018 CRS bar" />
       </td>
       <td className="px-2 py-1.5"><AddInput label="Qty per piece" name="quantityPer" inputMode="decimal" placeholder="0" className="w-24 text-right" /></td>
+      <td className="px-2 py-1.5"><AddInput label="Material unit" name="unit" placeholder="ea" className="w-16" /></td>
       <td className="px-2 py-1.5">
-        {typed ? <AddInput label="Material unit" name="unit" placeholder="ea" className="w-16" /> : <span className="text-slate-600">{unit ?? ""}</span>}
-      </td>
-      <td className="px-2 py-1.5">
-        <AddInput label="Material unit cost ($)" name="unitCost" inputMode="decimal" placeholder={typed ? "0" : "part's cost"} className="w-24 text-right" />
+        <AddInput label="Material unit cost ($)" name="unitCost" inputMode="decimal" placeholder="0" className="w-24 text-right" />
       </td>
       <td />
     </>

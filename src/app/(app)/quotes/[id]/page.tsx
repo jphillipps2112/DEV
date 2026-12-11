@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { getQuote, quoteNumberLabel, STATUS_CHANGES } from "@/server/services/quotes";
-import { listParts, newerRevisions, partLabel } from "@/server/services/parts";
+import { newerRevisions, partLabel } from "@/server/services/parts";
 import { NewerRevisionNote } from "@/components/revision-note";
 import { listWorkCenters } from "@/server/services/work-centers";
 import { UserFacingError } from "@/server/services/errors";
@@ -52,12 +52,6 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
   const [allRates, grid] = await Promise.all([listBillingRates(auth, { includeInactive: true }), billingRateGrid(auth)]);
   const standard = allRates.find((r) => r.isStandard);
   const chargeOptions = editable ? await listMiscCharges(auth) : [];
-  const materialParts = editable
-    ? (await listParts(auth, { usableOnly: true, includeShopParts: true }))
-        .filter((p) => p.type === "PURCHASED" || p.customerId === null || p.customerId === quote.customerId)
-        .sort((a, b) => (a.type === b.type ? 0 : a.type === "PURCHASED" ? -1 : 1))
-        .map((p) => ({ id: p.id, label: `${partLabel(p)} — ${p.description}${p.type === "MANUFACTURED" ? " (made)" : ""}`, unit: p.stockUnit }))
-    : [];
   const quoteRateName = quote.billingRate?.name ?? standard?.name ?? "Standard";
   // Rates that can be picked: those in use, plus any this quote already has.
   const inQuote = new Set([quote.billingRate?.id, ...quote.lines.map((l) => l.billingRate?.id)]);
@@ -248,7 +242,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
               rates={rateOptions}
               quoteRateName={quoteRateName}
               chargeOptions={chargeOptions}
-              materialParts={materialParts}
+              productClasses={productClasses.map((c) => ({ id: c.id, name: c.name }))}
               note={<NewerRevisionNote newer={line.part.id ? newer.get(line.part.id) : undefined} />}
             />
           ))}

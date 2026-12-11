@@ -1,5 +1,6 @@
 "use client";
 
+import { UNITS } from "@/lib/units";
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { ActionButton } from "@/components/action-button";
@@ -43,45 +44,43 @@ export function PoStatusButtons({ id, status }: { id: string; status: string }) 
   );
 }
 
-export type PoPartOption = { id: string; label: string; unit: string; price: string | null };
 
-const TYPED = "__typed";
 
 /** The "add a line" row at the bottom of the PO grid (drafts). */
-export function PoAddRow({ id, parts, jobs, defaultPart }: { id: string; parts: PoPartOption[]; jobs: { value: string; label: string }[]; defaultPart?: string }) {
+export function PoAddRow({ id, jobs }: { id: string; jobs: { value: string; label: string }[] }) {
   return (
     <AddRow
       action={addPoLineAction.bind(null, id)}
       testId="add-po-line"
-      note="Pick a part (it goes into stock) or “Something else” and type it in. A job is optional; blank “for the job” = the whole line, the rest goes to stock."
-      cells={() => <PoAddCells parts={parts} jobs={jobs} defaultPart={defaultPart} />}
+      note="One-off item typed in (tooling, a special fastener). Tick “Add to part master” to make it a purchased part that goes into stock; leave it unticked for a one-time buy. For parts already set up use Part search. A job is optional; blank “for the job” = the whole line, the rest goes to stock."
+      cells={(formId) => <PoAddCells formId={formId} jobs={jobs} />}
     />
   );
 }
 
 // Its own component so the add row starts fresh after each line is added.
-function PoAddCells({ parts, jobs, defaultPart }: { parts: PoPartOption[]; jobs: { value: string; label: string }[]; defaultPart?: string }) {
-  const [pick, setPick] = useState(defaultPart && parts.some((p) => p.id === defaultPart) ? defaultPart : parts.length ? "" : TYPED);
-  const chosen = parts.find((p) => p.id === pick);
-  const typed = pick === TYPED;
+function PoAddCells({ formId, jobs }: { formId: string; jobs: { value: string; label: string }[] }) {
+  const [save, setSave] = useState(false);
   return (
     <>
       <td className="px-2 py-1.5 text-steel">+</td>
       <td className="space-y-1 px-2 py-1.5">
-        <select aria-label="Item" value={pick} onChange={(e) => setPick(e.target.value)}
-          className="w-full min-w-48 rounded border border-slate-300 bg-white px-1.5 py-1">
-          <option value="">Choose a part…</option>
-          {parts.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-          <option value={TYPED}>Something else (type it in)</option>
-        </select>
-        <HiddenField name="partId" value={typed ? "" : pick} />
-        {typed && <AddInput label="What" name="description" placeholder="e.g. 1/2 in end mill" />}
+        <AddInput label="What" name="description" placeholder="One-off item, e.g. 1/2 in end mill" />
+        <label className="flex items-center gap-1.5 text-xs">
+          <input type="checkbox" form={formId} name="addToPartMaster" checked={save} onChange={(e) => setSave(e.target.checked)} />
+          Add to part master
+        </label>
+        {save && <AddInput label="Part number" name="partNumber" placeholder="Part number for the part master" />}
       </td>
       <td className="px-2 py-1.5"><AddInput label="Quantity" name="quantity" inputMode="decimal" className="w-20 text-right" /></td>
       <td className="px-2 py-1.5">
-        {typed ? <AddInput label="Unit" name="unit" placeholder="ea" className="w-16" /> : <span className="text-steel">{chosen?.unit ?? ""}</span>}
+        {save ? (
+          <AddSelect label="Unit" name="unit" defaultValue="ea" options={UNITS.map((u) => ({ value: u.code, label: u.code }))} />
+        ) : (
+          <AddInput label="Unit" name="unit" placeholder="ea" className="w-16" />
+        )}
       </td>
-      <td className="px-2 py-1.5"><AddInput label="Price ($)" name="unitPrice" inputMode="decimal" placeholder={chosen?.price ?? ""} className="w-24 text-right" /></td>
+      <td className="px-2 py-1.5"><AddInput label="Price ($)" name="unitPrice" inputMode="decimal" className="w-24 text-right" /></td>
       <td className="px-2 py-1.5" />
       <td className="px-2 py-1.5"><AddInput label="Line due date" name="dueDate" type="date" className="w-36" /></td>
       <td className="space-y-1 px-2 py-1.5">
@@ -92,9 +91,6 @@ function PoAddCells({ parts, jobs, defaultPart }: { parts: PoPartOption[]; jobs:
   );
 }
 
-function HiddenField({ name, value }: { name: string; value: string }) {
-  return <AddInput label={name} name={name} value={value} type="hidden" readOnly />;
-}
 
 export function RemovePoLineButton({ id, lineId }: { id: string; lineId: string }) {
   return <ActionButton action={removePoLineAction.bind(null, id, lineId)} tone="danger">Remove</ActionButton>;

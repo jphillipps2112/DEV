@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { addEmployee, addPartToQuote, addQuoteQuantity, clockOn, formWith, goMenu, signUpCompany, stopTime } from "./helpers";
+import { addEmployee, addPartToQuote, addQuoteQuantity, clockOn, formWith, goMenu, signUpCompany, stopTime, searchAndAdd } from "./helpers";
 
 /**
  * The owner's end-to-end story, run through the real screens for several made-up shops:
@@ -353,13 +353,11 @@ for (const s of SCENARIOS) {
     await out.getByLabel("Lot charge ($)").fill(s.outside.lot);
     await out.getByRole("button", { name: "Add step" }).click();
     await expect(page.getByTestId("routing-row").filter({ visible: true })).toHaveCount(s.steps.length + 1);
-    const comp = formWith(page, "Add component");
-    const sel = comp.getByLabel("Component");
-    await sel.selectOption((await sel.locator("option", { hasText: new RegExp(`^${s.bar.number} —`) }).getAttribute("value"))!);
-    await comp.getByLabel(/^Qty per/).fill(s.bar.inchesPerPiece);
-    await comp.getByLabel("Used at step").selectOption({ label: "Step 10 · Saw" });
-    await comp.getByRole("button", { name: "Add component" }).click();
-    await expect(page.getByTestId("bom-row").filter({ visible: true })).toHaveCount(1);
+    await searchAndAdd(page, s.bar.number, { button: "Add component", qty: s.bar.inchesPerPiece });
+    const bomRow = page.getByTestId("bom-row").filter({ visible: true });
+    await expect(bomRow).toHaveCount(1);
+    await bomRow.getByLabel("Used at step").selectOption({ label: "Step 10 · Saw" });
+    await expect(bomRow.getByText("Saved.")).toBeVisible();
     await shot(page, dir, "01-part");
     note(`part ${s.part.number} Rev A: ${s.steps.length} in-house steps + ${s.outside.service}; BOM ${s.bar.inchesPerPiece} in of ${s.bar.number} at the saw`);
 

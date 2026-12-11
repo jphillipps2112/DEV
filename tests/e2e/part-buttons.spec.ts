@@ -45,11 +45,14 @@ test("part screen: Create quote, Create sales order, Create stock job and Create
   await o.getByLabel("Promise date (what you commit to)").fill("2099-05-01");
   await o.getByRole("button", { name: "Create sales order" }).click();
   await expect(page.getByRole("heading", { name: /SO-1001/ })).toBeVisible();
-  const add = page.getByTestId("so-add-line");
-  await expect(add.getByLabel("Item").locator("option:checked")).toHaveText("VB-1 Rev A — Valve body");
-  await add.getByLabel("Quantity").fill("40");
-  await add.getByLabel("Unit price ($)").fill("9.50");
-  await add.getByRole("button", { name: "Add line" }).click();
+  // The part search opens by itself with the part typed in
+  let dialog = page.getByTestId("part-search").filter({ visible: true });
+  await expect(dialog.getByLabel("Search for a part")).toHaveValue("VB-1");
+  await dialog.getByLabel("Quantity").fill("40");
+  await dialog.getByLabel("Unit price ($)").fill("9.50");
+  await dialog.getByRole("button", { name: "Add VB-1 Rev A" }).click();
+  await expect(dialog.getByRole("status")).toContainText("added to the order");
+  await dialog.getByRole("button", { name: "Done" }).click();
   await expect(page.getByTestId("so-line")).toHaveCount(1);
   await expect(page.getByTestId("so-total")).toContainText("$380.00");
 
@@ -60,7 +63,7 @@ test("part screen: Create quote, Create sales order, Create stock job and Create
   await expect(page.getByTestId("from-sales-order")).toHaveCount(0);
   const j = formWith(page, "Create job");
   await expect(j.getByLabel("Stock only")).toBeChecked();
-  await expect(j.getByLabel("Part", { exact: true }).locator("option:checked")).toContainText("VB-1 Rev A");
+  await expect(j.getByTestId("job-part-chosen")).toContainText("VB-1 Rev A");
   await j.getByLabel("Quantity to make for stock").fill("20");
   await j.getByLabel("Due date").fill("2099-07-01");
   await j.getByRole("button", { name: "Create job" }).click();
@@ -74,10 +77,12 @@ test("part screen: Create quote, Create sales order, Create stock job and Create
   await p.getByLabel("Supplier").selectOption({ label: "Midwest Steel" });
   await p.getByRole("button", { name: "Start purchase order" }).click();
   await expect(page.getByRole("heading", { name: /PO-1001/ })).toBeVisible();
-  const poAdd = page.getByTestId("add-po-line").filter({ visible: true });
-  await expect(poAdd.getByLabel("Item").locator("option:checked")).toContainText("VB-1 Rev A");
-  await poAdd.getByLabel("Quantity").fill("5");
-  await poAdd.getByLabel("Price ($)").fill("7");
-  await poAdd.getByRole("button", { name: "Add line" }).click();
+  dialog = page.getByTestId("part-search").filter({ visible: true });
+  await expect(dialog.getByLabel("Search for a part")).toHaveValue("VB-1");
+  await dialog.getByLabel("Quantity").fill("5");
+  await dialog.getByLabel("Unit price ($)").fill("7");
+  await dialog.getByRole("button", { name: "Add VB-1 Rev A" }).click();
+  await expect(dialog.getByRole("status")).toContainText("added to the PO");
+  await dialog.getByRole("button", { name: "Done" }).click();
   await expect(page.getByTestId("po-line").filter({ visible: true })).toHaveCount(1);
 });

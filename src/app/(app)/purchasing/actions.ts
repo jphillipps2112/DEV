@@ -58,8 +58,14 @@ export async function updatePurchaseOrderAction(id: string, _p: FormState, fd: F
   return change(id, (a) => po.updatePurchaseOrder(a, id, form(fd)), "Saved.");
 }
 
+/** The last row of a draft PO: a one-off item typed in, optionally added to the part master. */
 export async function addPoLineAction(id: string, _p: FormState, fd: FormData) {
-  return change(id, (a) => po.addPoLine(a, id, form(fd)), "Added.");
+  return change(id, (a) => po.addOneOffPoLine(a, id, form(fd)), "Added.");
+}
+
+/** PART SEARCH on a PO: adds the part with the quantity typed in the search window, at its cost. */
+export async function addPoPartAction(id: string, partId: string, extra: { quantity: string; price: string }): Promise<FormState> {
+  return change(id, (a) => po.addPoLine(a, id, { partId, quantity: extra.quantity, unitPrice: extra.price }), "Added.");
 }
 
 export async function updatePoLineAction(id: string, lineId: string, _p: FormState, fd: FormData) {

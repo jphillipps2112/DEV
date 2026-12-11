@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addUserAndLogIn, buildWonQuote, formWith, setUpShop, signUpCompany, goMenu } from "./helpers";
+import { addUserAndLogIn, buildWonQuote, formWith, setUpShop, signUpCompany, goMenu, searchAndAdd } from "./helpers";
 
 test("turn a won quote into a job, adjust its routing and print the traveler", async ({ browser }) => {
   const { page } = await signUpCompany(browser);
@@ -77,7 +77,7 @@ test("repeat-order job without a quote; late and cancelled jobs", async ({ brows
   await page.goto("/jobs/new");
   const f = formWith(page, "Create job");
   await f.getByLabel("Customer", { exact: true }).selectOption({ label: "Dayton Hydraulics" });
-  await f.getByLabel("Part", { exact: true }).selectOption({ label: "VB-1 Rev A — Valve body" });
+  await searchAndAdd(page, "VB-1", { within: f, pick: true });
   await f.getByLabel("Quantity").fill("25");
   await f.getByLabel("Unit price ($)").fill("40");
   await f.getByLabel("Due date").fill("2020-06-01");
@@ -102,7 +102,7 @@ test("shop floor sees jobs and travelers without prices, and can't change them",
   await admin.goto("/jobs/new");
   const f = formWith(admin, "Create job");
   await f.getByLabel("Customer", { exact: true }).selectOption({ index: 1 });
-  await f.getByLabel("Part", { exact: true }).selectOption({ index: 1 });
+  await searchAndAdd(admin, "VB-1", { within: f, pick: true });
   await f.getByLabel("Quantity").fill("25");
   await f.getByLabel("Unit price ($)").fill("40");
   await f.getByLabel("Due date").fill("2099-06-01");
@@ -128,7 +128,7 @@ test("one company cannot open another company's job or traveler", async ({ brows
   await b.page.goto("/jobs/new");
   const f = formWith(b.page, "Create job");
   await f.getByLabel("Customer", { exact: true }).selectOption({ index: 1 });
-  await f.getByLabel("Part", { exact: true }).selectOption({ index: 1 });
+  await searchAndAdd(b.page, "VB-1", { within: f, pick: true });
   await f.getByLabel("Quantity").fill("5");
   await f.getByLabel("Unit price ($)").fill("10");
   await f.getByLabel("Due date").fill("2099-06-01");

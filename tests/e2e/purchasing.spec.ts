@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { formWith, signUpCompany } from "./helpers";
+import { formWith, signUpCompany, searchAndAdd } from "./helpers";
 
 test("new supplier from a new PO, order bar stock and tooling, receive in two shipments with heat numbers, print", async ({ browser }) => {
   const { page } = await signUpCompany(browser);
@@ -31,14 +31,9 @@ test("new supplier from a new PO, order bar stock and tooling, receive in two sh
   await expect(page.getByRole("heading", { name: /PO-1001/ })).toBeVisible();
 
   // Lines, typed straight into the grid: 3 bars at the part's cost; 2 end mills typed in
-  const add = page.getByTestId("add-po-line").filter({ visible: true });
-  const item = add.getByLabel("Item");
-  await item.selectOption((await item.locator("option", { hasText: /^BAR-1/ }).getAttribute("value"))!);
-  await add.getByLabel("Quantity").fill("3");
-  await add.getByRole("button", { name: "Add line" }).click();
+  await searchAndAdd(page, "BAR-1", { within: page.getByTestId("po-add"), qty: "3" });
   await expect(page.getByTestId("po-line").filter({ visible: true })).toHaveCount(1);
-  await expect(add.getByLabel("Item")).toHaveValue("");
-  await add.getByLabel("Item").selectOption({ label: "Something else (type it in)" });
+  const add = page.getByTestId("add-po-line").filter({ visible: true });
   await add.getByLabel("What").fill("1/2 in end mill");
   await add.getByLabel("Quantity").fill("2");
   await add.getByLabel("Price ($)").fill("38.50");

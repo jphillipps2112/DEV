@@ -30,7 +30,7 @@ test("a purchased part can be made in house too: add a routing, then Create stoc
   await page.getByTestId("part-create").getByRole("link", { name: "Create stock job" }).click();
   const j = formWith(page, "Create job");
   await expect(j.getByLabel("Stock only")).toBeChecked();
-  await expect(j.getByLabel("Part", { exact: true }).locator("option:checked")).toContainText("PIN-6 — Dowel pin (usually bought)");
+  await expect(j.getByTestId("job-part-chosen")).toHaveText("PIN-6 — Dowel pin (usually bought)");
   await j.getByLabel("Quantity to make for stock").fill("100");
   await j.getByLabel("Due date").fill("2099-07-01");
   await j.getByRole("button", { name: "Create job" }).click();

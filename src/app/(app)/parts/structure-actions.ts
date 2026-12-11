@@ -40,8 +40,9 @@ export async function removePartOperationAction(partId: string, opId: string, _p
 export async function movePartOperationAction(partId: string, opId: string, dir: "up" | "down", _p: FormState, _fd: FormData) {
   return change(partId, (a) => bom.movePartOperation(a, opId, dir));
 }
-export async function addBomLineAction(partId: string, _p: FormState, fd: FormData) {
-  return change(partId, (a) => bom.addBomLine(a, partId, form(fd)), "Component added.");
+/** PART SEARCH on a part's bill of materials: adds the component with the quantity per typed in the search window. */
+export async function addBomPartAction(partId: string, componentPartId: string, extra: { quantity: string }): Promise<FormState> {
+  return change(partId, (a) => bom.addBomLine(a, partId, { componentPartId, quantityPer: extra.quantity }), "Component added.");
 }
 export async function updateBomLineAction(partId: string, lineId: string, _p: FormState, fd: FormData) {
   return change(partId, (a) => bom.updateBomLine(a, lineId, form(fd)), "Saved.");
