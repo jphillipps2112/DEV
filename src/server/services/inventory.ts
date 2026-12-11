@@ -152,12 +152,23 @@ export async function takeInTx(
   method: Valuation,
   partId: string,
   quantity: Prisma.Decimal,
-  opts: { kind: StockMoveKind; lotId?: string | null; note?: string | null },
+  opts: {
+    kind: StockMoveKind;
+    lotId?: string | null;
+    note?: string | null;
+    jobId?: string | null;
+    jobMaterialId?: string | null;
+    /** Book at this cost instead of the method's (stock bought for a specific job). */
+    atCost?: Prisma.Decimal;
+  },
 ): Promise<Portion[]> {
   const part = await lockPart(tx, ctx.companyId, partId);
   const lots = await openLots(tx, ctx.companyId, partId);
   if (opts.lotId && !lots.some((l) => l.id === opts.lotId)) throw new UserFacingError("That lot has nothing left.");
-  const portions = takeFromLots(method, part, lots, quantity, opts.lotId);
+  const found = takeFromLots(method, part, lots, quantity, opts.lotId);
+  const portions = found && opts.atCost
+    ? found.map((p) => ({ ...p, unitCost: opts.atCost!, value: roundValue(p.quantity.mul(opts.atCost!)) }))
+    : found;
   if (!portions) {
     const have = opts.lotId ? lots.find((l) => l.id === opts.lotId)!.quantityRemaining : part.onHand;
     throw new UserFacingError(`Only ${formatQty(have)} ${part.stockUnit} on hand${opts.lotId ? " in that lot" : ""}.`);
@@ -178,11 +189,62 @@ export async function takeInTx(
         value: p.value.neg(),
         note: opts.note,
         byName: ctx.userName,
+        jobId: opts.jobId,
+        jobMaterialId: opts.jobMaterialId,
       },
     });
   }
   await tx.part.updateMany({ where: { id: partId, companyId: ctx.companyId }, data: { onHand: part.onHand.sub(quantity) } });
   return portions;
+}
+
+/** How much of a part is on hand now (for taking what there is). */
+export async function onHandInTx(tx: Tx, companyId: string, partId: string) {
+  const part = await lockPart(tx, companyId, partId);
+  return part.onHand;
+}
+
+/**
+ * Puts stock back into a lot (material returned from a job) at the cost it went out at.
+ * Average cost blends the returned stock back in.
+ */
+export async function putBackInTx(
+  tx: Tx,
+  ctx: Ctx,
+  method: Valuation,
+  partId: string,
+  portion: { lotId: string; quantity: Prisma.Decimal; unitCost: Prisma.Decimal },
+  opts: { note?: string | null; jobId?: string | null; jobMaterialId?: string | null },
+) {
+  const part = await lockPart(tx, ctx.companyId, partId);
+  await tx.inventoryLot.updateMany({
+    where: { id: portion.lotId, companyId: ctx.companyId },
+    data: { quantityRemaining: { increment: portion.quantity } },
+  });
+  await tx.stockMove.create({
+    data: {
+      companyId: ctx.companyId,
+      partId,
+      lotId: portion.lotId,
+      kind: "RETURN",
+      quantity: portion.quantity,
+      unitCost: portion.unitCost,
+      value: roundValue(portion.quantity.mul(portion.unitCost)),
+      note: opts.note,
+      byName: ctx.userName,
+      jobId: opts.jobId,
+      jobMaterialId: opts.jobMaterialId,
+    },
+  });
+  const before = part.onHand.gt(0) ? part.onHand : new Prisma.Decimal(0);
+  const averageCost =
+    method === "AVERAGE"
+      ? roundCost(before.mul(part.averageCost).add(portion.quantity.mul(portion.unitCost)).div(before.add(portion.quantity)))
+      : part.averageCost;
+  await tx.part.updateMany({
+    where: { id: partId, companyId: ctx.companyId },
+    data: { onHand: part.onHand.add(portion.quantity), averageCost },
+  });
 }
 
 // ---------- adjustments ----------
@@ -254,6 +316,21 @@ export async function setStandardCost(ctx: Ctx, partId: string, input: { standar
 }
 
 // ---------- reading ----------
+
+/** Lots with stock left for these parts (for "which lot" choices), oldest first. */
+export async function openLotsFor(ctx: Ctx, partIds: string[]) {
+  requireRole(ctx, ...CAN_VIEW);
+  if (partIds.length === 0) return new Map<string, { id: string; label: string }[]>();
+  const lots = await tenantDb(ctx.companyId).inventoryLot.findMany({
+    where: { partId: { in: partIds }, quantityRemaining: { gt: 0 } },
+    orderBy: [{ receivedAt: "asc" }, { createdAt: "asc" }],
+  });
+  const out = new Map<string, { id: string; label: string }[]>();
+  for (const l of lots) {
+    out.set(l.partId, [...(out.get(l.partId) ?? []), { id: l.id, label: `${l.lotNumber ?? "No lot no."} · ${formatQty(l.quantityRemaining)} left` }]);
+  }
+  return out;
+}
 
 const costs = (p: { onHand: Prisma.Decimal; averageCost: Prisma.Decimal; standardCost: Prisma.Decimal | null }): PartCosts => p;
 

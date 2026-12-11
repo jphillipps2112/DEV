@@ -6,7 +6,7 @@ import type { AuthContext } from "../auth/sessions";
 import { UserFacingError } from "./errors";
 import { dateField, decimalField, optionalText } from "./validation";
 import { withNextNumber } from "./numbering";
-import { getValuation, receiveInTx } from "./inventory";
+import { getValuation, receiveInTx, takeInTx } from "./inventory";
 import { roundCost, roundQty } from "./inventory-math";
 import { partLabel } from "./parts";
 import { jobNumberLabel } from "./jobs";
@@ -248,6 +248,7 @@ export async function receivePoLine(ctx: Ctx, lineId: string, input: z.input<typ
   await tenantDb(ctx.companyId).$transaction(async (tx) => {
     let lotId: string | null = null;
     if (line.partId) {
+      const before = await tx.part.findFirst({ where: { id: line.partId, companyId: ctx.companyId }, select: { averageCost: true } });
       const lot = await receiveInTx(tx, ctx, method, line.partId, {
         quantity: roundQty(quantity.mul(line.stockFactor)).toString(),
         unitCost: roundCost(price.div(line.stockFactor)).toString(),
@@ -257,6 +258,29 @@ export async function receivePoLine(ctx: Ctx, lineId: string, input: z.input<typ
         note: `${poNumberLabel(po.number)}${data.note ? ` · ${data.note}` : ""}`,
       });
       lotId = lot.id;
+      // Bought for a job: it goes straight onto that job (against its line for this part, if any).
+      if (line.jobId) {
+        const job = await tx.job.findFirst({ where: { id: line.jobId, companyId: ctx.companyId } });
+        if (job && ["OPEN", "IN_PROGRESS", "COMPLETE"].includes(job.status)) {
+          const material = await tx.jobMaterial.findFirst({
+            where: { companyId: ctx.companyId, jobId: job.id, partId: line.partId },
+            orderBy: { sequence: "asc" },
+          });
+          // Charged to the job at the price paid (standard cost: at standard, the difference is variance).
+          await takeInTx(tx, ctx, method, line.partId, lot.quantityReceived, {
+            kind: "ISSUE",
+            lotId: lot.id,
+            jobId: job.id,
+            jobMaterialId: material?.id ?? null,
+            note: `${poNumberLabel(po.number)} for ${jobNumberLabel(job.number, job.subNumber)}`,
+            atCost: method === "AVERAGE" ? lot.unitCost : undefined,
+          });
+          // In and straight out: the average cost of the rest of the stock is unchanged.
+          if (method === "AVERAGE" && before) {
+            await tx.part.updateMany({ where: { id: line.partId, companyId: ctx.companyId }, data: { averageCost: before.averageCost } });
+          }
+        }
+      }
       // Latest price paid becomes the part's cost (used for quoting material).
       const part = await tx.part.findFirst({ where: { id: line.partId, companyId: ctx.companyId } });
       if (part && (part.buyUnit ?? part.stockUnit) === line.unit) {

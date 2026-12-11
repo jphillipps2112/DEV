@@ -7,6 +7,7 @@ import { requireAuth } from "@/server/auth/current";
 import { ForbiddenError } from "@/server/auth/permissions";
 import * as jobs from "@/server/services/jobs";
 import { saveJobAsPart } from "@/server/services/save-as-part";
+import { issueToJob, returnFromJob } from "@/server/services/job-stock";
 import { UserFacingError } from "@/server/services/errors";
 import { fieldErrors } from "@/server/services/validation";
 import type { FormState } from "@/components/form";
@@ -132,4 +133,16 @@ export async function updateJobMaterialAction(jobId: string, materialId: string,
 
 export async function removeJobMaterialAction(jobId: string, materialId: string, _p: FormState, _fd: FormData) {
   return change(jobId, (a) => jobs.removeJobMaterial(a, materialId));
+}
+
+export async function issueMaterialAction(jobId: string, materialId: string, _p: FormState, fd: FormData) {
+  const r = await change(jobId, (a) => issueToJob(a, materialId, form(fd)), "Issued.");
+  revalidatePath("/inventory");
+  return r;
+}
+
+export async function returnMaterialAction(jobId: string, materialId: string, _p: FormState, fd: FormData) {
+  const r = await change(jobId, (a) => returnFromJob(a, materialId, form(fd)), "Returned.");
+  revalidatePath("/inventory");
+  return r;
 }
