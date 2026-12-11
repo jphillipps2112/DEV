@@ -85,12 +85,35 @@ export async function updateLineCostsAction(quoteId: string, lineId: string, _p:
   return change(quoteId, (a) => quotes.updateLineCosts(a, lineId, form(fd)), "Saved.");
 }
 
+export async function updateLineRowAction(quoteId: string, lineId: string, _p: FormState, fd: FormData) {
+  return change(quoteId, (a) => quotes.updateLineRow(a, lineId, form(fd)), "Saved.");
+}
+
+/** The grid's add row: a part (with its routing unless unticked) or a quick line. */
+export async function addQuoteLineAction(quoteId: string, _p: FormState, fd: FormData) {
+  const partId = String(fd.get("partId") ?? "");
+  if (partId) {
+    const copyStructure = fd.get("copyStructure") === "on";
+    return change(quoteId, (a) => quotes.addLine(a, quoteId, partId, { copyStructure }), "Part added.");
+  }
+  if (!fd.get("quick")) return { fields: { partId: "Choose a part, or “Quick line” and describe it." } };
+  return change(quoteId, (a) => quotes.addFreeformLine(a, quoteId, form(fd)), "Line added.");
+}
+
+export async function updateOperationAction(quoteId: string, id: string, _p: FormState, fd: FormData) {
+  return change(quoteId, (a) => quotes.updateOperation(a, id, form(fd)), "Saved.");
+}
+
+export async function updateOutsideAction(quoteId: string, id: string, _p: FormState, fd: FormData) {
+  return change(quoteId, (a) => quotes.updateOutsideService(a, id, form(fd)), "Saved.");
+}
+
 export async function removeLineAction(quoteId: string, lineId: string, _p: FormState, _fd: FormData) {
   return change(quoteId, (a) => quotes.removeLine(a, lineId));
 }
 
 export async function addOperationAction(quoteId: string, lineId: string, _p: FormState, fd: FormData) {
-  return change(quoteId, (a) => quotes.addOperation(a, lineId, form(fd)));
+  return change(quoteId, (a) => quotes.addOperation(a, lineId, form(fd)), "Step added.");
 }
 
 export async function removeOperationAction(quoteId: string, id: string, _p: FormState, _fd: FormData) {
@@ -98,7 +121,7 @@ export async function removeOperationAction(quoteId: string, id: string, _p: For
 }
 
 export async function addOutsideAction(quoteId: string, lineId: string, _p: FormState, fd: FormData) {
-  return change(quoteId, (a) => quotes.addOutsideService(a, lineId, form(fd)));
+  return change(quoteId, (a) => quotes.addOutsideService(a, lineId, form(fd)), "Service added.");
 }
 
 export async function removeOutsideAction(quoteId: string, id: string, _p: FormState, _fd: FormData) {
@@ -106,11 +129,11 @@ export async function removeOutsideAction(quoteId: string, id: string, _p: FormS
 }
 
 export async function addQuantityAction(quoteId: string, lineId: string, _p: FormState, fd: FormData) {
-  return change(quoteId, (a) => quotes.addQuantity(a, lineId, form(fd)));
+  return change(quoteId, (a) => quotes.addQuantity(a, lineId, form(fd)), "Quantity added.");
 }
 
 export async function setOverrideAction(quoteId: string, id: string, _p: FormState, fd: FormData) {
-  return change(quoteId, (a) => quotes.setQuantityOverride(a, id, String(fd.get("unitPriceOverride") ?? "")));
+  return change(quoteId, (a) => quotes.setQuantityOverride(a, id, String(fd.get("unitPriceOverride") ?? "")), "Saved.");
 }
 
 export async function removeQuantityAction(quoteId: string, id: string, _p: FormState, _fd: FormData) {

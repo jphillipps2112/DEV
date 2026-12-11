@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { formWith, setUpShop, signUpCompany } from "./helpers";
+import { addPartToQuote, addQuickQuoteLine, addQuoteQuantity, formWith, setQuoteLineCosts, setUpShop, signUpCompany } from "./helpers";
 
 test("one quote with several lines: each priced on its own, printed together, and each becomes a job", async ({ browser }) => {
   const { page } = await signUpCompany(browser);
@@ -21,34 +21,15 @@ test("one quote with several lines: each priced on its own, printed together, an
   const lines = page.getByTestId("quote-line");
 
   // Lines 1 and 2: existing parts
-  for (const [i, label] of [[1, "VB-1 Rev A — Valve body"], [2, "VB-2 Rev A — Valve cap"]] as const) {
-    const add = formWith(page, "Add part");
-    await add.getByLabel("Part", { exact: true }).selectOption({ label });
-    await add.getByRole("button", { name: "Add part" }).click();
-    await expect(lines).toHaveCount(i);
-  }
+  for (const label of ["VB-1 Rev A — Valve body", "VB-2 Rev A — Valve cap"]) await addPartToQuote(page, label);
   // Line 3: a quick line
-  await page.getByLabel("Quick line (no part record)").check();
-  const quick = formWith(page, "Add line");
-  await quick.getByLabel("Customer part number").fill("CUST-77");
-  await quick.getByLabel("What is being made").fill("Bracket per sketch");
-  await quick.getByRole("button", { name: "Add line" }).click();
+  await addQuickQuoteLine(page, "Bracket per sketch", "CUST-77");
   await expect(lines).toHaveCount(3);
 
   // Price each line separately: material + 25% markup, or a typed price
-  for (const [i, material] of [[0, "10"], [1, "4"]] as const) {
-    const line = lines.nth(i);
-    await line.getByLabel("Material cost per piece ($)").fill(material);
-    await line.getByLabel("Markup %").fill("25");
-    await line.getByRole("button", { name: "Update" }).click();
-    await expect(line.getByRole("status")).toHaveText("Saved.");
-  }
+  for (const [i, material] of [[0, "10"], [1, "4"]] as const) await setQuoteLineCosts(lines.nth(i), { material, markup: "25" });
   for (const [i, qty, price] of [[0, "10", ""], [0, "50", ""], [1, "20", ""], [2, "50", "12.50"]] as const) {
-    const line = lines.nth(i);
-    await line.getByLabel("Add quantity").fill(qty);
-    if (price) await line.getByLabel("Unit price ($)").fill(price);
-    await line.getByRole("button", { name: "Add quantity" }).click();
-    await expect(line.getByTestId("price-row").filter({ hasText: new RegExp(`^${qty}`) })).toBeVisible();
+    await addQuoteQuantity(lines.nth(i), qty, price);
   }
   // 10 × 1.25 = 12.50; 4 × 1.25 = 5.00; quick line as typed
   await expect(lines.nth(0).getByTestId("price-row")).toHaveCount(2);

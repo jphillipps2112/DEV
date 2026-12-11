@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { addEmployee, clockOn, formWith, goMenu, signUpCompany, stopTime } from "./helpers";
+import { addEmployee, addPartToQuote, addQuoteQuantity, clockOn, formWith, goMenu, signUpCompany, stopTime } from "./helpers";
 
 /**
  * The owner's end-to-end story, run through the real screens for several made-up shops:
@@ -369,14 +369,9 @@ for (const s of SCENARIOS) {
     await page.getByRole("link", { name: "New quote" }).click();
     await formWith(page, "Start quote").getByRole("button", { name: "Start quote" }).click();
     await expect(page.getByRole("heading", { name: /Q-1001/ })).toBeVisible();
-    const addLine = formWith(page, "Add part");
-    await addLine.getByLabel("Part", { exact: true }).selectOption({ label: `${s.part.number} Rev A — ${s.part.desc}` });
-    await addLine.getByRole("button", { name: "Add part" }).click();
-    const line = page.getByTestId("quote-line");
+    const line = await addPartToQuote(page, `${s.part.number} Rev A — ${s.part.desc}`);
     await expect(line.getByTestId("operation-row")).toHaveCount(s.steps.length);
-    const qf = formWith(page, "Add quantity");
-    await qf.getByLabel("Add quantity").fill(String(s.qty));
-    await qf.getByRole("button", { name: "Add quantity" }).click();
+    await addQuoteQuantity(line, String(s.qty));
     await expect(line.getByTestId("price-row").filter({ hasText: new RegExp(`^${s.qty}`) })).toBeVisible();
     const priceRow = (await line.getByTestId("price-row").filter({ hasText: new RegExp(`^${s.qty}`) }).innerText()).replace(/\s+/g, " ");
     await shot(page, dir, "02-quote");
