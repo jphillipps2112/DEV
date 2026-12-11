@@ -19,15 +19,15 @@ model Company {
   updatedAt DateTime @updatedAt
 
   // Company settings (Admin): letterhead on quotes and packing slips
-  addressLine1 String?
-  addressLine2 String?
-  city         String?
-  state        String?
-  postalCode   String?
-  country      String?
-  phone        String?
-  email        String?
-  website      String?
+  addressLine1  String?
+  addressLine2  String?
+  city          String?
+  state         String?
+  postalCode    String?
+  country       String?
+  phone         String?
+  email         String?
+  website       String?
   logo          Bytes? // small PNG/JPEG/WebP, max 512 KB
   logoType      String? // e.g. "image/png"
   logoUpdatedAt DateTime?
@@ -51,6 +51,8 @@ model Company {
   jobOps        JobOperation[]
   shipments     Shipment[]
   shipmentLines ShipmentLine[]
+  partOps       PartOperation[]
+  bomLines      BomLine[]
 }
 
 /// A person who can sign in. A user reaches company data only through a Membership.
@@ -188,6 +190,7 @@ model WorkCenter {
   company  Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
   quoteOps QuoteOperation[]
   jobOps   JobOperation[]
+  partOps  PartOperation[]
 
   @@unique([companyId, name])
   @@unique([companyId, id])
@@ -224,14 +227,64 @@ model Part {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  customer   Customer?   @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
+  company    Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer   Customer?       @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
   quoteLines QuoteLine[]
   jobs       Job[]
+  operations PartOperation[] // standard routing (manufactured parts)
+  bomLines   BomLine[]       @relation("BomParent") // what it is made from
+  usedIn     BomLine[]       @relation("BomComponent") // assemblies it goes into
 
   @@unique([companyId, customerId, partNumber, revision])
   @@unique([companyId, id])
   @@index([companyId, partNumber])
+}
+
+/// A step of a manufactured part's standard routing: how the shop usually makes it.
+/// Quotes and jobs copy these steps; changing the routing never changes existing quotes or jobs.
+model PartOperation {
+  id                 String           @id @default(cuid())
+  companyId          String
+  partId             String
+  sequence           Int
+  kind               JobOperationKind
+  workCenterId       String? // WORK_CENTER steps
+  vendor             String? // OUTSIDE steps
+  description        String?
+  setupHours         Decimal          @default(0) @db.Decimal(8, 2)
+  runMinutesPerPiece Decimal          @default(0) @db.Decimal(10, 2)
+  costPerPiece       Decimal          @default(0) @db.Decimal(12, 4) // OUTSIDE: usual vendor price per piece
+  lotCharge          Decimal          @default(0) @db.Decimal(10, 2) // OUTSIDE: usual fixed charge per order
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  part       Part        @relation(fields: [companyId, partId], references: [companyId, id], onDelete: Cascade)
+  workCenter WorkCenter? @relation(fields: [companyId, workCenterId], references: [companyId, id], onDelete: NoAction)
+
+  @@index([companyId, partId])
+}
+
+/// One line of a manufactured part's bill of materials: a component (purchased or
+/// manufactured) and how much of it goes into one of the parent, in the component's stock unit.
+/// Components can have their own bill of materials (multi-level assemblies); loops are refused.
+model BomLine {
+  id              String   @id @default(cuid())
+  companyId       String
+  parentPartId    String
+  componentPartId String
+  sequence        Int
+  quantityPer     Decimal  @db.Decimal(14, 6)
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  parent    Part    @relation("BomParent", fields: [companyId, parentPartId], references: [companyId, id], onDelete: Cascade)
+  component Part    @relation("BomComponent", fields: [companyId, componentPartId], references: [companyId, id], onDelete: NoAction)
+
+  @@unique([companyId, parentPartId, componentPartId])
+  @@index([companyId, componentPartId])
 }
 
 enum QuoteStatus {

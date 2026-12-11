@@ -191,6 +191,19 @@ Online customers, invoices and items later.
   and filters by type; New job picks Customer then Part. Unit list in `src/lib/units.ts`.
   Shop parts' part number + revision are kept unique by the app (the database's unique rule
   doesn't cover a blank customer). 108 logic + 25 browser tests.
+- **Parts piece 2 — routing and bill of materials** (branch `parts-bom-routing`, on the test
+  site): manufactured parts have a standard **routing** (in-house steps with setup hours and run
+  minutes per piece, or outside services with usual cost per piece + lot charge; reorder with
+  arrows) and a **bill of materials** (components = purchased or manufactured parts, quantity
+  per in the component's stock unit, optional note). Multi-level: manufactured components have
+  their own BOM. The part page shows "All levels" with quantities multiplied down the levels
+  and the purchased material cost per piece (cost per buy unit ÷ stock units per buy unit ×
+  quantity), and "Used in". Loops (a part inside itself, at any depth) are refused, also when
+  two people try at the same moment. A new revision copies routing and BOM. A part with
+  routing/BOM can't be switched to Purchased. Tables `PartOperation`, `BomLine`; logic in
+  `services/bom.ts`, maths in `services/bom-math.ts` (hand-checked tests). Routing and BOM are
+  not yet copied into quotes or jobs; that comes with pieces 3 and 4. 123 logic + 26 browser
+  tests.
 - Shipping gaps to revisit: company address/logo on the packing slip (same company
   settings page as quotes); shipping can't be done by Shop Floor users; no shipping labels
   or carrier integration; no invoice from a shipment yet (invoicing is Phase 4).
@@ -252,4 +265,5 @@ Online customers, invoices and items later.
 | 2026-12-10 | Part quantities: buy unit with a conversion to the stock unit; minimum order qty (purchased), standard make/lot qty (manufactured), reorder point (stock units). Exact decimals. |
 | 2026-12-10 | Assembly jobs: owner chooses per job between one job for everything or a parent job with sub-jobs numbered J-1001-01, J-1001-02, … (parent keeps J-1001). |
 | 2026-12-10 | Inventory and purchasing come right after the parts/BOM/assembly work. |
+| 2026-12-11 | BOM quantities are per one parent, in the component's stock unit (exact, up to 6 decimals). Any active part can be a component; customer ownership is not checked between assembly and component. Material cost rolls up purchased parts only (labor roll-up comes with quoting from the routing). |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

@@ -6,6 +6,7 @@ import type { AuthContext } from "../auth/sessions";
 import { UserFacingError } from "./errors";
 import { decimalField, optionalText } from "./validation";
 import { UNIT_CODES } from "@/lib/units";
+import { copyStructure } from "./bom";
 
 type Ctx = Pick<AuthContext, "companyId" | "userId" | "role">;
 
@@ -194,7 +195,12 @@ export async function createPart(ctx: Ctx, input: PartInput) {
 export async function updatePart(ctx: Ctx, id: string, input: PartInput) {
   requireRole(ctx, ...CAN_USE);
   const data = partSchema.parse(input);
-  await getPart(ctx, id);
+  const before = await getPart(ctx, id);
+  if (before.type === "MANUFACTURED" && data.type === "PURCHASED") {
+    const db = tenantDb(ctx.companyId);
+    const [ops, lines] = await Promise.all([db.partOperation.count({ where: { partId: id } }), db.bomLine.count({ where: { parentPartId: id } })]);
+    if (ops || lines) throw new UserFacingError("Remove its routing steps and components before making it a purchased part.");
+  }
   await assertCustomer(ctx, data.customerId);
   await assertUnique(ctx, data, id);
   try {
@@ -213,7 +219,7 @@ export async function createRevision(ctx: Ctx, id: string, revision: string) {
   requireRole(ctx, ...CAN_USE);
   const part = await getPart(ctx, id);
   const s = (v: { toString(): string } | null) => (v === null ? undefined : v.toString());
-  return createPart(ctx, {
+  const created = await createPart(ctx, {
     type: part.type,
     customerId: part.customerId ?? undefined,
     partNumber: part.partNumber,
@@ -229,6 +235,8 @@ export async function createRevision(ctx: Ctx, id: string, revision: string) {
     reorderPoint: s(part.reorderPoint),
     unitCost: s(part.unitCost),
   });
+  await copyStructure(ctx, part.id, created.id);
+  return created;
 }
 
 export async function setPartActive(ctx: Ctx, id: string, active: boolean) {
