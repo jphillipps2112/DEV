@@ -9,7 +9,9 @@ import { UserFacingError } from "@/server/services/errors";
 import { formatMoney } from "@/lib/money";
 import { NoAccess } from "@/components/ui";
 import { QuoteStatusBadge } from "../status-badge";
-import { QUOTE_LINE_COLUMNS, QuoteAddRow, QuoteLineRow, StatusButtons } from "./quote-editor";
+import { QUOTE_LINE_COLUMNS, QuoteLineRow, StatusButtons } from "./quote-editor";
+import { QuoteAddButtons } from "./quote-add-buttons";
+import { listProductClasses } from "@/server/services/product-classes";
 import { AutoSaveForm, CellInput, CellSelect, CellTextArea, HeaderField, LineGrid, SectionsProvider, SectionsToggle } from "@/components/line-grid";
 import { setContactAction, setQuoteRateAction, updateAddressAction, updateHeaderAction } from "../actions";
 import { billingRateGrid, listBillingRates } from "@/server/services/billing-rates";
@@ -44,8 +46,8 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
   const [jobs, orders] = quote.status === "WON" ? await Promise.all([jobsForQuote(auth, quote.id), salesOrdersForQuote(auth, quote.id)]) : [[], []];
   const assemblies =
     quote.status === "WON" ? await assemblyPartIds(auth, quote.lines.flatMap((l) => (l.part.id ? [l.part.id] : []))) : new Set<string>();
-  const [parts, workCenters] = editable
-    ? await Promise.all([listParts(auth, { customerId: quote.customerId, includeShopParts: true, type: "MANUFACTURED", usableOnly: true }), listWorkCenters(auth)])
+  const [productClasses, workCenters] = editable
+    ? await Promise.all([listProductClasses(auth), listWorkCenters(auth)])
     : [[], []];
   const [allRates, grid] = await Promise.all([listBillingRates(auth, { includeInactive: true }), billingRateGrid(auth)]);
   const standard = allRates.find((r) => r.isStandard);
@@ -230,8 +232,10 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
           </div>
         </div>
         <LineGrid columns={QUOTE_LINE_COLUMNS} testId="quote-lines">
-          {quote.lines.length === 0 && !editable && (
-            <tbody><tr><td colSpan={QUOTE_LINE_COLUMNS.length} className="px-3 py-3 text-slate-600">Nothing on this quote.</td></tr></tbody>
+          {quote.lines.length === 0 && (
+            <tbody><tr><td colSpan={QUOTE_LINE_COLUMNS.length} className="px-3 py-3 text-slate-600">
+              {editable ? "Nothing on this quote yet. Use Quick quote or Part search below." : "Nothing on this quote."}
+            </td></tr></tbody>
           )}
           {quote.lines.map((line, i) => (
             <QuoteLineRow
@@ -248,14 +252,15 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
               note={<NewerRevisionNote newer={line.part.id ? newer.get(line.part.id) : undefined} />}
             />
           ))}
-          {editable && (
-            <QuoteAddRow
-              quoteId={quote.id}
-              customerId={quote.customerId}
-              parts={parts.map((p) => ({ value: p.id, label: `${partLabel(p)} — ${p.description}${p.customerId ? "" : " (shop part)"}` }))}
-            />
-          )}
         </LineGrid>
+        {editable && (
+          <QuoteAddButtons
+            quoteId={quote.id}
+            customerId={quote.customerId}
+            customerName={quote.customer.name}
+            productClasses={productClasses.map((c) => ({ id: c.id, name: c.name }))}
+          />
+        )}
       </section>
       </SectionsProvider>
     </div>

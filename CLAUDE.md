@@ -670,7 +670,7 @@ Online customers, invoices and items later.
   `defaultMarkup*`; `QuoteLine.markupPercent` and `Company.defaultMarkupPercent` are no longer used (drop in a later release).
   Maths in `services/quote-pricing.ts` (`worksheet`, hand-checked tests), logic in `services/quotes.ts`, screen
   `quotes/[id]/pricing-worksheet.tsx`. 298 logic + 54 browser tests.
-- **Setup screens + supplier contacts** (branch `record-screens-setup`, owner request: "continue to clean up and standardize our
+- **Setup screens + supplier contacts** (branch `record-screens-setup`, on the test site, owner request: "continue to clean up and standardize our
   record screens with the header and subheader formatting … company setup and workcenters … multiple contacts on suppliers").
   **Work center page**: header card (name, picture, Deactivate/Reactivate, then its fields in a grid: name, description,
   Standard rate, machine and overhead rate, standard labor cost, scheduling, moving to alternates; Save changes stays on the
@@ -688,16 +688,25 @@ Online customers, invoices and items later.
   safe to run twice). New services `setWorkCenterRate`, `addWorkCenterAlternate`, `removeWorkCenterAlternate`,
   `updateCompanyDetails`, `updateShopPreferences`, `updatePricingDefaults`, supplier contact functions in
   `services/suppliers.ts`. 305 logic + 55 browser tests.
-- **Quote add buttons + part search (owner request 2026-12-11, after product class)**: under a quote's lines, two buttons
-  instead of the add row's type picker: **QUICK QUOTE** (a freeform item that isn't in the part master: number, description,
-  quantity, price) and **PART SEARCH** (a search window: type any part of the number, description or customer, filter by
-  customer / shop parts, type and product class, see revision, type, unit, cost and picture in the results, pick one to add).
-  "New part" stays as a link.
+- **Quote add buttons + part search** (branch `quote-part-search`, owner request: "a button for QUICK QUOTE … and another
+  button for PART SEARCH … more robust than the simple dropdown"). Under a draft quote's lines (the add row with its drop-down
+  is gone): **QUICK QUOTE** opens a small form: customer part number (optional), what is being made, quantity and your price
+  each, added in one step (a price needs a quantity; nothing is saved if anything is wrong; the form clears for the next one).
+  **PART SEARCH** opens a search window over the quote: type any words of the part number, description, customer or product
+  class, in any order (searches as you type); filters "whose parts" (the customer's and shop parts / only the customer's /
+  only shop parts) and product class; results show picture, part and revision, description, customer, class, routing steps,
+  components and stock on hand; part numbers starting with what was typed come first; at most 50 shown ("type more to narrow
+  it down"); ↑ ↓ and Enter add the highlighted part, or click Add; "Copy each part's routing and materials" (ticked); the window
+  stays open to add several ("Added ✓"). Only parts that can be quoted are listed (manufactured, active revision, not archived,
+  the customer's or shop parts). **New part** link next to them (set the part up first, as before). Services `searchParts`
+  (`services/parts.ts`, reusable for orders and jobs) and `addQuickQuoteLine` (`services/quotes.ts`); screen
+  `quotes/[id]/quote-add-buttons.tsx`. Browser-test helpers `addPartToQuote` / `addQuickQuoteLine` use the new buttons.
+  313 logic + 57 browser tests.
 - **Quotes vs engineering (owner 2026-12-11, "Quote copy + send back")**: a quote line holds its **own editable copy** of
   the part's routing, outside services and materials; editing it never changes the part master. A changed line shows
   "differs from part master". After a quote is won, **"Update part master from this quote"** makes a new **draft
   revision** with the quote's routing and materials, for review and "Make active". Jobs are built from the quote.
-- **Product class** (branch `product-class`, owner 2026-12-11, "Company list"; replaces Material on parts). **Setup →
+- **Product class** (branch `product-class`, on the test site, owner 2026-12-11, "Company list"; replaces Material on parts). **Setup →
   Product classes** (Admin + Office): a grid of classes (name, description, how many parts use it, linked to the parts list),
   typed in place, last row adds one, "Stop using" / "Use again" (names unique ignoring upper/lower case). Each **part** picks
   one ("Product class" on the part form, where Material was; "No class" allowed); a switched-off class stays on the parts that
@@ -878,4 +887,5 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | Quotes open with every section closed; the typed price sits next to the quantity (owner). |
 | 2026-12-11 | No separate setup vs run billing rate for now (owner); an optional setup rate per work center can come if a pilot asks. Setup screens (company, work centers) follow the record-screen layout; suppliers get several contacts, the primary one printed on POs. Product class next (owner). |
 | 2026-12-11 | Product class: a company list kept by Admin + Office; switched off, never deleted; replaces Material on screens and printouts (old text kept, hidden). Quote add buttons QUICK QUOTE + PART SEARCH next (owner). |
+| 2026-12-11 | Quotes: QUICK QUOTE (freeform with quantity + price) and PART SEARCH (word search, filters, keyboard, several at once) replace the add row's drop-down (owner). Sales orders and jobs keep their drop-downs for now; the same search can be added there. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

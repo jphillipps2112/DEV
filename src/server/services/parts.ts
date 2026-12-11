@@ -443,3 +443,89 @@ export async function setPartActive(ctx: Ctx, id: string, active: boolean) {
   await getPart(ctx, id);
   await tenantDb(ctx.companyId).part.update({ where: { id }, data: { active } });
 }
+
+// ---------- part search (quotes' PART SEARCH window; reusable for orders and jobs) ----------
+
+export const PART_SEARCH_LIMIT = 50;
+
+export type PartSearchScope = "ALL" | "CUSTOMER" | "SHOP";
+
+export type PartSearchRow = {
+  id: string;
+  partNumber: string;
+  revision: string;
+  label: string;
+  description: string;
+  customerName: string | null;
+  productClass: string | null;
+  stockUnit: string;
+  onHand: string;
+  steps: number;
+  components: number;
+};
+
+/**
+ * Finds parts that can go on a customer's quote (or order/job): active, manufactured, the active revision, and the
+ * customer's own or a shop part. Every word typed must appear in the part number, description, customer name or
+ * product class, in any order ("brk 6061" finds "BRK-100, 6061 bracket"). Part numbers starting with what was typed
+ * come first. At most PART_SEARCH_LIMIT rows; `more` says there were others.
+ */
+export async function searchParts(
+  ctx: Ctx,
+  opts: { customerId: string; q?: string; scope?: PartSearchScope; productClassId?: string },
+): Promise<{ rows: PartSearchRow[]; more: boolean }> {
+  requireRole(ctx, ...CAN_USE);
+  const words = (opts.q ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 8);
+  const scope = opts.scope ?? "ALL";
+  const contains = (w: string) => ({ contains: w, mode: "insensitive" as const });
+  const owner =
+    scope === "CUSTOMER" ? { customerId: opts.customerId }
+    : scope === "SHOP" ? { customerId: null }
+    : { OR: [{ customerId: opts.customerId }, { customerId: null }] };
+  const found = await tenantDb(ctx.companyId).part.findMany({
+    where: {
+      active: true,
+      type: "MANUFACTURED",
+      revisionStatus: "ACTIVE",
+      ...(opts.productClassId ? { productClassId: opts.productClassId } : {}),
+      AND: [
+        owner,
+        ...words.map((w) => ({
+          OR: [
+            { partNumber: contains(w) },
+            { description: contains(w) },
+            { customer: { name: contains(w) } },
+            { productClass: { name: contains(w) } },
+          ],
+        })),
+      ],
+    },
+    include: {
+      customer: { select: { name: true } },
+      productClass: { select: { name: true } },
+      _count: { select: { operations: true, bomLines: true } },
+    },
+    orderBy: [{ partNumber: "asc" }, { revision: "asc" }],
+    take: 500,
+  });
+  const first = words[0]?.toLowerCase();
+  const ranked = first
+    ? [...found].sort((a, b) => Number(!a.partNumber.toLowerCase().startsWith(first)) - Number(!b.partNumber.toLowerCase().startsWith(first)))
+    : found;
+  return {
+    more: ranked.length > PART_SEARCH_LIMIT,
+    rows: ranked.slice(0, PART_SEARCH_LIMIT).map((p) => ({
+      id: p.id,
+      partNumber: p.partNumber,
+      revision: p.revision,
+      label: partLabel(p),
+      description: p.description,
+      customerName: p.customer?.name ?? null,
+      productClass: p.productClass?.name ?? null,
+      stockUnit: p.stockUnit,
+      onHand: p.onHand.toString(),
+      steps: p._count.operations,
+      components: p._count.bomLines,
+    })),
+  };
+}

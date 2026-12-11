@@ -8,6 +8,8 @@ import { ForbiddenError } from "@/server/auth/permissions";
 import * as quotes from "@/server/services/quotes";
 import * as quoteMaterials from "@/server/services/quote-materials";
 import { saveQuoteLineAsPart } from "@/server/services/save-as-part";
+import { searchParts, type PartSearchRow, type PartSearchScope } from "@/server/services/parts";
+import { imagesFor } from "@/server/services/images";
 import { UserFacingError } from "@/server/services/errors";
 import { fieldErrors } from "@/server/services/validation";
 import type { FormState } from "@/components/form";
@@ -65,17 +67,6 @@ export async function setStatusAction(quoteId: string, to: QuoteStatus, _p: Form
   return change(quoteId, (a) => quotes.setQuoteStatus(a, quoteId, to));
 }
 
-export async function addLineAction(quoteId: string, _p: FormState, fd: FormData) {
-  const partId = String(fd.get("partId") ?? "");
-  if (!partId) return { fields: { partId: "Choose a part." } };
-  const copyStructure = fd.get("copyStructure") === "on";
-  return change(quoteId, (a) => quotes.addLine(a, quoteId, partId, { copyStructure }), "Part added.");
-}
-
-export async function addFreeformLineAction(quoteId: string, _p: FormState, fd: FormData) {
-  return change(quoteId, (a) => quotes.addFreeformLine(a, quoteId, form(fd)), "Line added.");
-}
-
 export async function updateFreeformLineAction(quoteId: string, lineId: string, _p: FormState, fd: FormData) {
   return change(quoteId, (a) => quotes.updateFreeformLine(a, lineId, form(fd)), "Saved.");
 }
@@ -97,17 +88,6 @@ export async function updateLineCostsAction(quoteId: string, lineId: string, _p:
 
 export async function updateLineRowAction(quoteId: string, lineId: string, _p: FormState, fd: FormData) {
   return change(quoteId, (a) => quotes.updateLineRow(a, lineId, form(fd)), "Saved.");
-}
-
-/** The grid's add row: a part (with its routing unless unticked) or a quick line. */
-export async function addQuoteLineAction(quoteId: string, _p: FormState, fd: FormData) {
-  const partId = String(fd.get("partId") ?? "");
-  if (partId) {
-    const copyStructure = fd.get("copyStructure") === "on";
-    return change(quoteId, (a) => quotes.addLine(a, quoteId, partId, { copyStructure }), "Part added.");
-  }
-  if (!fd.get("quick")) return { fields: { partId: "Choose a part, or “Quick line” and describe it." } };
-  return change(quoteId, (a) => quotes.addFreeformLine(a, quoteId, form(fd)), "Line added.");
 }
 
 export async function updateOperationAction(quoteId: string, id: string, _p: FormState, fd: FormData) {
@@ -224,4 +204,41 @@ export async function saveWorksheetAction(quoteId: string, lineId: string, _p: F
 
 export async function refreshCostRatesAction(quoteId: string, lineId: string) {
   return change(quoteId, (a) => quotes.refreshLineCostRates(a, lineId), "Cost rates updated from the work centers.");
+}
+
+// ---------- QUICK QUOTE and PART SEARCH (under the quote's lines) ----------
+
+/** QUICK QUOTE: a freeform item (not in the part master) with its quantity and price in one go. */
+export async function addQuickQuoteAction(quoteId: string, _p: FormState, fd: FormData) {
+  return change(quoteId, (a) => quotes.addQuickQuoteLine(a, quoteId, form(fd)), "Line added.");
+}
+
+export type PartSearchResult = { rows: (PartSearchRow & { thumbUrl: string | null })[]; more: boolean } | { error: string };
+
+/** PART SEARCH: the parts this quote's customer can have, matching what was typed and the filters. */
+export async function searchQuotePartsAction(
+  quoteId: string,
+  criteria: { q: string; scope: PartSearchScope; productClassId: string },
+): Promise<PartSearchResult> {
+  const auth = await requireAuth();
+  try {
+    const quote = await quotes.getQuote(auth, quoteId);
+    const scope = (["ALL", "CUSTOMER", "SHOP"] as const).includes(criteria.scope) ? criteria.scope : "ALL";
+    const found = await searchParts(auth, {
+      customerId: quote.customerId,
+      q: String(criteria.q ?? "").slice(0, 200),
+      scope,
+      productClassId: criteria.productClassId || undefined,
+    });
+    const pictures = await imagesFor(auth, "PART", found.rows.map((r) => r.id));
+    return { more: found.more, rows: found.rows.map((r) => ({ ...r, thumbUrl: pictures.get(r.id)?.thumbUrl ?? null })) };
+  } catch (e) {
+    if (e instanceof UserFacingError || e instanceof ForbiddenError) return { error: e.message };
+    throw e;
+  }
+}
+
+/** PART SEARCH: add the picked part (copying its routing and materials unless unticked). */
+export async function addSearchedPartAction(quoteId: string, partId: string, copyStructure: boolean): Promise<FormState> {
+  return change(quoteId, (a) => quotes.addLine(a, quoteId, partId, { copyStructure }), "Added.");
 }

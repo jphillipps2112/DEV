@@ -77,31 +77,48 @@ export async function setUpShop(page: Page) {
 
 // ---------- quote grid ----------
 
-/** Adds a part to the open draft quote from the grid's last row (copies its routing unless `copy: false`). */
-export async function addPartToQuote(page: Page, label: string | RegExp, { copy = true }: { copy?: boolean } = {}) {
+/**
+ * Adds a part to the open draft quote with PART SEARCH (copies its routing and materials unless `copy: false`).
+ * `label` is the old picker text, e.g. "VB-1 Rev A — Valve body": the part is found by its number and revision.
+ */
+export async function addPartToQuote(page: Page, label: string, { copy = true }: { copy?: boolean } = {}) {
+  const partLabel = label.split(" — ")[0];
   const lines = page.getByTestId("quote-line");
   const before = await lines.count();
-  const add = page.getByTestId("add-line").filter({ visible: true });
-  const item = add.getByLabel("Item");
-  if (typeof label === "string") await item.selectOption({ label });
-  else await item.selectOption((await item.locator("option", { hasText: label }).first().getAttribute("value"))!);
-  if (!copy) await add.getByLabel("Copy the part’s routing and materials").uncheck();
-  await add.getByRole("button", { name: "Add line" }).click();
+  const dialog = await openPartSearch(page);
+  await dialog.getByLabel("Search for a part").fill(partLabel.split(" Rev ")[0]);
+  const copyBox = dialog.getByLabel("Copy each part’s routing and materials");
+  if (copy) await copyBox.check();
+  else await copyBox.uncheck();
+  await dialog.getByRole("button", { name: `Add ${partLabel}`, exact: true }).click();
+  await expect(dialog.getByRole("status")).toHaveText(`${partLabel} added to the quote.`);
+  await dialog.getByRole("button", { name: "Done" }).click();
   await expect(lines).toHaveCount(before + 1);
   await openAllSections(page);
   return lines.nth(before);
 }
 
-/** Adds a quick (freeform) line to the open draft quote. */
-export async function addQuickQuoteLine(page: Page, description: string, number = "") {
+/** Opens the PART SEARCH window on the open draft quote. */
+export async function openPartSearch(page: Page) {
+  await page.getByRole("button", { name: "Part search" }).click();
+  const dialog = page.getByTestId("part-search");
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/** Adds a QUICK QUOTE line (not in the part master); optionally with its quantity and price. */
+export async function addQuickQuoteLine(page: Page, description: string, number = "", { qty = "", price = "" } = {}) {
   const lines = page.getByTestId("quote-line");
   const before = await lines.count();
-  const add = page.getByTestId("add-line").filter({ visible: true });
-  await add.getByLabel("Item").selectOption({ label: "Quick line (no part record)" });
-  if (number) await add.getByLabel("Customer part number").fill(number);
-  await add.getByLabel("What is being made").fill(description);
-  await add.getByRole("button", { name: "Add line" }).click();
+  await page.getByRole("button", { name: "Quick quote" }).click();
+  const form = page.getByTestId("quick-quote");
+  if (number) await form.getByLabel("Customer part number").fill(number);
+  await form.getByLabel("What is being made").fill(description);
+  if (qty) await form.getByLabel("Quantity").fill(qty);
+  if (price) await form.getByLabel("Your price ($ each)").fill(price);
+  await form.getByRole("button", { name: "Add to quote" }).click();
   await expect(lines).toHaveCount(before + 1);
+  await form.getByRole("button", { name: "Close" }).click();
   await openAllSections(page);
   return lines.nth(before);
 }
