@@ -34,6 +34,7 @@ async function AppNav() {
         <Link href="/jobs" className="hover:text-safety">Jobs</Link>
         <Link href="/shop-floor" className="hover:text-safety">Shop floor</Link>
         <Link href="/shipments" className="hover:text-safety">Shipping</Link>
+        <Link href="/inventory" className="hover:text-safety">Inventory</Link>
         {(auth.role === "ADMIN" || auth.role === "OFFICE") && (
           <>
             <Link href="/quotes" className="hover:text-safety">Quotes</Link>

@@ -6,6 +6,7 @@ import { getPart, partLabel, PART_TYPE_LABELS } from "@/server/services/parts";
 import { UserFacingError } from "@/server/services/errors";
 import { formatQty } from "@/lib/quantity";
 import { PartStructure } from "./part-structure";
+import { PartStock } from "../../inventory/part-stock";
 import { getQuote, quoteNumberLabel } from "@/server/services/quotes";
 import { ActionButton } from "@/components/action-button";
 import { addPartToQuoteAction } from "../../quotes/actions";
@@ -158,6 +159,7 @@ export default async function PartPage({
       </section>
       <div className="max-w-2xl"><RevisionForm action={createRevisionAction.bind(null, id)} /></div>
       <PartStructure auth={auth} part={part} />
+      <PartStock auth={auth} part={part} />
     </div>
   );
 }

@@ -21,6 +21,8 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   "Job",
   "JobOperation",
   "JobMaterial",
+  "InventoryLot",
+  "StockMove",
   "Shipment",
   "ShipmentLine",
 ]);

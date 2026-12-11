@@ -247,6 +247,22 @@ Online customers, invoices and items later.
   the part's issue method; materials added on a job can choose a step and override the method.
   Saving a quick job as a part carries step links into the BOM. Job page and traveler show
   "Step 20 · backflush". Nothing is taken out of stock yet (5c/5e). 153 logic + 32 browser tests.
+- **Piece 5c — stock and valuation** (branch `inventory-stock`, on the test site). Company setting
+  "Inventory valuation" (Admin, Company settings): Average (default), FIFO or Standard; fixed once
+  any stock has moved. Stock is kept as **lots** (one per receipt: lot/heat number, cert note,
+  location, date, price paid per stock unit) plus a **stock move** ledger that is never edited
+  (Received / Issued / Returned / Adjusted, quantity ±, value, standard-cost variance, who).
+  `Part.onHand` and `Part.averageCost` are kept in step inside the same transaction, which locks
+  the part row so simultaneous changes can't clash. Taking stock out always uses the chosen lot
+  or the oldest lots first (traceability for every method); the cost booked is the average, the
+  lot's own price (FIFO) or the standard. Not enough stock is refused. Part page "Stock" section:
+  on hand, value, cost per unit, lots, **Receive stock** by hand (in buy units or stock units;
+  for opening balances and material without a PO), **Adjust** (remove from a lot or oldest first,
+  or add found stock at the current cost; a reason is required), standard cost (Standard only;
+  changing it with stock on hand records the revaluation), history. **Inventory** page (menu, all
+  roles; Shop Floor sees quantities only): parts with stock or a reorder point, "Reorder" flag,
+  total value. Maths in `services/inventory-math.ts`, logic in `services/inventory.ts`.
+  165 logic + 33 browser tests.
 - **Piece 5 plan (owner answers 2026-12-11)**, each to the test site when done: (5a) the
   customer shortcuts above; (5b) BOM lines linked to the routing step that uses them, and a
   per-part choice: issue by hand or backflush (use up automatically when that step completes);

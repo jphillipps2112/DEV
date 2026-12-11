@@ -4,13 +4,17 @@ import { COMMON_TIME_ZONES } from "@/lib/dates";
 import { PageHeader } from "@/components/ui";
 import { workingManFooterText } from "@/components/print-footer";
 import { CompanySettingsForm, LogoForm } from "./company-forms";
+import { getValuation, valuationLocked, VALUATION_LABELS } from "@/server/services/inventory";
+import { ValuationForm } from "../../inventory/stock-forms";
 
 export const metadata = { title: "Company settings — WorkingMan ERP" };
 
 export default async function CompanySettingsPage() {
   const auth = await requireAuth();
   if (auth.role !== "ADMIN") return <p>Only Admins can change company settings.</p>;
-  const [s, letterhead] = await Promise.all([getCompanySettings(auth), getLetterhead(auth)]);
+  const [s, letterhead, method, locked] = await Promise.all([
+    getCompanySettings(auth), getLetterhead(auth), getValuation(auth.companyId), valuationLocked(auth),
+  ]);
   // Keep the shop's current zone in the list even if it isn't one of the common ones.
   const zones = COMMON_TIME_ZONES.some((z) => z.value === s.timeZone)
     ? COMMON_TIME_ZONES
@@ -33,6 +37,15 @@ export default async function CompanySettingsPage() {
           defaultMarkupPercent: s.defaultMarkupPercent, showWorkingManFooter: s.showWorkingManFooter,
         }}
       />
+      <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-5" data-testid="valuation">
+        <h2 className="text-lg font-semibold">Inventory valuation</h2>
+        <p className="text-sm text-slate-600">
+          How the value of stock (and material cost on jobs) is worked out when the same material is bought at different prices.
+          Average: a running average price. FIFO: oldest stock is used first at the price paid for it. Standard: a set cost per
+          part; price differences are tracked as variance.
+        </p>
+        <ValuationForm method={method} locked={locked} options={Object.entries(VALUATION_LABELS).map(([value, label]) => ({ value, label }))} />
+      </section>
     </div>
   );
 }

@@ -32,9 +32,10 @@ model Company {
   logoType      String? // e.g. "image/png"
   logoUpdatedAt DateTime?
 
-  timeZone             String  @default("America/New_York") // decides "today" for late jobs etc.
-  defaultMarkupPercent Decimal @default(25) @db.Decimal(6, 2) // used for new quote lines
-  showWorkingManFooter Boolean @default(true) // "<name> is a WorkingMan Shop" on printed forms
+  timeZone             String             @default("America/New_York") // decides "today" for late jobs etc.
+  defaultMarkupPercent Decimal            @default(25) @db.Decimal(6, 2) // used for new quote lines
+  showWorkingManFooter Boolean            @default(true) // "<name> is a WorkingMan Shop" on printed forms
+  inventoryValuation   InventoryValuation @default(AVERAGE) // how stock is valued; fixed once stock has moved
 
   memberships   Membership[]
   sessions      Session[]
@@ -53,6 +54,8 @@ model Company {
   shipmentLines ShipmentLine[]
   partOps       PartOperation[]
   bomLines      BomLine[]
+  inventoryLots InventoryLot[]
+  stockMoves    StockMove[]
   jobMaterials  JobMaterial[]
 }
 
@@ -232,6 +235,9 @@ model Part {
   reorderPoint     Decimal?    @db.Decimal(14, 4) // reorder when stock falls to this, in stock units
   unitCost         Decimal?    @db.Decimal(12, 4) // purchased: current cost per buy unit
   issueMethod      IssueMethod @default(MANUAL) // when used as a material: issued by hand or backflushed
+  onHand           Decimal     @default(0) @db.Decimal(14, 4) // stock units on hand (sum of lots; kept in step with them)
+  averageCost      Decimal     @default(0) @db.Decimal(14, 6) // per stock unit, for average-cost valuation
+  standardCost     Decimal?    @db.Decimal(14, 6) // per stock unit, for standard-cost valuation
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -244,6 +250,9 @@ model Part {
   bomLines     BomLine[]       @relation("BomParent") // what it is made from
   usedIn       BomLine[]       @relation("BomComponent") // assemblies it goes into
   jobMaterials JobMaterial[]
+
+  inventoryLots InventoryLot[]
+  stockMoves    StockMove[]
 
   @@unique([companyId, customerId, partNumber, revision])
   @@unique([companyId, id])
@@ -588,4 +597,63 @@ model ShipmentLine {
 
   @@unique([companyId, shipmentId, jobId])
   @@index([companyId, jobId])
+}
+
+/// How the value of stock is worked out (company setting).
+enum InventoryValuation {
+  AVERAGE // running average cost per unit
+  FIFO // first in, first out: each lot keeps the price paid for it
+  STANDARD // a set cost per part; price differences are recorded as variance
+}
+
+/// A quantity of one part received at one time: carries the lot/heat number and the price paid.
+model InventoryLot {
+  id                String   @id @default(cuid())
+  companyId         String
+  partId            String
+  lotNumber         String? // lot or heat number from the supplier / mill cert
+  certNote          String? // e.g. "Cert on file: MTR 44721"
+  location          String? // where it is kept, e.g. "Rack 3"
+  receivedAt        DateTime @default(now())
+  quantityReceived  Decimal  @db.Decimal(14, 4) // stock units
+  quantityRemaining Decimal  @db.Decimal(14, 4) // stock units still here
+  unitCost          Decimal  @db.Decimal(14, 6) // price paid per stock unit
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  company Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  part    Part        @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
+  moves   StockMove[]
+
+  @@unique([companyId, id])
+  @@index([companyId, partId])
+}
+
+enum StockMoveKind {
+  RECEIPT // into stock (receiving, opening balance)
+  ISSUE // out to a job
+  RETURN // back from a job
+  ADJUST // count correction, scrap, found stock
+}
+
+/// Every change to stock, never edited: quantity in (+) or out (-) and its value.
+model StockMove {
+  id        String        @id @default(cuid())
+  companyId String
+  partId    String
+  lotId     String?
+  kind      StockMoveKind
+  quantity  Decimal       @db.Decimal(14, 4) // stock units; + in, - out
+  unitCost  Decimal       @db.Decimal(14, 6) // value per stock unit this move was booked at
+  value     Decimal       @db.Decimal(16, 4) // quantity × unitCost (signed)
+  variance  Decimal       @default(0) @db.Decimal(16, 4) // standard cost: price paid minus standard, × quantity
+  note      String?
+  byName    String? // who recorded it (name copied)
+  createdAt DateTime      @default(now())
+
+  company Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  part    Part          @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
+  lot     InventoryLot? @relation(fields: [companyId, lotId], references: [companyId, id], onDelete: NoAction)
+
+  @@index([companyId, partId, createdAt])
 }
