@@ -74,6 +74,7 @@ model Company {
   purchaseOrders       PurchaseOrder[]
   poLines              PurchaseOrderLine[]
   poReceipts           PoReceipt[]
+  receivers            Receiver[]
   jobMaterials         JobMaterial[]
   employees            Employee[]
   employeeWcs          EmployeeWorkCenter[]
@@ -1271,6 +1272,7 @@ model Supplier {
 
   company        Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
   purchaseOrders PurchaseOrder[]
+  receivers      Receiver[]
   contacts       SupplierContact[]
 
   @@unique([companyId, name])
@@ -1319,9 +1321,10 @@ model PurchaseOrder {
   createdAt  DateTime            @default(now())
   updatedAt  DateTime            @updatedAt
 
-  company  Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  supplier Supplier            @relation(fields: [companyId, supplierId], references: [companyId, id], onDelete: NoAction)
-  lines    PurchaseOrderLine[]
+  company   Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  supplier  Supplier            @relation(fields: [companyId, supplierId], references: [companyId, id], onDelete: NoAction)
+  receivers Receiver[]
+  lines     PurchaseOrderLine[]
 
   @@unique([companyId, number])
   @@unique([companyId, id])
@@ -1418,21 +1421,50 @@ model JobRequirement {
 
 /// Each time something on a PO line arrives.
 model PoReceipt {
-  id         String   @id @default(cuid())
-  companyId  String
-  poLineId   String
-  quantity   Decimal  @db.Decimal(14, 4) // in the line's unit
-  unitPrice  Decimal  @db.Decimal(12, 4) // per the line's unit (copied)
-  lotId      String? // the stock lot it became (part lines)
-  receivedAt DateTime @default(now())
-  byName     String?
-  note       String?
+  id           String   @id @default(cuid())
+  companyId    String
+  poLineId     String
+  quantity     Decimal  @db.Decimal(14, 4) // in the line's unit
+  unitPrice    Decimal  @db.Decimal(12, 4) // per the line's unit (copied)
+  lotId        String? // the stock lot it became (part lines)
+  receivedAt   DateTime @default(now())
+  byName       String?
+  note         String?
+  /// The receiver (RCV-1001) it was booked on; null for receipts made before receivers existed.
+  receiverId   String?
+  /// Where it went, e.g. "J-1001: 25 in · Stock: 10 in" (written when received).
+  distribution String?
 
-  company Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  line    PurchaseOrderLine @relation(fields: [companyId, poLineId], references: [companyId, id], onDelete: Cascade)
-  lot     InventoryLot?     @relation(fields: [companyId, lotId], references: [companyId, id], onDelete: NoAction)
+  company  Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  line     PurchaseOrderLine @relation(fields: [companyId, poLineId], references: [companyId, id], onDelete: Cascade)
+  lot      InventoryLot?     @relation(fields: [companyId, lotId], references: [companyId, id], onDelete: NoAction)
+  receiver Receiver?         @relation(fields: [companyId, receiverId], references: [companyId, id], onDelete: NoAction)
 
   @@index([companyId, poLineId])
+  @@index([companyId, receiverId])
+}
+
+/// A receiver (RCV-1001): one delivery from a supplier against one purchase order, with the lines that came.
+model Receiver {
+  id              String   @id @default(cuid())
+  companyId       String
+  number          Int
+  purchaseOrderId String
+  supplierId      String
+  receivedAt      DateTime @default(now())
+  packingSlip     String? // the supplier's packing slip / delivery number
+  notes           String?
+  byName          String?
+  createdAt       DateTime @default(now())
+
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  purchaseOrder PurchaseOrder @relation(fields: [companyId, purchaseOrderId], references: [companyId, id], onDelete: NoAction)
+  supplier      Supplier      @relation(fields: [companyId, supplierId], references: [companyId, id], onDelete: NoAction)
+  receipts      PoReceipt[]
+
+  @@unique([companyId, number])
+  @@unique([companyId, id])
+  @@index([companyId, purchaseOrderId])
 }
 
 enum ImageKind {
