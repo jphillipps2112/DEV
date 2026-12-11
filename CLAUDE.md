@@ -721,6 +721,14 @@ Online customers, invoices and items later.
   order** (as before). A **sent** quote can now become a sales order (from either place) and is marked **won** once the
   order (and its jobs, if ticked) is made; if anything fails it stays sent. A quote whose order was cancelled is offered
   again. Service `quotesToOrder` in `services/sales-orders.ts`. 316 logic + 58 browser tests.
+- **Jobs from sales orders, both ways** (branch `so-from-quote`, piece 2 of "start from either end"). A sales order's header
+  has **Create jobs** (open orders with a line still to release): one job per line for everything not yet released, due on
+  the line's promise date (or the order's; a line with neither is refused with "Give line N (or the order) a promise date
+  first"), assemblies as one job; all made together or none. **New job** has a **From a sales order** section listing open
+  order lines that still need a job (search by order number, customer, customer PO, part number or description; an order
+  that matches shows all its lines, otherwise only matching lines); "Make job" opens the same release form as on the order
+  and goes straight to the new job. "Quick job for a repeat order" (the old New job form) stays below. Services
+  `releaseAllLines` and `linesToRelease` in `services/sales-orders.ts`. 320 logic + 59 browser tests.
 - **Quotes vs engineering (owner 2026-12-11, "Quote copy + send back")**: a quote line holds its **own editable copy** of
   the part's routing, outside services and materials; editing it never changes the part master. A changed line shows
   "differs from part master". After a quote is won, **"Update part master from this quote"** makes a new **draft

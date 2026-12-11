@@ -454,6 +454,43 @@ export async function releaseLine(ctx: Ctx, lineId: string, input: z.input<typeo
   return job;
 }
 
+/**
+ * "Create jobs" on a sales order: a job for every line with something left to release, for what's left, due on the
+ * line's promise date (or the order's). Assemblies get one job for everything; no extra for stock (use "Make job" on a
+ * line for those choices). All the jobs are made, or none.
+ */
+export async function releaseAllLines(ctx: Ctx, orderId: string) {
+  const order = await getSalesOrder(ctx, orderId);
+  if (order.status === "CANCELLED") throw new UserFacingError("This order is cancelled. Reopen it first.");
+  const open = order.lines.filter((l) => l.toRelease > 0 && l.progress !== "SHIPPED");
+  if (open.length === 0) throw new UserFacingError("Every line already has its jobs.");
+  const missing = open.find((l) => !l.promiseDate);
+  if (missing) throw new UserFacingError(`Give line ${missing.lineNumber} (or the order) a promise date first: it becomes the job's due date.`);
+  const jobs: NewJob[] = [];
+  for (const l of open) jobs.push(await jobForLine(ctx, await getLine(ctx, l.id), l.toRelease, l.promiseDate!, "ONE_JOB"));
+  return createJobsWithOps(ctx, jobs);
+}
+
+/**
+ * For New job → "From a sales order": open order lines with something left to release, newest order first. The search
+ * matches the order number, customer, customer PO or part number.
+ */
+export async function linesToRelease(ctx: Ctx, opts: { q?: string } = {}) {
+  const q = opts.q?.trim().toLowerCase() ?? "";
+  const orders = await listSalesOrders(ctx, { status: "OPEN", search: q });
+  const has = (v: string | null | undefined) => !!v && v.toLowerCase().includes(q);
+  return orders
+    .flatMap((o) => {
+      // An order found by its number, customer or PO shows every line; one found by a part shows only those lines.
+      const wholeOrder = !q || has(o.label) || has(o.customer.name) || has(o.customerPo);
+      return o.lines
+        .filter((l) => wholeOrder || has(l.item.partNumber) || has(l.item.description))
+        .filter((l) => l.toRelease > 0 && l.progress !== "SHIPPED")
+        .map((l) => ({ orderId: o.id, orderLabel: o.label, customer: o.customer, customerPo: o.customerPo, line: l }));
+    })
+    .slice(0, 100);
+}
+
 // ---------- from a won quote ----------
 
 export const convertQuoteSchema = z.object({

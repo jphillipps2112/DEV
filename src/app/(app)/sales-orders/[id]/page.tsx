@@ -14,7 +14,7 @@ import { NoAccess } from "@/components/ui";
 import { LineCharges } from "@/components/line-charges";
 import { listMiscCharges } from "@/server/services/misc-charges";
 import { addOrderChargeAction, removeOrderChargeAction, updateOrderChargeAction, updateSalesOrderAction, updateSalesOrderLineAction } from "../actions";
-import { CancelReopenButton, ReleaseForm, RemoveLineButton, SoAddRow } from "../so-forms";
+import { CancelReopenButton, CreateJobsButton, ReleaseForm, RemoveLineButton, SoAddRow } from "../so-forms";
 import { AutoSaveForm, CellHidden, CellInput, CellSelect, CellTextArea, EditableRow, HeaderField, LineGrid } from "@/components/line-grid";
 
 export const metadata = { title: "Sales order — WorkingMan ERP" };
@@ -74,6 +74,7 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
             <Link href={`/sales-orders/${o.id}/print`} target="_blank" className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">
               Print acknowledgment
             </Link>
+            {open && o.lines.some((l) => l.toRelease > 0 && l.progress !== "SHIPPED") && <CreateJobsButton id={o.id} />}
             <CancelReopenButton id={o.id} cancelled={!open} />
           </div>
         </div>

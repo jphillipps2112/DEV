@@ -7,7 +7,7 @@ import { ActionButton } from "@/components/action-button";
 import { AddInput, AddRow } from "@/components/line-grid";
 import { AssemblyChoice } from "../jobs/assembly-choice";
 import {
-  addSalesOrderLineAction, cancelSalesOrderAction, createSalesOrderAction, releaseLineAction, removeSalesOrderLineAction,
+  addSalesOrderLineAction, cancelSalesOrderAction, createSalesOrderAction, releaseLineAction, releaseLineAndOpenAction, releaseAllLinesAction, removeSalesOrderLineAction,
   reopenSalesOrderAction,
 } from "./actions";
 
@@ -83,13 +83,15 @@ function SoAddCells({ parts }: { parts: Option[] }) {
 }
 
 export function ReleaseForm({
-  id, lineId, toRelease, promiseDate, isAssembly, stock,
+  id, lineId, toRelease, promiseDate, isAssembly, stock, openJob = false,
 }: {
   id: string; lineId: string; toRelease: number; promiseDate: Date | null; isAssembly: boolean;
   /** Part lines: the suggested extra for stock and why. */
   stock: { quantity: number; reason: string } | null;
+  /** Go to the new job once it's made (New job → From a sales order). */
+  openJob?: boolean;
 }) {
-  const [state, action, pending] = useActionState(releaseLineAction.bind(null, id, lineId), undefined);
+  const [state, action, pending] = useActionState((openJob ? releaseLineAndOpenAction : releaseLineAction).bind(null, id, lineId), undefined);
   const err = (k: string) => state?.fields?.[k];
   return (
     <form action={action} key={state?.ok ?? ""} className="space-y-2" data-testid="release-form">
@@ -107,6 +109,10 @@ export function ReleaseForm({
       <FormSuccess message={state?.ok} />
     </form>
   );
+}
+
+export function CreateJobsButton({ id }: { id: string }) {
+  return <ActionButton action={releaseAllLinesAction.bind(null, id)} tone="primary">Create jobs</ActionButton>;
 }
 
 export function RemoveLineButton({ id, lineId }: { id: string; lineId: string }) {
