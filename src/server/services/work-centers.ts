@@ -7,6 +7,7 @@ import type { AuthContext } from "../auth/sessions";
 import { UserFacingError } from "./errors";
 import { decimalField, nameSchema, optionalText } from "./validation";
 import { parseWorkCenterRates, saveWorkCenterRates } from "./billing-rates";
+import { codeFromName } from "@/lib/barcodes";
 
 type Ctx = Pick<AuthContext, "companyId" | "userId" | "role">;
 
@@ -15,6 +16,17 @@ const CAN_VIEW = ["ADMIN", "OFFICE"] as const;
 
 export const workCenterSchema = z.object({
   name: nameSchema,
+  /** Short code for barcodes, e.g. VF2. Blank = made from the name. Left out = keep. */
+  code: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v.trim().toUpperCase()))
+    .pipe(
+      z
+        .string()
+        .regex(/^[A-Z0-9-]{0,12}$/, { error: "Use up to 12 letters, digits or dashes (e.g. VF2)." })
+        .optional(),
+    ),
   description: optionalText(500),
   hourlyRate: z
     .string({ error: "Enter an hourly rate." })
@@ -52,6 +64,8 @@ export type WorkCenterInput = z.input<typeof workCenterSchema>;
 export type WorkCenterView = {
   id: string;
   name: string;
+  /** Short code printed in barcodes. */
+  code: string;
   description: string | null;
   hourlyRate: string; // exact decimal, e.g. "95.50"
   machineRate: string | null;
@@ -66,6 +80,7 @@ export type WorkCenterView = {
 function toView(w: {
   id: string;
   name: string;
+  code: string | null;
   description: string | null;
   hourlyRate: Prisma.Decimal;
   machineRate: Prisma.Decimal | null;
@@ -78,6 +93,7 @@ function toView(w: {
   return {
     id: w.id,
     name: w.name,
+    code: w.code ?? codeFromName(w.name),
     description: w.description,
     hourlyRate: w.hourlyRate.toFixed(2),
     machineRate: w.machineRate ? w.machineRate.toFixed(2) : null,
@@ -148,6 +164,21 @@ function duplicateName(e: unknown) {
   return e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
 }
 
+const duplicateMessage = (e: unknown) =>
+  JSON.stringify((e as Prisma.PrismaClientKnownRequestError).meta ?? {}).includes("code")
+    ? "Another work center already has that barcode code."
+    : "A work center with that name already exists.";
+
+/** A free code made from the name (VF2, then VF2-2, VF2-3, ...). */
+async function freeCode(tx: { workCenter: { findMany: (a: object) => Promise<{ code: string | null }[]> } }, companyId: string, name: string, exceptId?: string) {
+  const base = codeFromName(name);
+  const taken = new Set(
+    (await tx.workCenter.findMany({ where: { companyId, code: { startsWith: base }, ...(exceptId ? { id: { not: exceptId } } : {}) }, select: { code: true } })).map((w) => w.code),
+  );
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
+}
+
 export async function listWorkCenters(ctx: Ctx, opts: { includeInactive?: boolean } = {}) {
   requireRole(ctx, ...CAN_VIEW);
   const rows = await tenantDb(ctx.companyId).workCenter.findMany({
@@ -172,14 +203,15 @@ export async function createWorkCenter(ctx: Ctx, input: WorkCenterInput) {
   const rates = rateInput ? await parseWorkCenterRates(ctx, rateInput) : [];
   try {
     const id = await tenantDb(ctx.companyId).$transaction(async (tx) => {
-      const w = await tx.workCenter.create({ data: { ...data, companyId: ctx.companyId } });
+      const code = data.code || (await freeCode(tx, ctx.companyId, data.name));
+      const w = await tx.workCenter.create({ data: { ...data, code, companyId: ctx.companyId } });
       if (alternates?.length) await saveAlternates(tx, ctx.companyId, w.id, alternates);
       await saveWorkCenterRates(tx, ctx.companyId, w.id, rates);
       return w.id;
     });
     return await getWorkCenter(ctx, id);
   } catch (e) {
-    if (duplicateName(e)) throw new UserFacingError("A work center with that name already exists.");
+    if (duplicateName(e)) throw new UserFacingError(duplicateMessage(e));
     throw e;
   }
 }
@@ -192,13 +224,15 @@ export async function updateWorkCenter(ctx: Ctx, id: string, input: WorkCenterIn
   const rates = rateInput ? await parseWorkCenterRates(ctx, rateInput) : [];
   try {
     await tenantDb(ctx.companyId).$transaction(async (tx) => {
-      await tx.workCenter.update({ where: { id, companyId: ctx.companyId }, data });
+      // Blank code = make one from the name; left out = keep.
+      const code = data.code === "" ? await freeCode(tx, ctx.companyId, data.name, id) : data.code;
+      await tx.workCenter.update({ where: { id, companyId: ctx.companyId }, data: { ...data, code } });
       if (alternates) await saveAlternates(tx, ctx.companyId, id, alternates);
       await saveWorkCenterRates(tx, ctx.companyId, id, rates);
     });
     return await getWorkCenter(ctx, id);
   } catch (e) {
-    if (duplicateName(e)) throw new UserFacingError("A work center with that name already exists.");
+    if (duplicateName(e)) throw new UserFacingError(duplicateMessage(e));
     throw e;
   }
 }

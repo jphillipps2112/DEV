@@ -29,6 +29,7 @@ export function WorkCenterForm({
 }: {
   action: (prev: FormState, fd: FormData) => Promise<FormState>;
   values?: {
+    code?: string;
     name: string;
     description: string | null;
     hourlyRate: string;
@@ -53,7 +54,11 @@ export function WorkCenterForm({
       <FormSuccess message={state?.ok} />
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Work center name" name="name" required placeholder="e.g. Haas VF-2" defaultValue={values?.name ?? ""} error={state?.fields?.name} />
-        <div className="sm:col-span-2">
+        <div>
+          <Field label="Barcode code" name="code" placeholder="blank = from the name" defaultValue={values?.code ?? ""} error={state?.fields?.code} />
+          <span className={hint}>Short code on traveler and work center barcodes, e.g. VF2.</span>
+        </div>
+        <div>
           <Field label="Description" name="description" placeholder="Optional" defaultValue={values?.description ?? ""} error={state?.fields?.description} />
         </div>
         <div>

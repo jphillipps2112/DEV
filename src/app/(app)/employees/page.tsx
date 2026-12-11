@@ -26,6 +26,7 @@ export default async function EmployeesPage() {
         title="Employees"
         actions={isAdmin ? (
           <>
+            <a href="/employees/badges" target="_blank" className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm hover:bg-slate-100">Print badges</a>
             <Link href="/employees/pay" className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm hover:bg-slate-100">Pay classes &amp; burden</Link>
             <ButtonLink href="/employees/new">Add employee</ButtonLink>
           </>

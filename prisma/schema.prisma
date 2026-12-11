@@ -258,6 +258,8 @@ model WorkCenter {
   id            String         @id @default(cuid())
   companyId     String
   name          String
+  /// Short code printed in barcodes (traveler steps, the work center list), e.g. "VF2". Unique per company.
+  code          String?
   description   String?
   hourlyRate    Decimal        @db.Decimal(10, 2) // all-in shop rate, used for quoting
   machineRate   Decimal?       @db.Decimal(10, 2) // machine + overhead per hour, without operator wages (actual cost)
@@ -286,6 +288,7 @@ model WorkCenter {
   billingRates WorkCenterRate[]
 
   @@unique([companyId, name])
+  @@unique([companyId, code])
   @@unique([companyId, id])
   @@index([companyId, groupId])
 }

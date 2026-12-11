@@ -783,6 +783,18 @@ Online customers, invoices and items later.
   shop floor". **Work centers** page prints a barcoded list of work centers. Every prompt also offers a drop-down.
   **Part tags** printed from the part screen: part barcode plus lot and bin barcodes. **Issue material** on the shop floor
   screen: scan the job, the part and the lot/bin, enter the quantity.
+- **Barcodes, part 1: printing** (branch `barcodes`, piece B of the purchasing and shop floor plan). Code 128 barcodes
+  drawn on the server (`src/components/barcode.tsx`, free `bwip-js` library), with the text printed underneath for typing.
+  What each barcode says is defined once in `src/lib/barcodes.ts` (`barcodeText`, `parseScan`): job `J-1001-01`, step
+  `J-1001-01*20*VF2`, work center `WC*VF2`, badge `EMP*1234`, part `P*BRK-100*B`, lot `LOT*HEAT 5`, bin `BIN*Rack 1`. **Work
+  centers have a barcode code** (short, unique per company; blank = made from the name, e.g. HAASVF2, then HAASVF2-2; can be
+  typed, e.g. VF2). **Traveler**: the job's barcode under the job number, a Scan column with a barcode on every in-house step
+  (outside steps have none), and **Material to pull**: each stocked material's part barcode with the lot and bin barcodes of
+  what was issued or is reserved. **Work centers → Print barcode list** (Admin + Office). **Employees → Print badges** (and
+  "Print badge" on an employee): name and badge barcode, no pay. **Part screen → Stock → Print part tags**: a tag for the part
+  plus one per lot in stock (part, lot/heat and bin barcodes, received date, quantity); "Tag" on a lot prints just that one.
+  **Migration** gives existing work centers codes from their names (tested on a practice table; safe to run twice). Scanning on
+  the shop floor comes in part 2. 331 logic + 64 browser tests.
 - **Jobs reserve stock and make requirements** (branch `job-reserve`, piece A of the purchasing plan; owner: "Reserve it").
   When a job is made (any way: New job, Create jobs, sales order release, stock job, sub-jobs) and when a material or an
   outside-service step is added to an open job, the job **checks stock**: each bought-in material still needed is

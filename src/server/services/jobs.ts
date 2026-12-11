@@ -67,12 +67,12 @@ const jobInclude = {
   quote: { select: { id: true, number: true } },
   operations: {
     orderBy: { sequence: "asc" as const },
-    include: { workCenter: { select: { id: true, name: true, hourlyRate: true } } },
+    include: { workCenter: { select: { id: true, name: true, code: true, hourlyRate: true } } },
   },
   materials: {
     orderBy: { sequence: "asc" as const },
     include: {
-      part: { select: { id: true, type: true } },
+      part: { select: { id: true, type: true, partNumber: true, revision: true } },
       operation: { select: { sequence: true } },
       stockMoves: { select: { quantity: true } },
     },
@@ -185,6 +185,8 @@ function jobView(ctx: Ctx, j: JobRow) {
       forPart: m.forPart,
       notes: m.notes,
       madeInHouse: m.part?.type === "MANUFACTURED",
+      /** For barcodes: the part number and revision (null for typed-in material). */
+      partCode: m.part ? { partNumber: m.part.partNumber, revision: m.part.revision } : null,
       /** Step number that uses it; null = the first step. */
       step: m.operation?.sequence ?? null,
       issueMethod: m.issueMethod,
