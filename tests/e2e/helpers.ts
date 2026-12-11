@@ -79,6 +79,7 @@ export async function setUpShop(page: Page) {
 
 /** Adds a part to the open draft quote from the grid's last row (copies its routing unless `copy: false`). */
 export async function addPartToQuote(page: Page, label: string | RegExp, { copy = true }: { copy?: boolean } = {}) {
+  await openAllSections(page);
   const lines = page.getByTestId("quote-line");
   const before = await lines.count();
   const add = page.getByTestId("add-line").filter({ visible: true });
@@ -93,6 +94,7 @@ export async function addPartToQuote(page: Page, label: string | RegExp, { copy 
 
 /** Adds a quick (freeform) line to the open draft quote. */
 export async function addQuickQuoteLine(page: Page, description: string, number = "") {
+  await openAllSections(page);
   const lines = page.getByTestId("quote-line");
   const before = await lines.count();
   const add = page.getByTestId("add-line").filter({ visible: true });
@@ -102,6 +104,11 @@ export async function addQuickQuoteLine(page: Page, description: string, number 
   await add.getByRole("button", { name: "Add line" }).click();
   await expect(lines).toHaveCount(before + 1);
   return lines.nth(before);
+}
+
+/** Quote sections start closed; open them all (lines added afterwards open too). */
+export async function openAllSections(page: Page) {
+  await page.getByRole("button", { name: "Open all sections" }).click();
 }
 
 /** A quote line's own row in the grid (not its steps and pricing underneath). */

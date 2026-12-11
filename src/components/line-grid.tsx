@@ -317,9 +317,13 @@ export function AddSelect({
 
 const SectionsContext = createContext<{ open: boolean; version: number }>({ open: true, version: 0 });
 
-/** Wrap a record's lines so "Open all" / "Close all" (SectionsToggle) reach every GridSection inside. */
-export function SectionsProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState({ open: true, version: 0 });
+/**
+ * Wrap a record's lines so "Open all" / "Close all" (SectionsToggle) reach every GridSection inside.
+ * `defaultOpen` = whether sections start open (quotes start closed); sections added later follow the last
+ * "Open all" / "Close all".
+ */
+export function SectionsProvider({ children, defaultOpen = true }: { children: ReactNode; defaultOpen?: boolean }) {
+  const [state, setState] = useState({ open: defaultOpen, version: 0 });
   return (
     <SectionsContext.Provider value={state}>
       <SectionsSetter.Provider value={(open) => setState((s) => ({ open, version: s.version + 1 }))}>{children}</SectionsSetter.Provider>
@@ -345,10 +349,10 @@ export function SectionsToggle() {
  * ("3 steps", "$290.00") so a closed section still says what's in it.
  */
 export function GridSection({
-  title, summary, children, defaultOpen = true, testId,
+  title, summary, children, defaultOpen, testId,
 }: { title: string; summary?: ReactNode; children: ReactNode; defaultOpen?: boolean; testId?: string }) {
   const all = useContext(SectionsContext);
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(defaultOpen ?? all.open);
   const [seen, setSeen] = useState(all.version);
   if (seen !== all.version) { setSeen(all.version); setOpen(all.open); }
   return (

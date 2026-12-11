@@ -644,6 +644,12 @@ Online customers, invoices and items later.
   contact, the first contact becomes the primary one), **suppliers** (header card; purchase orders as a grid), **work
   centers** and **employees** (header card around their details; work centers keep their Hours available section). Titles
   no longer say "Edit …". New service `setPrimaryContact`. 286 logic + 53 browser tests.
+- **Quote sections start closed; price next to quantity** (branch `quote-sections-closed`, owner request). Opening a quote
+  shows every line's sections closed ("Open all sections" opens them); a draft line with no quantities yet opens its
+  Quantities & pricing so the price can be typed. In Quantities & pricing the **"Your price ($)"** column now sits right
+  after Qty (it was near the end), and the add row asks for the quantity and then the unit price ("type the price" on
+  quick lines, "blank = worked out" on part lines). `SectionsProvider` takes `defaultOpen`. Browser-test helper
+  `openAllSections`. 286 logic + 53 browser tests.
 - **Quotes vs engineering (owner 2026-12-11, "Quote copy + send back")**: a quote line holds its **own editable copy** of
   the part's routing, outside services and materials; editing it never changes the part master. A changed line shows
   "differs from part master". After a quote is won, **"Update part master from this quote"** makes a new **draft

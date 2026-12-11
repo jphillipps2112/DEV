@@ -327,13 +327,14 @@ function MaterialAddCells({ formId, parts }: { formId: string; parts: MaterialPa
 
 function Pricing({ quoteId, line, editable }: { quoteId: string; line: QuoteLineView; editable: boolean }) {
   const columns = [
-    { label: "Qty" }, { label: "Material", right: true }, { label: "Setup", right: true }, { label: "Run", right: true }, { label: "Outside", right: true },
-    { label: "Cost", right: true }, { label: "Unit price", right: true }, { label: "Total", right: true }, { label: "Margin", right: true },
-    { label: "Price override ($)", right: true }, { label: "" },
+    { label: "Qty" }, { label: "Your price ($)" }, { label: "Material", right: true }, { label: "Setup", right: true }, { label: "Run", right: true },
+    { label: "Outside", right: true }, { label: "Cost", right: true }, { label: "Unit price", right: true }, { label: "Total", right: true },
+    { label: "Margin", right: true }, { label: "" },
   ];
   const r = "px-2 py-1.5 text-right tabular-nums";
   return (
-    <GridSection title="Quantities & pricing" testId="pricing-section"
+    // Closed like the other sections, except on a line that still needs its quantities and prices.
+    <GridSection title="Quantities & pricing" testId="pricing-section" defaultOpen={editable && line.quantities.length === 0 ? true : undefined}
       summary={line.quantities.length === 0 ? "no quantities yet" : line.quantities.map((q) => `${q.quantity.toLocaleString("en-US")} @ ${formatMoney(q.price.unitPrice)}`).join(" · ")}>
       <LineGrid columns={columns}>
         {line.quantities.length === 0 && !editable && (
@@ -349,6 +350,11 @@ function Pricing({ quoteId, line, editable }: { quoteId: string; line: QuoteLine
             cells={
               <>
                 <td className="px-2 py-1.5 font-medium tabular-nums">{q.quantity.toLocaleString("en-US")}</td>
+                <td className="px-2 py-1.5 tabular-nums">
+                  {editable
+                    ? <CellInput label={`Price override for quantity ${q.quantity}`} name="unitPriceOverride" inputMode="decimal" placeholder={line.freeform ? "type the price" : "auto"} defaultValue={q.unitPriceOverride ?? ""} className="w-28 text-right" />
+                    : (q.unitPriceOverride ? formatMoney(q.unitPriceOverride) : "—")}
+                </td>
                 <td className={r}>{formatMoney(q.price.material)}</td>
                 <td className={r}>{formatMoney(q.price.setup)}</td>
                 <td className={r}>{formatMoney(q.price.run)}</td>
@@ -362,11 +368,6 @@ function Pricing({ quoteId, line, editable }: { quoteId: string; line: QuoteLine
                 <td className={`${r} ${q.price.marginPercent && Number(q.price.marginPercent) < 0 ? "text-red-700" : ""}`}>
                   {q.price.marginPercent === null ? "—" : `${q.price.marginPercent}%`}
                 </td>
-                <td className={r}>
-                  {editable
-                    ? <CellInput label={`Price override for quantity ${q.quantity}`} name="unitPriceOverride" inputMode="decimal" placeholder="auto" defaultValue={q.unitPriceOverride ?? ""} className="w-24 text-right" />
-                    : (q.unitPriceOverride ? formatMoney(q.unitPriceOverride) : "—")}
-                </td>
               </>
             }
           />
@@ -376,14 +377,18 @@ function Pricing({ quoteId, line, editable }: { quoteId: string; line: QuoteLine
             action={addQuantityAction.bind(null, quoteId, line.id)}
             button="Add quantity"
             testId="add-quantity"
-            note={line.quantities.length === 0 ? "Add the quantities the customer asked for to see prices." : undefined}
+            note={line.quantities.length === 0
+              ? (line.freeform
+                ? "Type each quantity the customer asked for and your price for it."
+                : "Add the quantities the customer asked for to see prices. Type a price only to override the worked-out one.")
+              : undefined}
             cells={() => (
               <>
                 <td className="px-2 py-1.5"><AddInput label="Add quantity" name="quantity" inputMode="numeric" placeholder="e.g. 25" className="w-24" /></td>
-                <td colSpan={8} />
                 <td className="px-2 py-1.5">
-                  <AddInput label="Unit price ($)" name="unitPriceOverride" inputMode="decimal" placeholder={line.freeform ? "type the price" : "auto"} className="w-24 text-right" />
+                  <AddInput label="Unit price ($)" name="unitPriceOverride" inputMode="decimal" placeholder={line.freeform ? "type the price" : "blank = worked out"} className="w-28 text-right" />
                 </td>
+                <td colSpan={8} />
               </>
             )}
           />
