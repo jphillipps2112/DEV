@@ -5,7 +5,7 @@ import { getPurchaseOrder, PO_STATUS_LABELS } from "@/server/services/purchasing
 import { listParts, partLabel } from "@/server/services/parts";
 import { listJobs } from "@/server/services/jobs";
 import { UserFacingError } from "@/server/services/errors";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, priceText } from "@/lib/money";
 import { formatQty } from "@/lib/quantity";
 import { Badge, NoAccess } from "@/components/ui";
 import { AutoSaveForm, CellInput, CellTextArea, EditableRow, HeaderField, LineGrid } from "@/components/line-grid";
@@ -15,8 +15,6 @@ import { updatePoLineAction, updatePurchaseOrderAction } from "../actions";
 export const metadata = { title: "Purchase order — WorkingMan ERP" };
 
 const link = "text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal";
-/** "86.4" → "86.40"; keeps extra places ("0.0125"). */
-const price2 = (v: string) => (/\.\d{2,}$/.test(v) ? v : /\.\d$/.test(v) ? `${v}0` : `${v}.00`);
 const fmt = (d: Date | null) => (d ? d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "—");
 
 export default async function PurchaseOrderPage({ params }: { params: Promise<{ id: string }> }) {
@@ -114,7 +112,7 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
                   <ul className="text-sm text-slate-700">
                     {l.receipts.map((r) => (
                       <li key={r.id}>
-                        {fmt(r.receivedAt)}: {r.quantity} {l.unit} at ${price2(r.unitPrice)}
+                        {fmt(r.receivedAt)}: {r.quantity} {l.unit} at ${priceText(r.unitPrice)}
                         {r.lotNumber && ` · lot/heat ${r.lotNumber}`}
                         {r.byName && ` · ${r.byName}`}
                       </li>
@@ -151,7 +149,7 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
                     </td>
                     <td className="px-2 py-1.5">{l.unit}</td>
                     <td className="px-2 py-1.5 text-right">
-                      {draft ? <CellInput label={`Price per ${l.unit} ($)`} name="unitPrice" inputMode="decimal" defaultValue={price2(l.unitPrice)} className="w-24 text-right" /> : price2(l.unitPrice)}
+                      {draft ? <CellInput label={`Price per ${l.unit} ($)`} name="unitPrice" inputMode="decimal" defaultValue={priceText(l.unitPrice)} className="w-24 text-right" /> : priceText(l.unitPrice)}
                     </td>
                     <td className="px-2 py-1.5 text-right font-medium">{formatMoney(l.total)}</td>
                     <td className="px-2 py-1.5">

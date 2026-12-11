@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { Field, FormError, FormSuccess, SelectField, SubmitButton, TextAreaField } from "@/components/form";
+import { ActionButton } from "@/components/action-button";
+import { AddInput, AddRow } from "@/components/line-grid";
 import { AssemblyChoice } from "../jobs/assembly-choice";
 import {
   addSalesOrderLineAction, cancelSalesOrderAction, createSalesOrderAction, releaseLineAction, removeSalesOrderLineAction,
-  reopenSalesOrderAction, updateSalesOrderAction, updateSalesOrderLineAction,
+  reopenSalesOrderAction,
 } from "./actions";
 
 type Option = { value: string; label: string };
@@ -35,109 +37,48 @@ export function NewSalesOrderForm({ customers, customerId }: { customers: Option
   );
 }
 
-type Header = {
-  customerPo: string | null;
-  needBy: Date | null;
-  promiseDate: Date | null;
-  notes: string | null;
-  paymentTerms: string;
-  shipTo: { name: string; line1: string | null; line2: string | null; city: string | null; state: string | null; postal: string | null; country: string | null };
-};
+const QUICK = "__quick";
 
-export function HeaderForm({ id, header, terms }: { id: string; header: Header; terms: Option[] }) {
-  const [state, action, pending] = useActionState(updateSalesOrderAction.bind(null, id), undefined);
-  const err = (k: string) => state?.fields?.[k];
-  const s = header.shipTo;
+/** The "add a line" row at the bottom of the order's grid. */
+export function SoAddRow({ id, parts }: { id: string; parts: Option[] }) {
   return (
-    <form action={action} className="space-y-4" data-testid="so-header-form">
-      <FormError message={state?.fields ? undefined : state?.error} />
-      <FormSuccess message={state?.ok} />
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Customer PO" name="customerPo" defaultValue={header.customerPo ?? ""} error={err("customerPo")} />
-        <Field label="Need-by date" name="needBy" type="date" defaultValue={dateValue(header.needBy)} error={err("needBy")} />
-        <Field label="Promise date" name="promiseDate" type="date" defaultValue={dateValue(header.promiseDate)} error={err("promiseDate")} />
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Ship to" name="shipToName" defaultValue={s.name} error={err("shipToName")} />
-        <SelectField label="Payment terms" name="paymentTerms" defaultValue={header.paymentTerms} options={terms} />
-        <Field label="Address line 1" name="shipToLine1" defaultValue={s.line1 ?? ""} />
-        <Field label="Address line 2" name="shipToLine2" defaultValue={s.line2 ?? ""} />
-      </div>
-      <div className="grid gap-4 sm:grid-cols-4">
-        <Field label="City" name="shipToCity" defaultValue={s.city ?? ""} />
-        <Field label="State" name="shipToState" defaultValue={s.state ?? ""} />
-        <Field label="Postal code" name="shipToPostal" defaultValue={s.postal ?? ""} />
-        <Field label="Country" name="shipToCountry" defaultValue={s.country ?? ""} />
-      </div>
-      <TextAreaField label="Notes" name="notes" defaultValue={header.notes ?? ""} error={err("notes")} />
-      <p className="text-xs text-steel">A new customer PO is copied onto this order&apos;s jobs.</p>
-      <div className="w-40"><SubmitButton pending={pending}>Save order</SubmitButton></div>
-    </form>
+    <AddRow
+      action={addSalesOrderLineAction.bind(null, id)}
+      testId="so-add-line"
+      note="Pick a part or “Quick item” and type it in. Leave the dates blank to use the order’s dates."
+      cells={() => <SoAddCells parts={parts} />}
+    />
   );
 }
 
-export function AddLineForm({ id, parts }: { id: string; parts: Option[] }) {
-  const [mode, setMode] = useState<"part" | "freeform">(parts.length ? "part" : "freeform");
-  const [state, action, pending] = useActionState(addSalesOrderLineAction.bind(null, id), undefined);
-  const err = (k: string) => state?.fields?.[k];
+function SoAddCells({ parts }: { parts: Option[] }) {
+  const [pick, setPick] = useState(parts.length ? "" : QUICK);
+  const quick = pick === QUICK;
   return (
-    <form action={action} key={state?.ok ?? JSON.stringify(state?.fields ?? {})} className="space-y-3 rounded-lg border border-dashed border-slate-300 bg-white p-4" data-testid="so-add-line">
-      <fieldset className="flex flex-wrap gap-4 text-sm">
-        <legend className="mb-1 font-medium">Add a line</legend>
-        <label className="flex items-center gap-2"><input type="radio" checked={mode === "part"} onChange={() => setMode("part")} />Existing part</label>
-        <label className="flex items-center gap-2"><input type="radio" checked={mode === "freeform"} onChange={() => setMode("freeform")} />Quick item (no part record)</label>
-      </fieldset>
-      <FormError message={state?.fields ? undefined : state?.error} />
-      <FormSuccess message={state?.ok} />
-      {mode === "part" ? (
-        <SelectField label="Part" name="partId" defaultValue="" error={err("partId")} options={[{ value: "", label: "Choose a part…" }, ...parts]} />
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
-          <Field label="Customer part number" name="freeformNumber" placeholder="optional" error={err("freeformNumber")} />
-          <Field label="What is being made" name="freeformDescription" error={err("freeformDescription") ?? err("partId")} />
-        </div>
-      )}
-      <div className="grid gap-3 sm:grid-cols-4">
-        <Field label="Quantity" name="quantity" inputMode="numeric" error={err("quantity")} />
-        <Field label="Unit price ($)" name="unitPrice" inputMode="decimal" error={err("unitPrice")} />
-        <Field label="Need by" name="needBy" type="date" error={err("needBy")} />
-        <Field label="Promise date" name="promiseDate" type="date" error={err("promiseDate")} />
-      </div>
-      <p className="text-xs text-steel">Leave the dates blank to use the order&apos;s dates.</p>
-      <div className="w-40"><SubmitButton pending={pending}>Add line</SubmitButton></div>
-    </form>
-  );
-}
-
-type LineValues = {
-  id: string;
-  quantity: number;
-  unitPrice: string;
-  ownNeedBy: Date | null;
-  ownPromiseDate: Date | null;
-  notes: string | null;
-};
-
-export function EditLineForm({ id, line }: { id: string; line: LineValues }) {
-  const [state, action, pending] = useActionState(updateSalesOrderLineAction.bind(null, id, line.id), undefined);
-  const err = (k: string) => state?.fields?.[k];
-  return (
-    <details className="text-sm">
-      <summary className="cursor-pointer text-charcoal">Change line</summary>
-      <form action={action} className="mt-2 space-y-3 rounded-md border border-slate-200 bg-white p-3">
-        <FormError message={state?.fields ? undefined : state?.error} />
-        <FormSuccess message={state?.ok} />
-        <div className="grid gap-3 sm:grid-cols-4">
-          <Field label="Quantity" name="quantity" inputMode="numeric" defaultValue={line.quantity} error={err("quantity")} />
-          <Field label="Unit price ($)" name="unitPrice" inputMode="decimal" defaultValue={line.unitPrice} error={err("unitPrice")} />
-          <Field label="Need by" name="needBy" type="date" defaultValue={dateValue(line.ownNeedBy)} error={err("needBy")} />
-          <Field label="Promise date" name="promiseDate" type="date" defaultValue={dateValue(line.ownPromiseDate)} error={err("promiseDate")} />
-        </div>
-        <Field label="Line notes" name="notes" defaultValue={line.notes ?? ""} error={err("notes")} />
-        <p className="text-xs text-steel">Jobs already made keep their own quantity, price and due date.</p>
-        <div className="w-32"><SubmitButton pending={pending}>Save line</SubmitButton></div>
-      </form>
-    </details>
+    <>
+      <td className="px-2 py-1.5 text-steel">+</td>
+      <td className="space-y-1 px-2 py-1.5">
+        <select aria-label="Item" value={pick} onChange={(e) => setPick(e.target.value)}
+          className="w-full min-w-48 rounded border border-slate-300 bg-white px-1.5 py-1">
+          <option value="">Choose a part…</option>
+          {parts.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+          <option value={QUICK}>Quick item (no part record)</option>
+        </select>
+        <AddInput label="partId" name="partId" type="hidden" value={quick ? "" : pick} readOnly />
+        {quick && (
+          <div className="flex gap-1">
+            <AddInput label="Customer part number" name="freeformNumber" placeholder="Part no. (optional)" className="w-32" />
+            <AddInput label="What is being made" name="freeformDescription" placeholder="What is being made" />
+          </div>
+        )}
+      </td>
+      <td className="px-2 py-1.5"><AddInput label="Quantity" name="quantity" inputMode="numeric" className="w-20 text-right" /></td>
+      <td className="px-2 py-1.5"><AddInput label="Unit price ($)" name="unitPrice" inputMode="decimal" className="w-24 text-right" /></td>
+      <td className="px-2 py-1.5" />
+      <td className="px-2 py-1.5"><AddInput label="Need by" name="needBy" type="date" className="w-36" /></td>
+      <td className="px-2 py-1.5"><AddInput label="Promise date" name="promiseDate" type="date" className="w-36" /></td>
+      <td className="px-2 py-1.5" colSpan={2} />
+    </>
   );
 }
 
@@ -153,7 +94,7 @@ export function ReleaseForm({
   return (
     <form action={action} key={state?.ok ?? ""} className="space-y-2" data-testid="release-form">
       <div className="flex flex-wrap items-end gap-2">
-        <div className="w-36"><Field label="Quantity for the order" name="quantity" inputMode="numeric" defaultValue={toRelease || ""} error={err("quantity")} /></div>
+        <div className="w-44"><Field label="Quantity for the order" name="quantity" inputMode="numeric" defaultValue={toRelease || ""} error={err("quantity")} /></div>
         {stock && (
           <div className="w-32"><Field label="Extra for stock" name="stockQuantity" inputMode="numeric" defaultValue={stock.quantity || ""} placeholder="none" error={err("stockQuantity")} /></div>
         )}
@@ -169,13 +110,7 @@ export function ReleaseForm({
 }
 
 export function RemoveLineButton({ id, lineId }: { id: string; lineId: string }) {
-  const [state, action, pending] = useActionState(removeSalesOrderLineAction.bind(null, id, lineId), undefined);
-  return (
-    <form action={action}>
-      <button disabled={pending} className="rounded-md px-2 py-1 text-sm text-slate-700 hover:bg-slate-100">Remove line</button>
-      {state?.error && <p role="alert" className="text-sm text-red-700">{state.error}</p>}
-    </form>
-  );
+  return <ActionButton action={removeSalesOrderLineAction.bind(null, id, lineId)} tone="danger">Remove</ActionButton>;
 }
 
 export function CancelReopenButton({ id, cancelled }: { id: string; cancelled: boolean }) {

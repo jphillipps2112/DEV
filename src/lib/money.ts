@@ -21,3 +21,9 @@ export function formatMoney(amount: string | { toString(): string }): string {
   const grouped = usd.format(Number(whole)).replace(/\.00$/, "");
   return `${grouped}.${frac.padEnd(2, "0").slice(0, 2)}`;
 }
+
+/** A price for an input box: "86.4" -> "86.40", "8" -> "8.00"; keeps extra places ("0.0125"). */
+export function priceText(amount: string | { toString(): string }): string {
+  const v = amount.toString();
+  return /\.\d{2,}$/.test(v) ? v : /\.\d$/.test(v) ? `${v}0` : `${v}.00`;
+}

@@ -41,7 +41,7 @@ function SaveStatus({ state, pending, okText = "Saved" }: { state: FormState; pe
 }
 
 const cellCls =
-  "w-full min-w-0 rounded border border-transparent bg-transparent px-1.5 py-1 hover:border-slate-300 focus:border-charcoal focus:bg-white focus:outline-none focus:ring-2 focus:ring-safety/60 aria-[invalid=true]:border-red-500";
+  "w-full min-w-0 rounded border border-slate-200 bg-white/60 px-1.5 py-1 hover:border-slate-400 focus:border-charcoal focus:bg-white focus:outline-none focus:ring-2 focus:ring-safety/60 aria-[invalid=true]:border-red-500";
 
 function saveKeys(e: React.KeyboardEvent<HTMLInputElement>) {
   const el = e.currentTarget;
@@ -71,6 +71,12 @@ export function CellInput({ label, className, ...props }: InputHTMLAttributes<HT
   );
 }
 
+/** A fixed value sent with the row's (or header's) save, e.g. a field edited elsewhere. */
+export function CellHidden({ name, value }: { name: string; value: string }) {
+  const form = useContext(FormIdContext);
+  return <input type="hidden" name={name} value={value} form={form} readOnly />;
+}
+
 /** Several lines of text (notes); saves when you leave it. Enter makes a new line. */
 export function CellTextArea({ label, className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string }) {
   const form = useContext(FormIdContext);
@@ -84,7 +90,7 @@ export function CellTextArea({ label, className, ...props }: TextareaHTMLAttribu
         const el = e.currentTarget;
         if (el.value !== el.defaultValue) el.form?.requestSubmit();
       }}
-      className={`${cellCls} border-slate-200 ${className ?? ""}`}
+      className={`${cellCls} ${className ?? ""}`}
     />
   );
 }

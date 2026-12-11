@@ -549,6 +549,12 @@ Online customers, invoices and items later.
   `src/components/line-grid.tsx` (`AutoSaveForm`, `HeaderField`, `LineGrid`, `EditableRow`, `CellInput`,
   `CellSelect`, `CellTextArea`, `AddRow`, `AddInput`, `AddSelect`), to be used for the other record pages next:
   sales orders, quotes, jobs, parts (routing + BOM), shipments. 268 logic + 51 browser tests.
+  **Sales orders** (branch `record-grid-sales-orders`, owner liked the PO screen: "continue with other screens"): header
+  card with customer, customer PO, entered, total, need-by, promise date, payment terms, quote, ship-to and notes, all
+  saving as you leave them; grid lines with quantity, unit price, own need-by and promise dates ("Order's: 3/10/2099"
+  when blank), total (with charges), progress and jobs; "Jobs & charges" under a line holds line notes, charges and
+  "Make a job"; the last row adds a part or quick item. Editable boxes now have a faint outline; prices show two
+  decimals (`priceText` in `src/lib/money.ts`). 269 logic + 51 browser tests.
 - **Work center and estimating plan (owner 2026-12-11, "go with your recommendations on all four")**, in this order,
   each to the test site when done: (1) alternates per machine (done, above); (2) **availability calendar** (done, above): a company
   calendar (hours per weekday + holidays/shutdowns), each work center uses it unless its own weekly hours or specific

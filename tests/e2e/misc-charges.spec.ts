@@ -62,7 +62,8 @@ test("miscellaneous charges: set up, two on a quote line, printed on the quote a
   await convert.getByLabel("Promise date for VB-1 Rev A").fill("2099-01-15");
   await convert.getByRole("button", { name: "Create sales order" }).click();
   await expect(page.getByRole("heading", { name: /SO-1001/ })).toBeVisible();
-  await expect(page.getByTestId("so-line-summary")).toContainText("+ charges $290.00 = $527.50");
+  await expect(page.getByTestId("so-line-total")).toContainText("$527.50");
+  await expect(page.getByTestId("so-line-total")).toContainText("$237.50 + charges $290.00");
   await expect(page.getByTestId("so-total")).toContainText("$527.50");
   const [ack] = await Promise.all([page.waitForEvent("popup"), page.getByRole("link", { name: "Print acknowledgment" }).click()]);
   await expect(ack.getByTestId("print-charge-row")).toHaveCount(2);
@@ -71,6 +72,7 @@ test("miscellaneous charges: set up, two on a quote line, printed on the quote a
   await ack.close();
 
   // Change a charge on the order
+  await page.getByTestId("so-line").getByRole("button", { name: "Jobs & charges" }).click();
   const soCharges = page.getByTestId("so-line").getByTestId("line-charges");
   const handling = soCharges.getByTestId("charge-row").nth(1);
   await handling.getByLabel("Amount for Handling fee").fill("45");
