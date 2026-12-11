@@ -197,7 +197,6 @@ export default async function PartPage({
         />
         </fieldset>
       </section>
-      <PartStructure auth={auth} part={part} />
       <section className="space-y-3" data-testid="part-revisions">
         <h2 className="text-lg font-semibold">Revisions</h2>
         <p className="text-sm text-steel">
@@ -247,6 +246,7 @@ export default async function PartPage({
         </div>
         <div className="max-w-2xl"><RevisionForm action={createRevisionAction.bind(null, id)} /></div>
       </section>
+      <PartStructure auth={auth} part={part} />
       <PartStock auth={auth} part={part} />
     </div>
   );

@@ -46,6 +46,16 @@ test("build, price, send, print and win a quote", async ({ browser }) => {
   await expect(rows.nth(0)).toContainText("$600.00");
 
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/quote.png`, fullPage: true });
+  // Sections close and open: one by its bar, all with "Close all sections" / "Open all sections"
+  const routingBar = line.getByTestId("routing-section").getByRole("button", { name: /^Routing/ });
+  await expect(routingBar).toContainText("2 in-house · 1 outside");
+  await routingBar.click();
+  await expect(line.getByTestId("operation-row")).toHaveCount(0);
+  await page.getByRole("button", { name: "Close all sections" }).click();
+  await expect(line.getByTestId("price-row")).toHaveCount(0);
+  await page.getByRole("button", { name: "Open all sections" }).click();
+  await expect(line.getByTestId("operation-row")).toHaveCount(2);
+  await expect(line.getByTestId("price-row")).toHaveCount(2);
   // Send: the quote locks
   await page.getByRole("button", { name: "Mark as sent" }).click();
   await expect(page.getByText(/is sent and locked/)).toBeVisible();

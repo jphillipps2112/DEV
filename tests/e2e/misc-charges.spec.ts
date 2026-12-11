@@ -67,6 +67,6 @@ test("miscellaneous charges: set up, two on a quote line, printed on the quote a
   const soCharges = page.getByTestId("so-line").getByTestId("line-charges");
   const handling = soCharges.getByTestId("charge-row").nth(1);
   await handling.getByLabel("Amount for Handling fee").fill("45");
-  await handling.getByRole("button", { name: "Save" }).click();
+  await handling.getByLabel("Amount for Handling fee").press("Enter");
   await expect(page.getByTestId("so-total")).toContainText("$532.50");
 });

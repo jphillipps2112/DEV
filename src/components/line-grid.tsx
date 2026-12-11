@@ -165,8 +165,12 @@ export function LineGrid({ columns, children, testId }: { columns: GridColumn[];
  * detail toggle and `actions` (e.g. Remove). `detail` opens under the row (receipts, receiving…).
  */
 export function EditableRow({
-  action, cells, detail, detailOpen = false, detailLabel = "Details", colSpan, testId, actions,
+  action, cells, detail, detailOpen = false, detailLabel = "Details", colSpan, testId, actions, className, rowClassName,
 }: {
+  /** Extra classes for the line's <tbody> (e.g. a heavier border between quote lines). */
+  className?: string;
+  /** Extra classes for the line's own row. */
+  rowClassName?: string;
   action?: Action;
   cells: ReactNode;
   detail?: ReactNode;
@@ -193,8 +197,8 @@ export function EditableRow({
     </div>
   );
   return (
-    <tbody data-testid={testId} className="border-b border-slate-200 last:border-b-0">
-      <tr className="align-top hover:bg-offwhite/60">
+    <tbody data-testid={testId} className={`border-b border-slate-200 last:border-b-0 ${className ?? ""}`}>
+      <tr className={`align-top ${rowClassName ?? "hover:bg-offwhite/60"}`}>
         <FormIdContext.Provider value={action ? id : undefined}>
           {cells}
           <td className="whitespace-nowrap px-2 py-1.5 text-right">
@@ -306,5 +310,58 @@ export function AddSelect({
       className={`${width(className)} min-w-0 rounded border border-slate-300 bg-white px-1.5 py-1 focus:border-charcoal focus:outline-none focus:ring-2 focus:ring-safety/60 ${className ?? ""}`}>
       {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
     </select>
+  );
+}
+
+// ---------- collapsible sections (a line's routing, services, pricing, charges…) ----------
+
+const SectionsContext = createContext<{ open: boolean; version: number }>({ open: true, version: 0 });
+
+/** Wrap a record's lines so "Open all" / "Close all" (SectionsToggle) reach every GridSection inside. */
+export function SectionsProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState({ open: true, version: 0 });
+  return (
+    <SectionsContext.Provider value={state}>
+      <SectionsSetter.Provider value={(open) => setState((s) => ({ open, version: s.version + 1 }))}>{children}</SectionsSetter.Provider>
+    </SectionsContext.Provider>
+  );
+}
+
+const SectionsSetter = createContext<(open: boolean) => void>(() => {});
+
+export function SectionsToggle() {
+  const set = useContext(SectionsSetter);
+  const cls = "rounded px-2 py-1 text-xs text-charcoal underline decoration-steel/50 underline-offset-2 hover:bg-slate-100";
+  return (
+    <span className="inline-flex gap-1">
+      <button type="button" className={cls} onClick={() => set(true)}>Open all sections</button>
+      <button type="button" className={cls} onClick={() => set(false)}>Close all sections</button>
+    </span>
+  );
+}
+
+/**
+ * A sub-heading bar that opens and closes what is under it (click the bar). Shows a short summary
+ * ("3 steps", "$290.00") so a closed section still says what's in it.
+ */
+export function GridSection({
+  title, summary, children, defaultOpen = true, testId,
+}: { title: string; summary?: ReactNode; children: ReactNode; defaultOpen?: boolean; testId?: string }) {
+  const all = useContext(SectionsContext);
+  const [open, setOpen] = useState(defaultOpen);
+  const [seen, setSeen] = useState(all.version);
+  if (seen !== all.version) { setSeen(all.version); setOpen(all.open); }
+  return (
+    <section className="overflow-hidden rounded-md border border-slate-300 bg-white" data-testid={testId}>
+      <h4>
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+          className="flex w-full items-center gap-2 border-l-4 border-safety bg-slate-200/70 px-3 py-1.5 text-left text-sm font-semibold text-charcoal hover:bg-slate-200">
+          <span aria-hidden className="inline-block w-3 text-xs">{open ? "▼" : "▶"}</span>
+          {title}
+          {summary !== undefined && <span className="font-normal text-slate-600">· {summary}</span>}
+        </button>
+      </h4>
+      {open && <div className="p-2">{children}</div>}
+    </section>
   );
 }

@@ -120,6 +120,12 @@ export async function removeOperationAction(quoteId: string, id: string, _p: For
   return change(quoteId, (a) => quotes.removeOperation(a, id));
 }
 
+/** The routing grid's add row: an in-house step or an outside service, by the "kind" chosen. */
+export async function addQuoteStepAction(quoteId: string, lineId: string, _p: FormState, fd: FormData) {
+  if (fd.get("kind") === "OUTSIDE") return change(quoteId, (a) => quotes.addOutsideService(a, lineId, form(fd)), "Service added.");
+  return change(quoteId, (a) => quotes.addOperation(a, lineId, form(fd)), "Step added.");
+}
+
 export async function addOutsideAction(quoteId: string, lineId: string, _p: FormState, fd: FormData) {
   return change(quoteId, (a) => quotes.addOutsideService(a, lineId, form(fd)), "Service added.");
 }

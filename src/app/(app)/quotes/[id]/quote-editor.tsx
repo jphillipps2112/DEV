@@ -8,9 +8,10 @@ import { formatMoney, priceText } from "@/lib/money";
 import type { QuoteLineView } from "@/server/services/quotes";
 import { FreeformLineTools } from "./add-line";
 import { LineCharges } from "@/components/line-charges";
-import { AddInput, AddRow, AddSelect, CellInput, CellSelect, EditableRow, LineGrid } from "@/components/line-grid";
+import { StepAddCells } from "@/components/step-add-cells";
+import { AddInput, AddRow, CellInput, CellSelect, EditableRow, GridSection, LineGrid } from "@/components/line-grid";
 import {
-  addOperationAction, addOutsideAction, addQuantityAction, addQuoteLineAction, removeLineAction,
+  addQuantityAction, addQuoteStepAction, addQuoteLineAction, removeLineAction,
   removeOperationAction, removeOutsideAction, removeQuantityAction, setOverrideAction,
   addQuoteChargeAction, removeQuoteChargeAction, updateQuoteChargeAction,
   setStatusAction, updateLineRowAction, updateOperationAction, updateOutsideAction,
@@ -53,13 +54,12 @@ export function QuoteLineRow({
   const label = line.part.revision ? `${partNo} Rev ${line.part.revision}` : partNo;
   const rateOptions = [{ value: "", label: `Same as the quote (${quoteRateName})` }, ...rates];
   const detail = (
-    <div className="space-y-5">
+    <div className="space-y-3 border-l-4 border-safety/70 pl-3">
       {editable && line.freeform && (
         <FreeformLineTools quoteId={quoteId} lineId={line.id} number={line.freeformNumber} description={line.freeformDescription} />
       )}
-      <Routing quoteId={quoteId} line={line} workCenters={workCenters} editable={editable} />
-      <OutsideServices quoteId={quoteId} line={line} editable={editable} />
       <Pricing quoteId={quoteId} line={line} editable={editable} />
+      <Routing quoteId={quoteId} line={line} workCenters={workCenters} editable={editable} />
       <LineCharges
         editable={editable}
         total={line.chargesTotal}
@@ -80,13 +80,17 @@ export function QuoteLineRow({
       action={editable ? updateLineRowAction.bind(null, quoteId, line.id) : undefined}
       detail={detail}
       detailOpen={editable}
-      detailLabel="Steps & pricing"
+      detailLabel="Line details"
+      className="border-b-[6px] border-b-charcoal/70"
+      rowClassName="bg-slate-100"
       actions={editable ? (
         <ActionButton action={removeLineAction.bind(null, quoteId, line.id)} tone="danger" confirmText={`Remove ${label} from this quote?`}>Remove</ActionButton>
       ) : undefined}
       cells={
         <>
-          <td className="px-2 py-1.5 text-steel">{number}</td>
+          <td className="px-2 py-1.5">
+            <span className="whitespace-nowrap rounded bg-charcoal px-2 py-0.5 text-xs font-semibold text-offwhite" data-testid="line-number">Line {number}</span>
+          </td>
           <td className="min-w-44 px-2 py-1.5">
             <div className="flex items-center gap-2 font-medium">
               {line.part.id ? <Link href={`/parts/${line.part.id}`} className={link}>{label}</Link> : label}
@@ -125,105 +129,80 @@ export function QuoteLineRow({
   );
 }
 
-const subTitle = "font-semibold";
-
+/** In-house steps and outside services in one grid, in step order (like the part master's routing). */
 function Routing({ quoteId, line, workCenters, editable }: { quoteId: string; line: QuoteLineView; workCenters: Option[]; editable: boolean }) {
-  const columns = [{ label: "Seq" }, { label: "Work center" }, { label: "Description" }, { label: "Setup hrs", right: true }, { label: "Run min/pc", right: true }, { label: "Rate", right: true }, { label: "" }];
-  if (!editable && line.operations.length === 0) return null;
+  const columns = [
+    { label: "Seq" }, { label: "Where" }, { label: "Description" }, { label: "Setup hrs", right: true }, { label: "Run min/pc", right: true },
+    { label: "Outside $/pc", right: true }, { label: "Lot charge $", right: true }, { label: "" },
+  ];
+  const steps = [
+    ...line.operations.map((o) => ({ kind: "in" as const, seq: o.sequence, o })),
+    ...line.outside.map((o) => ({ kind: "out" as const, seq: o.sequence, o })),
+  ].sort((a, b) => a.seq - b.seq);
+  if (!editable && steps.length === 0) return null;
+  const n = steps.length;
+  const summary = n === 0 ? "no steps yet"
+    : `${line.operations.length} in-house${line.outside.length ? ` · ${line.outside.length} outside` : ""}`;
+  const r = "px-2 py-1.5 text-right tabular-nums";
   return (
-    <section className="space-y-2">
-      <h4 className={subTitle}>Routing</h4>
+    <GridSection title="Routing" testId="routing-section" summary={summary}>
       <LineGrid columns={columns}>
-        {line.operations.map((o) => (
+        {steps.map((s) => s.kind === "in" ? (
           <EditableRow
-            key={o.id}
+            key={s.o.id}
             testId="operation-row"
             colSpan={columns.length}
-            action={editable ? updateOperationAction.bind(null, quoteId, o.id) : undefined}
-            actions={editable ? <ActionButton action={removeOperationAction.bind(null, quoteId, o.id)} tone="danger">Remove</ActionButton> : undefined}
+            action={editable ? updateOperationAction.bind(null, quoteId, s.o.id) : undefined}
+            actions={editable ? <ActionButton action={removeOperationAction.bind(null, quoteId, s.o.id)} tone="danger">Remove</ActionButton> : undefined}
             cells={
               <>
-                <td className="px-2 py-1.5 text-steel">{o.sequence}</td>
-                <td className="px-2 py-1.5">{o.workCenter.name}</td>
-                <td className="px-2 py-1.5">{editable ? <CellInput label="Step description" name="description" defaultValue={o.description ?? ""} /> : (o.description ?? "—")}</td>
-                <td className="px-2 py-1.5 text-right tabular-nums">{editable ? <CellInput label="Setup hours" name="setupHours" inputMode="decimal" defaultValue={o.setupHours} className="w-20 text-right" /> : o.setupHours}</td>
-                <td className="px-2 py-1.5 text-right tabular-nums">{editable ? <CellInput label="Run min/pc" name="runMinutesPerPiece" inputMode="decimal" defaultValue={o.runMinutesPerPiece} className="w-20 text-right" /> : o.runMinutesPerPiece}</td>
-                <td className="px-2 py-1.5 text-right tabular-nums">{formatMoney(o.hourlyRate)}/h</td>
+                <td className="px-2 py-1.5 text-steel">{s.o.sequence}</td>
+                <td className="px-2 py-1.5">{s.o.workCenter.name}<span className="block text-xs text-steel">{formatMoney(s.o.hourlyRate)}/h</span></td>
+                <td className="px-2 py-1.5">{editable ? <CellInput label="Step description" name="description" defaultValue={s.o.description ?? ""} /> : (s.o.description ?? "—")}</td>
+                <td className={r}>{editable ? <CellInput label="Setup hours" name="setupHours" inputMode="decimal" defaultValue={s.o.setupHours} className="w-20 text-right" /> : s.o.setupHours}</td>
+                <td className={r}>{editable ? <CellInput label="Run min/pc" name="runMinutesPerPiece" inputMode="decimal" defaultValue={s.o.runMinutesPerPiece} className="w-20 text-right" /> : s.o.runMinutesPerPiece}</td>
+                <td className={`${r} text-slate-400`}>—</td>
+                <td className={`${r} text-slate-400`}>—</td>
+              </>
+            }
+          />
+        ) : (
+          <EditableRow
+            key={s.o.id}
+            testId="outside-row"
+            colSpan={columns.length}
+            action={editable ? updateOutsideAction.bind(null, quoteId, s.o.id) : undefined}
+            actions={editable ? <ActionButton action={removeOutsideAction.bind(null, quoteId, s.o.id)} tone="danger">Remove</ActionButton> : undefined}
+            cells={
+              <>
+                <td className="px-2 py-1.5 text-steel">{s.o.sequence}</td>
+                <td className="px-2 py-1.5">
+                  Outside{editable ? <CellInput label="Vendor" name="vendor" defaultValue={s.o.vendor ?? ""} placeholder="Vendor" className="mt-0.5" /> : s.o.vendor ? `: ${s.o.vendor}` : ""}
+                </td>
+                <td className="px-2 py-1.5">{editable ? <CellInput label="Service" name="description" defaultValue={s.o.description} /> : s.o.description}</td>
+                <td className={`${r} text-slate-400`}>—</td>
+                <td className={`${r} text-slate-400`}>—</td>
+                <td className={r}>{editable ? <CellInput label="Cost per piece ($)" name="costPerPiece" inputMode="decimal" defaultValue={priceText(s.o.costPerPiece)} className="w-24 text-right" /> : `$${priceText(s.o.costPerPiece)}`}</td>
+                <td className={r}>{editable ? <CellInput label="Lot charge ($)" name="lotCharge" inputMode="decimal" defaultValue={s.o.lotCharge} className="w-24 text-right" /> : formatMoney(s.o.lotCharge)}</td>
               </>
             }
           />
         ))}
-        {!editable || workCenters.length === 0 ? (
-          line.operations.length === 0 && (
-            <tbody><tr><td colSpan={columns.length} className="px-3 py-2 text-sm text-slate-600">
-              {editable ? "An Admin needs to add work centers before steps can be added." : "No steps."}
-            </td></tr></tbody>
+        {!editable ? (
+          steps.length === 0 && (
+            <tbody><tr><td colSpan={columns.length} className="px-3 py-2 text-sm text-slate-600">No steps.</td></tr></tbody>
           )
         ) : (
           <AddRow
-            action={addOperationAction.bind(null, quoteId, line.id)}
+            action={addQuoteStepAction.bind(null, quoteId, line.id)}
             button="Add step"
             testId="add-step"
-            cells={() => (
-              <>
-                <td className="px-2 py-1.5 text-steel">+</td>
-                <td className="px-2 py-1.5"><AddSelect label="Work center" name="workCenterId" defaultValue="" options={[{ value: "", label: "Choose…" }, ...workCenters]} className="min-w-44" /></td>
-                <td className="px-2 py-1.5"><AddInput label="Step description" name="description" placeholder="e.g. Mill op 1" /></td>
-                <td className="px-2 py-1.5"><AddInput label="Setup hours" name="setupHours" inputMode="decimal" placeholder="0" className="w-20 text-right" /></td>
-                <td className="px-2 py-1.5"><AddInput label="Run min/pc" name="runMinutesPerPiece" inputMode="decimal" placeholder="0" className="w-20 text-right" /></td>
-                <td />
-              </>
-            )}
+            note={workCenters.length === 0 ? "An Admin needs to add work centers before in-house steps can be added; outside services can be added now." : undefined}
+            cells={(formId) => <StepAddCells formId={formId} workCenters={workCenters} costNames={{ perPiece: "costPerPiece", lot: "lotCharge" }} />}
           />
         )}
       </LineGrid>
-    </section>
-  );
-}
-
-function OutsideServices({ quoteId, line, editable }: { quoteId: string; line: QuoteLineView; editable: boolean }) {
-  const columns = [{ label: "Seq" }, { label: "Service" }, { label: "Vendor" }, { label: "Per piece ($)", right: true }, { label: "Lot charge ($)", right: true }, { label: "" }];
-  if (!editable && line.outside.length === 0) return null;
-  return (
-    <section className="space-y-2">
-      <h4 className={subTitle}>Outside services</h4>
-      <LineGrid columns={columns}>
-        {line.outside.map((o) => (
-          <EditableRow
-            key={o.id}
-            testId="outside-row"
-            colSpan={columns.length}
-            action={editable ? updateOutsideAction.bind(null, quoteId, o.id) : undefined}
-            actions={editable ? <ActionButton action={removeOutsideAction.bind(null, quoteId, o.id)} tone="danger">Remove</ActionButton> : undefined}
-            cells={
-              <>
-                <td className="px-2 py-1.5 text-steel">{o.sequence}</td>
-                <td className="px-2 py-1.5">{editable ? <CellInput label="Service" name="description" defaultValue={o.description} /> : o.description}</td>
-                <td className="px-2 py-1.5">{editable ? <CellInput label="Vendor" name="vendor" defaultValue={o.vendor ?? ""} /> : (o.vendor ?? "—")}</td>
-                <td className="px-2 py-1.5 text-right tabular-nums">{editable ? <CellInput label="Cost per piece ($)" name="costPerPiece" inputMode="decimal" defaultValue={priceText(o.costPerPiece)} className="w-24 text-right" /> : `$${priceText(o.costPerPiece)}`}</td>
-                <td className="px-2 py-1.5 text-right tabular-nums">{editable ? <CellInput label="Lot charge ($)" name="lotCharge" inputMode="decimal" defaultValue={o.lotCharge} className="w-24 text-right" /> : formatMoney(o.lotCharge)}</td>
-              </>
-            }
-          />
-        ))}
-        {editable && (
-          <AddRow
-            action={addOutsideAction.bind(null, quoteId, line.id)}
-            button="Add service"
-            testId="add-service"
-            cells={() => (
-              <>
-                <td className="px-2 py-1.5 text-steel">+</td>
-                <td className="px-2 py-1.5"><AddInput label="Service" name="description" placeholder="e.g. Anodize black" /></td>
-                <td className="px-2 py-1.5"><AddInput label="Vendor" name="vendor" /></td>
-                <td className="px-2 py-1.5"><AddInput label="Cost per piece ($)" name="costPerPiece" inputMode="decimal" placeholder="0" className="w-24 text-right" /></td>
-                <td className="px-2 py-1.5"><AddInput label="Lot charge ($)" name="lotCharge" inputMode="decimal" placeholder="0" className="w-24 text-right" /></td>
-              </>
-            )}
-          />
-        )}
-      </LineGrid>
-    </section>
+    </GridSection>
   );
 }
 
@@ -235,8 +214,8 @@ function Pricing({ quoteId, line, editable }: { quoteId: string; line: QuoteLine
   ];
   const r = "px-2 py-1.5 text-right tabular-nums";
   return (
-    <section className="space-y-2">
-      <h4 className={subTitle}>Quantities &amp; pricing</h4>
+    <GridSection title="Quantities & pricing" testId="pricing-section"
+      summary={line.quantities.length === 0 ? "no quantities yet" : line.quantities.map((q) => `${q.quantity.toLocaleString("en-US")} @ ${formatMoney(q.price.unitPrice)}`).join(" · ")}>
       <LineGrid columns={columns}>
         {line.quantities.length === 0 && !editable && (
           <tbody><tr><td colSpan={columns.length} className="px-3 py-2 text-sm text-slate-600">No quantities.</td></tr></tbody>
@@ -291,7 +270,7 @@ function Pricing({ quoteId, line, editable }: { quoteId: string; line: QuoteLine
           />
         )}
       </LineGrid>
-    </section>
+    </GridSection>
   );
 }
 
