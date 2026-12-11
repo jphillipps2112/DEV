@@ -26,7 +26,14 @@ export default async function WorkCentersPage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader title="Work centers" />
+      <PageHeader
+        title="Work centers"
+        actions={
+          <a href="/work-centers/barcodes" target="_blank" className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm hover:bg-slate-100">
+            Print barcode list
+          </a>
+        }
+      />
       <p className="max-w-2xl text-slate-600">
         Machines and departments that jobs are routed through. Quotes use each one&apos;s hourly rate for the billing rate they pick (see{" "}
         <Link href="/settings/billing-rates" className="underline decoration-steel/50 underline-offset-2">Billing rates</Link>).

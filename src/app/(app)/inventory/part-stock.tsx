@@ -22,7 +22,14 @@ export async function PartStock({
   const canManage = hasRole(auth, "ADMIN", "OFFICE");
   return (
     <section className="space-y-4" data-testid="part-stock">
-      <h2 className="text-lg font-semibold">Stock</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">Stock</h2>
+        {canManage && (
+          <a href={`/parts/${part.id}/tags`} target="_blank" className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100" data-testid="print-part-tags">
+            Print part tags
+          </a>
+        )}
+      </div>
       <dl className="grid gap-4 rounded-lg border border-slate-200 bg-white p-5 sm:grid-cols-4">
         <div>
           <dt className="text-sm text-slate-500">On hand</dt>
@@ -72,7 +79,10 @@ export async function PartStock({
             <tbody>
               {s.lots.map((l) => (
                 <tr key={l.id} className="border-t border-slate-100" data-testid="lot-row">
-                  <td className={td}>{l.lotNumber ?? "—"}</td>
+                  <td className={td}>
+                    {l.lotNumber ?? "—"}
+                    {canManage && <a href={`/parts/${part.id}/tags?lot=${l.id}`} target="_blank" className="ml-2 text-xs underline decoration-steel/50">Tag</a>}
+                  </td>
                   <td className={td}>{l.certNote ?? "—"}</td>
                   <td className={td}>{l.location ?? "—"}</td>
                   <td className={td}>{fmtDate(l.receivedAt)}</td>
