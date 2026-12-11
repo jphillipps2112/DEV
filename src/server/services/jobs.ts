@@ -69,7 +69,11 @@ const jobInclude = {
   },
   materials: {
     orderBy: { sequence: "asc" as const },
-    include: { part: { select: { id: true, type: true } }, operation: { select: { sequence: true } } },
+    include: {
+      part: { select: { id: true, type: true } },
+      operation: { select: { sequence: true } },
+      stockMoves: { select: { quantity: true } },
+    },
   },
   parentJob: { select: { id: true, number: true, subNumber: true } },
 } satisfies Prisma.JobInclude;
@@ -93,6 +97,9 @@ const costView = (c: PlannedCost, quantity: number) => ({
   perPiece: toCents(c.total.div(quantity)),
   missing: c.missing,
 });
+
+const issuedOf = (m: { stockMoves: { quantity: Prisma.Decimal }[] }) =>
+  m.stockMoves.reduce((sum, mv) => sum.sub(mv.quantity), new Prisma.Decimal(0));
 
 /** Plain strings for the browser. Prices and costs are left out for Shop Floor users. */
 function jobView(ctx: Ctx, j: JobRow) {
@@ -150,6 +157,14 @@ function jobView(ctx: Ctx, j: JobRow) {
       /** Step number that uses it; null = the first step. */
       step: m.operation?.sequence ?? null,
       issueMethod: m.issueMethod,
+      /** Taken from stock for this job so far (issued − returned), in `unit`. */
+      issued: formatQty(issuedOf(m)),
+      /** Still to issue for the full quantity ("" when nothing is left). */
+      toIssue: (() => {
+        const left = m.quantityPer.mul(j.quantity).sub(issuedOf(m));
+        return left.gt(0) ? formatQty(left.toDecimalPlaces(4, Prisma.Decimal.ROUND_UP)) : "";
+      })(),
+      stocked: m.partId !== null,
     })),
     plannedCost: showPrices ? costView(jobPlannedCost(j), j.quantity) : null,
   };
@@ -226,6 +241,16 @@ export async function getJob(ctx: Ctx, id: string) {
     orderBy: { subNumber: "asc" },
   });
   const showPrices = hasRole(ctx, ...CAN_MANAGE);
+  // Actual material so far: stock issued less returned, plus non-stock purchases for the job.
+  const [moves, bought] = showPrices
+    ? await Promise.all([
+        db.stockMove.aggregate({ where: { jobId: j.id }, _sum: { value: true } }),
+        db.poReceipt.findMany({ where: { line: { jobId: j.id, partId: null } }, select: { quantity: true, unitPrice: true } }),
+      ])
+    : [null, []];
+  const actualMaterial = (moves?._sum.value ?? new Prisma.Decimal(0))
+    .neg()
+    .add(bought.reduce((s, r) => s.add(r.quantity.mul(r.unitPrice)), new Prisma.Decimal(0)));
   const own = jobPlannedCost(j);
   const subCosts = subs.map((s) => jobPlannedCost(s));
   const rollUp = subCosts.reduce((sum, c) => sum.add(c.total), own.total);
@@ -243,6 +268,8 @@ export async function getJob(ctx: Ctx, id: string) {
     })),
     /** This job plus all its sub-jobs. */
     plannedRollUp: showPrices && subs.length ? toCents(rollUp) : null,
+    /** Material actually used so far (managers only). */
+    actualMaterial: showPrices ? toCents(actualMaterial) : null,
   };
 }
 
@@ -883,6 +910,9 @@ export async function removeJobMaterial(ctx: Ctx, materialId: string) {
   const m = await db.jobMaterial.findFirst({ where: { id: materialId } });
   if (!m) throw new UserFacingError("Material not found.");
   await getOpenJob(ctx, m.jobId);
+  if (await db.stockMove.count({ where: { jobMaterialId: materialId } })) {
+    throw new UserFacingError("Stock has been issued against this material; return it first or keep the line.");
+  }
   await db.jobMaterial.delete({ where: { id: materialId } });
   return m.jobId;
 }

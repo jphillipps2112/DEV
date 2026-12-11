@@ -467,6 +467,7 @@ model Job {
   quote         Quote?              @relation(fields: [companyId, quoteId], references: [companyId, id], onDelete: NoAction)
   operations    JobOperation[]
   shipmentLines ShipmentLine[]
+  stockMoves    StockMove[]
   poLines       PurchaseOrderLine[]
   materials     JobMaterial[]
   parentJob     Job?                @relation("SubJobs", fields: [companyId, parentJobId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
@@ -548,6 +549,9 @@ model JobMaterial {
 
   operation JobOperation? @relation(fields: [companyId, operationId], references: [companyId, id], onDelete: NoAction)
 
+  stockMoves StockMove[]
+
+  @@unique([companyId, id])
   @@index([companyId, jobId])
 }
 
@@ -645,24 +649,30 @@ enum StockMoveKind {
 
 /// Every change to stock, never edited: quantity in (+) or out (-) and its value.
 model StockMove {
-  id        String        @id @default(cuid())
-  companyId String
-  partId    String
-  lotId     String?
-  kind      StockMoveKind
-  quantity  Decimal       @db.Decimal(14, 4) // stock units; + in, - out
-  unitCost  Decimal       @db.Decimal(14, 6) // value per stock unit this move was booked at
-  value     Decimal       @db.Decimal(16, 4) // quantity × unitCost (signed)
-  variance  Decimal       @default(0) @db.Decimal(16, 4) // standard cost: price paid minus standard, × quantity
-  note      String?
-  byName    String? // who recorded it (name copied)
-  createdAt DateTime      @default(now())
+  id            String        @id @default(cuid())
+  companyId     String
+  partId        String
+  lotId         String?
+  kind          StockMoveKind
+  quantity      Decimal       @db.Decimal(14, 4) // stock units; + in, - out
+  unitCost      Decimal       @db.Decimal(14, 6) // value per stock unit this move was booked at
+  value         Decimal       @db.Decimal(16, 4) // quantity × unitCost (signed)
+  variance      Decimal       @default(0) @db.Decimal(16, 4) // standard cost: price paid minus standard, × quantity
+  note          String?
+  byName        String? // who recorded it (name copied)
+  jobId         String? // issued to / returned from this job
+  jobMaterialId String? // ...against this line of the job's materials
+  createdAt     DateTime      @default(now())
 
-  company Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  part    Part          @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
-  lot     InventoryLot? @relation(fields: [companyId, lotId], references: [companyId, id], onDelete: NoAction)
+  company     Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  part        Part          @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
+  lot         InventoryLot? @relation(fields: [companyId, lotId], references: [companyId, id], onDelete: NoAction)
+  job         Job?          @relation(fields: [companyId, jobId], references: [companyId, id], onDelete: NoAction)
+  jobMaterial JobMaterial?  @relation(fields: [companyId, jobMaterialId], references: [companyId, id], onDelete: NoAction)
 
   @@index([companyId, partId, createdAt])
+  @@index([companyId, jobId])
+  @@index([companyId, jobMaterialId])
 }
 
 /// A company the shop buys from (material, hardware, outside services).

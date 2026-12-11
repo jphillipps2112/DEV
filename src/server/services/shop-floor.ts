@@ -10,6 +10,7 @@ import { requireRole } from "../auth/permissions";
 import type { AuthContext } from "../auth/sessions";
 import { UserFacingError } from "./errors";
 import { isLate, jobNumberLabel, syncJobStatus } from "./jobs";
+import { syncBackflushInTx } from "./job-stock";
 
 type Ctx = Pick<AuthContext, "companyId" | "userId" | "userName" | "role"> & { timeZone?: string };
 
@@ -68,6 +69,8 @@ async function changeStep(
       throw new UserFacingError(
         "Someone else just changed this step. Refresh and try again.",
       );
+    // Materials set to backflush at this step follow it (taken when done, put back on undo).
+    if (data.status === "DONE" || op.status === "DONE") await syncBackflushInTx(tx, ctx, op.jobId, op.id);
     await syncJobStatus(tx, ctx.companyId, op.jobId);
   });
 }

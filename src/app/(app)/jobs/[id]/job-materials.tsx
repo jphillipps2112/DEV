@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { ActionButton } from "@/components/action-button";
 import { Field, FormError, SelectField, SubmitButton } from "@/components/form";
-import { addJobMaterialAction, removeJobMaterialAction } from "../actions";
+import { addJobMaterialAction, issueMaterialAction, removeJobMaterialAction, returnMaterialAction } from "../actions";
 
 export type MaterialPartOption = { id: string; label: string; unit: string };
 
@@ -75,6 +75,40 @@ export function AddMaterialForm({
         />
       </div>
       <div className="w-40"><SubmitButton pending={pending}>Add material</SubmitButton></div>
+    </form>
+  );
+}
+
+/** Issue from stock to this job line, or return unused material. */
+export function IssueMaterialForm({
+  jobId, materialId, unit, suggested, lots, canReturn,
+}: { jobId: string; materialId: string; unit: string; suggested: string; lots: { id: string; label: string }[]; canReturn: boolean }) {
+  const [mode, setMode] = useState<"issue" | "return">("issue");
+  const [state, action, pending] = useActionState(
+    (mode === "issue" ? issueMaterialAction : returnMaterialAction).bind(null, jobId, materialId),
+    undefined,
+  );
+  return (
+    <form action={action} key={state?.ok ?? JSON.stringify(state)} className="flex flex-wrap items-end gap-2" data-testid="issue-form">
+      {canReturn && (
+        <select aria-label="Issue or return" value={mode} onChange={(e) => setMode(e.target.value as "issue" | "return")} className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm">
+          <option value="issue">Issue</option>
+          <option value="return">Return</option>
+        </select>
+      )}
+      <label className="sr-only" htmlFor={`iq-${materialId}`}>Quantity ({unit})</label>
+      <input key={mode} id={`iq-${materialId}`} name="quantity" defaultValue={mode === "issue" ? suggested : ""} inputMode="decimal" placeholder={unit}
+        className="w-20 rounded-md border border-slate-300 bg-white px-2 py-1 text-right tabular-nums" />
+      {mode === "issue" && lots.length > 0 && (
+        <select name="lotId" aria-label="From lot" defaultValue="" className="max-w-40 rounded-md border border-slate-300 bg-white px-2 py-1 text-sm">
+          <option value="">Oldest lot first</option>
+          {lots.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+        </select>
+      )}
+      <button disabled={pending} className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm hover:bg-slate-100 disabled:opacity-60">
+        {mode === "issue" ? "Issue" : "Return"}
+      </button>
+      {(state?.error || state?.fields) && <p role="alert" className="w-full text-sm text-red-700">{state.fields?.quantity ?? state.error}</p>}
     </form>
   );
 }

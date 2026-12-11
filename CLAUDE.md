@@ -277,6 +277,18 @@ Online customers, invoices and items later.
   `Supplier`, `PurchaseOrder`, `PurchaseOrderLine`, `PoReceipt`; logic in
   `services/purchasing.ts`. Outside-service steps still name their vendor as text (not linked to
   suppliers yet). 170 logic + 34 browser tests.
+- **Piece 5e — issuing material to jobs** (branch `inventory-issue`, on the test site). Each
+  stocked job material has an **Issue / Return** box on the job page (everyone, including Shop
+  Floor): quantity (suggests what's still needed), lot (oldest first by default); returns go back
+  into the lots they came from, newest first, at the cost they were issued at. **Backflush**:
+  completing a step takes its backflushed materials (quantity per × good pieces; materials with
+  no step go with the first step); undoing the step puts them back. Backflush takes what's on
+  hand and never blocks the shop floor; the "Issued" column shows any shortfall. Typed-in
+  materials aren't stocked. **PO lines bought for a job** are issued to that job as they're
+  received, at the price paid. Every stock move records its job and material line. A material
+  with issues can't be removed (return it first). The planned-cost box shows **Material used so
+  far** (stock issued + typed-in PO lines received for the job). Logic in
+  `services/job-stock.ts`. 176 logic + 35 browser tests.
 - **Piece 5 plan (owner answers 2026-12-11)**, each to the test site when done: (5a) the
   customer shortcuts above; (5b) BOM lines linked to the routing step that uses them, and a
   per-part choice: issue by hand or backflush (use up automatically when that step completes);
@@ -284,7 +296,8 @@ Online customers, invoices and items later.
   lot/heat numbers with cert notes on every receipt; (5d) suppliers + purchase orders with
   partial receiving; (5e) issuing to jobs (by hand or backflush, recording the lot) and actual
   material cost on jobs.
-- Not yet: actual cost (time clocked, material issued) — needs time tracking and inventory;
+- Not yet: actual labor cost (needs time tracking); Shop Floor can't receive POs; POs can't be
+  voided after receiving; outside-service vendors are still text, not suppliers;
   editing a job material in place (service exists, screen is remove + re-add); quotes still copy
   only the part's own top-level routing (sub-assembly labor is added by hand on the quote).
 - Shipping gaps to revisit: company address/logo on the packing slip (same company
@@ -355,4 +368,5 @@ Online customers, invoices and items later.
 | 2026-12-11 | On a one-job assembly, a component's run time and outside cost per piece are multiplied by how many go into one assembly (setup and lot charges stay once). |
 | 2026-12-11 | Owner: be able to start at tables (customers, parts) or at transactions (quotes, jobs) and create the other from there. |
 | 2026-12-11 | Inventory: valuation method is the shop's choice (average, FIFO or standard); lot/heat numbers tracked; per part, material is issued by hand or backflushed at the routing step its BOM line is linked to. |
+| 2026-12-11 | Material bought on a PO for a job is charged to the job at the price paid (not the average). Backflush takes what's on hand and shows any shortfall instead of stopping the operator. Anyone in the company can issue/return material. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

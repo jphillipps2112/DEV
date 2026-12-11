@@ -10,7 +10,8 @@ import { formatMoney } from "@/lib/money";
 import { fmtDue, JobStatusBadge, LateBadge } from "../job-badges";
 import { AddStepForm, JobDetailsForm, JobStatusButtons, RemoveStepButton } from "./job-editor";
 import { FreeformJobTools } from "./freeform-job-tools";
-import { AddMaterialForm, RemoveMaterialButton } from "./job-materials";
+import { AddMaterialForm, IssueMaterialForm, RemoveMaterialButton } from "./job-materials";
+import { openLotsFor } from "@/server/services/inventory";
 import { StepControls } from "../../shop-floor/step-controls";
 import { STEP_STATUS_LABELS, suggestedQuantity } from "@/server/services/shop-floor";
 import { shipmentNumberLabel, shipmentsForJob } from "@/server/services/shipping";
@@ -37,6 +38,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
     shipmentsForJob(auth, job.id),
     changeable ? listParts(auth) : [],
   ]);
+  const lotsByPart = await openLotsFor(auth, job.materials.flatMap((m) => (m.partId && !m.madeInHouse ? [m.partId] : [])));
   const isSubJob = job.parentJob !== null;
   const canShip = canManage && !isSubJob && ["OPEN", "IN_PROGRESS", "COMPLETE"].includes(job.status);
   // Anyone (including Shop Floor) can work the steps until the job ships or is cancelled.
@@ -170,6 +172,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                   <th className="px-4 py-2 font-medium">Step · issue</th>
                   <th className="px-4 py-2 text-right font-medium">Per piece</th>
                   <th className="px-4 py-2 text-right font-medium">For {job.quantity.toLocaleString("en-US")} pcs</th>
+                  <th className="px-4 py-2 font-medium">Issued</th>
                   {canManage && <th className="px-4 py-2 text-right font-medium">Unit cost</th>}
                   {changeable && <th className="px-4 py-2" />}
                 </tr>
@@ -187,6 +190,26 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                     </td>
                     <td className="px-4 py-2 text-right tabular-nums">{m.quantityPer} {m.unit}</td>
                     <td className="px-4 py-2 text-right tabular-nums">{m.required} {m.unit}</td>
+                    <td className="px-4 py-2" data-testid="material-issued">
+                      {m.stocked && !m.madeInHouse ? (
+                        <div className="space-y-1">
+                          <span className="tabular-nums">{m.issued} {m.unit}</span>
+                          {workable && (
+                            <IssueMaterialForm
+                              key={`${m.id}-${m.issued}`}
+                              jobId={job.id}
+                              materialId={m.id}
+                              unit={m.unit}
+                              suggested={m.toIssue}
+                              lots={lotsByPart.get(m.partId!) ?? []}
+                              canReturn={m.issued !== "0"}
+                            />
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-slate-500">{m.madeInHouse ? "—" : "not stocked"}</span>
+                      )}
+                    </td>
                     {canManage && (
                       <td className="px-4 py-2 text-right tabular-nums">
                         {m.madeInHouse ? "made in house" : m.unitCost !== null ? `$${m.unitCost}/${m.unit}` : "—"}
@@ -253,6 +276,12 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             <div><dt className="text-sm text-slate-500">This job</dt><dd className="font-semibold tabular-nums">{formatMoney(job.plannedCost.total)}</dd></div>
             <div><dt className="text-sm text-slate-500">Per piece</dt><dd className="tabular-nums">{formatMoney(job.plannedCost.perPiece)}</dd></div>
           </dl>
+          {job.actualMaterial && (
+            <p data-testid="actual-material">
+              Material used so far: <span className="font-semibold">{formatMoney(job.actualMaterial)}</span>
+              <span className="text-slate-600"> (planned {formatMoney(job.plannedCost.material)})</span>
+            </p>
+          )}
           {job.plannedRollUp && (
             <p data-testid="planned-rollup">
               With sub-jobs: <span className="font-semibold">{formatMoney(job.plannedRollUp)}</span>
@@ -264,7 +293,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
               {job.plannedCost.missing} {job.plannedCost.missing === 1 ? "item has" : "items have"} no rate or cost, so this is low.
             </p>
           )}
-          <p className="text-xs text-slate-500">Planned from the steps and materials at the rates when they were added. Actual cost tracking comes later.</p>
+          <p className="text-xs text-slate-500">Planned from the steps and materials at the rates when they were added. “Used so far” is material issued from stock (less returns) plus non-stock purchases for this job; labor actuals come with time tracking.</p>
         </section>
       )}
 
