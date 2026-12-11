@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addUserAndLogIn, formWith, setUpShop, signUpCompany } from "./helpers";
+import { addUserAndLogIn, formWith, setUpShop, signUpCompany, goMenu } from "./helpers";
 
 test("set up alternates, machine rates, employees with work centers, PIN and pay classes; pay is Admin-only", async ({ browser }) => {
   const { page } = await signUpCompany(browser);
@@ -29,7 +29,7 @@ test("set up alternates, machine rates, employees with work centers, PIN and pay
   await expect(page.getByTestId("wc-group")).toContainText("Mill, Mill 2");
 
   // An employee who may run both mills, with a PIN
-  await page.getByRole("link", { name: "Employees" }).click();
+  await goMenu(page, "Setup", "Employees");
   await page.getByRole("link", { name: "Add employee" }).click();
   const e = formWith(page, "Add employee");
   await e.getByLabel("Badge number").fill("104");

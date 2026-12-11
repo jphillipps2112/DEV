@@ -1,8 +1,8 @@
 import Link from "next/link";
+import { DataTable } from "@/components/data-table";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { listSalesOrders } from "@/server/services/sales-orders";
-import { formatMoney } from "@/lib/money";
 import { ButtonLink, NoAccess, PageHeader } from "@/components/ui";
 
 export const metadata = { title: "Sales orders — WorkingMan ERP" };
@@ -15,7 +15,6 @@ const FILTERS = [
 ] as const;
 type Filter = (typeof FILTERS)[number][0];
 
-const fmt = (d: Date | null) => (d ? d.toLocaleDateString("en-US", { timeZone: "UTC" }) : "—");
 
 export default async function SalesOrdersPage({ searchParams }: { searchParams: Promise<{ status?: string; q?: string }> }) {
   const auth = await requireAuth();
@@ -52,46 +51,47 @@ export default async function SalesOrdersPage({ searchParams }: { searchParams: 
       {orders.length === 0 ? (
         <p className="text-slate-600">No sales orders here.</p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-slate-600">
-              <tr>
-                <th className="px-4 py-2 font-medium">Order</th>
-                <th className="px-4 py-2 font-medium">Entered</th>
-                <th className="px-4 py-2 font-medium">Customer</th>
-                <th className="px-4 py-2 font-medium">Customer PO</th>
-                <th className="px-4 py-2 font-medium">Need by</th>
-                <th className="px-4 py-2 font-medium">Promised</th>
-                <th className="px-4 py-2 text-right font-medium">Lines</th>
-                <th className="px-4 py-2 text-right font-medium">Total</th>
-                <th className="px-4 py-2 font-medium">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {orders.map((o) => {
-                const promised = o.lines.map((l) => l.promiseDate).filter((d): d is Date => d !== null).sort((a, b) => +a - +b)[0] ?? o.promiseDate;
-                return (
-                  <tr key={o.id} className="border-t border-slate-100" data-testid="so-row">
-                    <td className="px-4 py-2 font-medium">
-                      <Link href={`/sales-orders/${o.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{o.label}</Link>
-                    </td>
-                    <td className="px-4 py-2">{fmt(o.enteredAt)}</td>
-                    <td className="px-4 py-2">{o.customer.name}</td>
-                    <td className="px-4 py-2">{o.customerPo ?? "—"}</td>
-                    <td className="px-4 py-2">{fmt(o.needBy)}</td>
-                    <td className="px-4 py-2">{fmt(promised)}</td>
-                    <td className="px-4 py-2 text-right tabular-nums">{o.lines.length}</td>
-                    <td className="px-4 py-2 text-right tabular-nums">{formatMoney(o.total)}</td>
-                    <td className="px-4 py-2">
-                      {o.statusLabel}
-                      {o.late && <span className="ml-2 rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">Late</span>}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          id="sales-orders"
+          columns={[
+            { key: "order", label: "Order" },
+            { key: "entered", label: "Entered", kind: "date" },
+            { key: "customer", label: "Customer" },
+            { key: "po", label: "Customer PO" },
+            { key: "needBy", label: "Need by", kind: "date" },
+            { key: "promised", label: "Promised", kind: "date" },
+            { key: "lines", label: "Lines", kind: "number" },
+            { key: "total", label: "Total", kind: "money", total: true },
+            { key: "status", label: "Status" },
+          ]}
+          rows={orders.map((o) => {
+            const promised = o.lines.map((l) => l.promiseDate).filter((d): d is Date => d !== null).sort((a, b) => +a - +b)[0] ?? o.promiseDate;
+            return {
+              id: o.id,
+              testId: "so-row",
+              values: {
+                order: o.label,
+                entered: o.enteredAt.toISOString().slice(0, 10),
+                customer: o.customer.name,
+                po: o.customerPo ?? null,
+                needBy: o.needBy?.toISOString().slice(0, 10) ?? null,
+                promised: promised?.toISOString().slice(0, 10) ?? null,
+                lines: o.lines.length,
+                total: o.total,
+                status: o.late ? `${o.statusLabel} · Late` : o.statusLabel,
+              },
+              cells: {
+                order: <Link href={`/sales-orders/${o.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{o.label}</Link>,
+                status: (
+                  <>
+                    {o.statusLabel}
+                    {o.late && <span className="ml-2 rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">Late</span>}
+                  </>
+                ),
+              },
+            };
+          })}
+        />
       )}
     </div>
   );

@@ -360,6 +360,21 @@ Online customers, invoices and items later.
   received, open requests not yet received and PO portions for the job, so nothing is counted twice ("Buy for
   this job" uses the same sum). Stock receipts now say "Bin / location". Logic in `services/job-pull.ts`.
   208 logic + 41 browser tests.
+- **Menu in quote-to-cash order and spreadsheet-style tables** (branch `ui-nav-tables`, on the test site; owner
+  request). Top menu: Dashboard · **Sales** (Customers, Quotes, Sales orders) · **Engineering** (Parts, Work
+  centers) · **Purchasing** (Job requirements, Purchase orders, Suppliers) · **Production** (Jobs, Shop floor) ·
+  Inventory · Shipping · **Setup** (Employees, Pay classes, Users, Company); groups open a short list with a
+  one-line hint each; the group you're in is yellow; Shop Floor sees Dashboard, Production, Inventory, Shipping.
+  (Invoicing will slot in after Shipping.) Page width is now 7xl. **List tables** (customers, quotes, sales
+  orders, parts, work centers, job requirements, purchase orders, suppliers, jobs, inventory, shipments,
+  employees, users) use `src/components/data-table.tsx`: charcoal header with a Safety Yellow underline; click a
+  title to sort; each column's ▾ menu sorts, searches, ticks values to show, and "Group by this column"
+  (nested, collapsible groups with row counts and subtotals); totals row for money/quantity columns; settings
+  remembered per table in the browser; "Reset table". Totals are exact (`src/lib/decimal-string.ts`, no floating
+  point). The tables still show what the page loaded (status tabs and search boxes still narrow that first).
+  Tables inside detail pages that hold forms (job steps/materials, quote lines, PO lines, shipment lines, pull
+  screen) keep their own layout. Browser tests open menus with `goMenu(page, group, item)`. 211 logic + 42
+  browser tests.
 - **Still to build from the same request:** (3) "Receiving" and "Issue Material" menu screens, with per-user
   permission so chosen Shop Floor users can use them. Then: **alternates change** (owner 2026-12-11, see
   decision log): replace work center groups with per-machine alternate lists (one direction) plus a
@@ -450,4 +465,5 @@ Online customers, invoices and items later.
 | 2026-12-11 | One PO line can buy for several jobs and for stock. Receiving fills the jobs' portions first (oldest first), straight to the job at the price paid; the rest goes to stock. Job requirements are bought from Purchasing; PO quantities round up to whole buy units and the minimum order, extra to stock. |
 | 2026-12-11 | Owner: alternates are per machine, not groups ("Lathe 2 is an alternate for Lathe 1"), and each work center chooses whether its work moves to alternates automatically or manually. Owner: one direction only (Lathe 2 an alternate for Lathe 1 does not make Lathe 1 one for Lathe 2; add both if wanted). Replaces the groups decision above. |
 | 2026-12-11 | Pulling material for a job takes it out of stock by default (oldest lot first); per line the user can buy it instead (job requirement) or leave it; stock shortfalls become requirements. Pull tickets list lot, bin and quantity per material, without prices, for everyone. |
+| 2026-12-11 | Top menu follows quote to cash (Sales → Engineering → Purchasing → Production → Inventory → Shipping, then Setup). List tables sort, filter and group (pivot style) in the browser, remembered per user's browser; totals are exact. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

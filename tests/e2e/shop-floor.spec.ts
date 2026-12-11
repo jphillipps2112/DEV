@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addUserAndLogIn, buildWonQuote, formWith, setUpShop, signUpCompany } from "./helpers";
+import { addUserAndLogIn, buildWonQuote, formWith, setUpShop, signUpCompany, goMenu } from "./helpers";
 
 /** Admin: a won quote turned into J-1001 for 10 pieces (Mill → Deburr → outside plating). */
 async function makeJob(page: Page) {
@@ -21,7 +21,7 @@ test("an operator works a job through every step on the shop floor screen", asyn
   const floor = await addUserAndLogIn(browser, admin, "SHOP_FLOOR");
   const queue = floor.getByTestId("queue-item").filter({ visible: true });
 
-  await floor.getByRole("link", { name: "Shop floor" }).click();
+  await goMenu(floor, "Production", "Shop floor");
   await expect(queue).toHaveCount(3);
   await expect(queue.nth(1)).toContainText("Waiting on step 10 (Mill)");
 
@@ -70,7 +70,7 @@ test("an operator works a job through every step on the shop floor screen", asyn
 test("a wrong quantity is explained, and nothing changes", async ({ browser }) => {
   const { page } = await signUpCompany(browser);
   await makeJob(page);
-  await page.getByRole("link", { name: "Shop floor" }).click();
+  await goMenu(page, "Production", "Shop floor");
   const first = page.getByTestId("queue-item").filter({ visible: true }).first();
   await first.getByLabel("Good pieces").fill("2.5");
   await first.getByRole("button", { name: "Complete" }).click();

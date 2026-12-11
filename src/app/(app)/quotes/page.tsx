@@ -1,9 +1,9 @@
 import Link from "next/link";
+import { DataTable } from "@/components/data-table";
 import type { QuoteStatus } from "@/generated/prisma/client";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { listQuotes, quoteNumberLabel, QUOTE_STATUS_LABELS } from "@/server/services/quotes";
-import { formatMoney } from "@/lib/money";
 import { ButtonLink, NoAccess, PageHeader } from "@/components/ui";
 import { QuoteStatusBadge } from "./status-badge";
 
@@ -51,34 +51,27 @@ export default async function QuotesPage({
       {rows.length === 0 ? (
         <p className="text-slate-600">No quotes{status || q ? " match" : " yet"}.</p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-slate-600">
-              <tr>
-                <th className="px-4 py-2 font-medium">Quote</th>
-                <th className="px-4 py-2 font-medium">Customer</th>
-                <th className="px-4 py-2 font-medium">Status</th>
-                <th className="px-4 py-2 font-medium">Created</th>
-                <th className="px-4 py-2 text-right font-medium">Parts</th>
-                <th className="px-4 py-2 text-right font-medium" title="Total at each part's first quantity">Value</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id} className="border-t border-slate-100" data-testid="quote-row">
-                  <td className="px-4 py-2">
-                    <Link href={`/quotes/${r.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{quoteNumberLabel(r.number)}</Link>
-                  </td>
-                  <td className="px-4 py-2">{r.customer.name}</td>
-                  <td className="px-4 py-2"><QuoteStatusBadge status={r.status} /></td>
-                  <td className="px-4 py-2">{r.createdAt.toLocaleDateString("en-US")}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">{r.lineCount}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">{formatMoney(r.value)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          id="quotes"
+          columns={[
+            { key: "quote", label: "Quote" },
+            { key: "customer", label: "Customer" },
+            { key: "status", label: "Status" },
+            { key: "created", label: "Created", kind: "date" },
+            { key: "parts", label: "Parts", kind: "number" },
+            { key: "value", label: "Value", kind: "money", total: true },
+          ]}
+          rows={rows.map((r) => ({
+            id: r.id,
+            testId: "quote-row",
+            values: { quote: quoteNumberLabel(r.number), customer: r.customer.name, status: r.status, created: r.createdAt.toISOString().slice(0, 10), parts: r.lineCount, value: r.value },
+            labels: { status: QUOTE_STATUS_LABELS[r.status] },
+            cells: {
+              quote: <Link href={`/quotes/${r.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{quoteNumberLabel(r.number)}</Link>,
+              status: <QuoteStatusBadge status={r.status} />,
+            },
+          }))}
+        />
       )}
     </div>
   );

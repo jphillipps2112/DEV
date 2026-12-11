@@ -1,15 +1,14 @@
 import Link from "next/link";
+import { DataTable } from "@/components/data-table";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { listPurchaseOrders, poNumberLabel, PO_STATUS_LABELS } from "@/server/services/purchasing";
 import type { PurchaseOrderStatus } from "@/generated/prisma/client";
-import { formatMoney } from "@/lib/money";
 import { ButtonLink, NoAccess, PageHeader } from "@/components/ui";
 
 export const metadata = { title: "Purchasing — WorkingMan ERP" };
 
 const link = "text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal";
-const fmt = (d: Date | null) => (d ? d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "—");
 
 export default async function PurchasingPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string }> }) {
   const auth = await requireAuth();
@@ -33,32 +32,30 @@ export default async function PurchasingPage({ searchParams }: { searchParams: P
       {orders.length === 0 ? (
         <p className="text-slate-600">No purchase orders here.</p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-slate-600">
-              <tr>
-                <th className="px-4 py-2 font-medium">PO</th>
-                <th className="px-4 py-2 font-medium">Supplier</th>
-                <th className="px-4 py-2 font-medium">Status</th>
-                <th className="px-4 py-2 font-medium">Ordered</th>
-                <th className="px-4 py-2 font-medium">Due</th>
-                <th className="px-4 py-2 text-right font-medium">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {orders.map((o) => (
-                <tr key={o.id} className="border-t border-slate-100" data-testid="po-row">
-                  <td className="px-4 py-2"><Link href={`/purchasing/${o.id}`} className={`font-medium ${link}`}>{poNumberLabel(o.number)}</Link></td>
-                  <td className="px-4 py-2">{o.supplier.name}</td>
-                  <td className="px-4 py-2">{PO_STATUS_LABELS[o.status]}</td>
-                  <td className="px-4 py-2">{fmt(o.orderedAt)}</td>
-                  <td className="px-4 py-2">{fmt(o.dueDate)}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">{formatMoney(o.total)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          id="purchase-orders"
+          columns={[
+            { key: "po", label: "PO" },
+            { key: "supplier", label: "Supplier" },
+            { key: "status", label: "Status" },
+            { key: "ordered", label: "Ordered", kind: "date" },
+            { key: "due", label: "Due", kind: "date" },
+            { key: "total", label: "Total", kind: "money", total: true },
+          ]}
+          rows={orders.map((o) => ({
+            id: o.id,
+            testId: "po-row",
+            values: {
+              po: poNumberLabel(o.number),
+              supplier: o.supplier.name,
+              status: PO_STATUS_LABELS[o.status],
+              ordered: o.orderedAt?.toISOString().slice(0, 10) ?? null,
+              due: o.dueDate?.toISOString().slice(0, 10) ?? null,
+              total: o.total,
+            },
+            cells: { po: <Link href={`/purchasing/${o.id}`} className={`font-medium ${link}`}>{poNumberLabel(o.number)}</Link> },
+          }))}
+        />
       )}
     </div>
   );

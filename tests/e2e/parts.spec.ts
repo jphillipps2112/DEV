@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { formWith, signUpCompany } from "./helpers";
+import { formWith, signUpCompany, goMenu } from "./helpers";
 
 async function addCustomer(page: Page, name: string) {
   await page.goto("/customers/new");
@@ -41,7 +41,7 @@ test("add a part from the customer page, edit it, and start a new revision", asy
   await expect(page.getByText("That part number and revision already exists.")).toBeVisible();
 
   // Both revisions show in the parts list and on the customer page
-  await page.getByRole("link", { name: "Parts", exact: true }).click();
+  await goMenu(page, "Engineering", "Parts");
   await page.getByLabel("Search parts").fill("dayton");
   await page.getByRole("button", { name: "Search" }).click();
   await expect(page.getByTestId("part-row")).toHaveCount(2);

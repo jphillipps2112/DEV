@@ -2,7 +2,7 @@ import path from "node:path";
 import { writeFileSync, mkdtempSync } from "node:fs";
 import os from "node:os";
 import { expect, test } from "@playwright/test";
-import { addUserAndLogIn, buildWonQuote, formWith, setUpShop, signUpCompany } from "./helpers";
+import { addUserAndLogIn, buildWonQuote, formWith, setUpShop, signUpCompany, goMenu } from "./helpers";
 
 // A tiny valid 1×1 PNG
 const PNG = Buffer.from(
@@ -14,7 +14,7 @@ test("admin fills in company settings; letterhead and WorkingMan footer appear o
   const { page } = await signUpCompany(browser, "Dayton Precision");
   await setUpShop(page);
 
-  await page.getByRole("link", { name: "Company", exact: true }).click();
+  await goMenu(page, "Setup", "Company");
   await expect(page.getByRole("heading", { name: "Company settings" })).toBeVisible();
   const form = formWith(page, "Save settings");
   await form.getByLabel("Company name").fill("Dayton Precision Machining");

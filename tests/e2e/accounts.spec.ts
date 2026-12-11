@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { goMenu } from "./helpers";
 
 // Next.js keeps recently visited pages hidden in the page, so always target
 // the form by its submit button.
@@ -23,7 +24,7 @@ test("a shop signs up, adds a shop-floor user, and that user logs in", async ({ 
   await expect(page.getByTestId("company-name")).toHaveText(`Acme Machining ${id}`);
 
   // Add a Shop Floor user
-  await page.getByRole("link", { name: "Users" }).click();
+  await goMenu(page, "Setup", "Users");
   const addForm = formWith(page, "Add user");
   await addForm.getByLabel("Name", { exact: true }).fill("Olga Operator");
   await addForm.getByLabel("Email").fill(operatorEmail);
@@ -44,7 +45,7 @@ test("a shop signs up, adds a shop-floor user, and that user logs in", async ({ 
   await expect(page.getByText("Olga Operator · Shop Floor")).toBeVisible();
 
   // Shop Floor users cannot manage users
-  await expect(page.getByRole("link", { name: "Users" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Setup" })).toHaveCount(0);
   await page.goto("/settings/users");
   await expect(page.getByText("Only Admins can manage users.")).toBeVisible();
 });

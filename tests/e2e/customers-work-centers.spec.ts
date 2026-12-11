@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { addUserAndLogIn, formWith, signUpCompany } from "./helpers";
+import { addUserAndLogIn, formWith, signUpCompany, goMenu } from "./helpers";
 
 test("admin sets up work centers with exact rates", async ({ browser }) => {
   const { page } = await signUpCompany(browser);
-  await page.getByRole("link", { name: "Work centers" }).click();
+  await goMenu(page, "Engineering", "Work centers");
   const add = formWith(page, "Add work center");
   await add.getByLabel("Work center name").fill("Haas VF-2");
   await add.getByLabel("Hourly rate ($)").fill("95.5");
@@ -30,7 +30,7 @@ test("office user manages a customer and its contacts", async ({ browser }) => {
   const { page: admin } = await signUpCompany(browser);
   const page = await addUserAndLogIn(browser, admin, "OFFICE");
 
-  await page.getByRole("link", { name: "Customers" }).click();
+  await goMenu(page, "Sales", "Customers");
   await page.getByRole("link", { name: "New customer" }).click();
   const form = formWith(page, "Create customer");
   await form.getByLabel("Customer name").fill("Dayton Hydraulics");
@@ -60,14 +60,14 @@ test("office user manages a customer and its contacts", async ({ browser }) => {
   await expect(row).toContainText("Net 45");
 
   // Office can see work centers but not change them
-  await page.getByRole("link", { name: "Work centers" }).click();
+  await goMenu(page, "Engineering", "Work centers");
   await expect(page.getByRole("button", { name: "Add work center" })).toHaveCount(0);
 });
 
 test("shop floor users cannot open customers or work centers", async ({ browser }) => {
   const { page: admin } = await signUpCompany(browser);
   const page = await addUserAndLogIn(browser, admin, "SHOP_FLOOR");
-  await expect(page.getByRole("link", { name: "Customers" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Sales" })).toHaveCount(0);
   await page.goto("/customers");
   await expect(page.getByText("You don't have access to this page.")).toBeVisible();
   await page.goto("/work-centers");

@@ -113,3 +113,12 @@ export async function buildWonQuote(page: Page) {
   await page.getByRole("button", { name: "Mark won" }).click();
   await expect(page.getByText(/is won and locked/)).toBeVisible();
 }
+
+/** Opens a top-menu group (e.g. "Sales") and clicks one of its items. */
+export async function goMenu(page: Page, group: string, item: string) {
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await nav.getByRole("button", { name: group }).click();
+  // Menu links carry a short hint after their name ("Parts Routings and bills of material").
+  const name = new RegExp(`^${item.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( |$)`);
+  await nav.getByRole("link", { name }).click();
+}
