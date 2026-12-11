@@ -813,6 +813,15 @@ Online customers, invoices and items later.
   points old entries at them and sets 100% on setups already marked complete (tested on a scratch database, safe to run
   twice); the old `TimeEntry.scrapReason` column is no longer set (drop in a later release). Logic in
   `services/shop-scan.ts`, `services/scrap-reasons.ts`. 336 logic + 65 browser tests.
+- **Barcodes, part 3: issue material on the shop floor** (branch `shop-scan`). The scan station's menu has **Issue
+  material**: scan the job (or a step barcode, or type/pick the job) → the job's stocked materials are listed with needed,
+  issued and reserved → scan the **part tag** (or type the part number, or tap the material) → scan a **lot or bin** barcode
+  (or pick a lot; blank = oldest first; a bin takes its lots oldest first) → quantity (suggests what is still needed) →
+  **Issue**. Only material already on the job's materials list can be issued here ("SCR-1 isn't on J-1001's materials. Ask
+  the office to add it to the job first."), so the job's plan and cost stay right. Stock held for other jobs is refused as on
+  the job page; the job's own reservation is used up. The stock move records the **operator's name** (not the shop PC's
+  login) and "Issued at the scan station". Logic in `services/shop-issue.ts`. **Piece B (barcodes) is done.**
+  340 logic + 66 browser tests.
 - **Jobs reserve stock and make requirements** (branch `job-reserve`, piece A of the purchasing plan; owner: "Reserve it").
   When a job is made (any way: New job, Create jobs, sales order release, stock job, sub-jobs) and when a material or an
   outside-service step is added to an open job, the job **checks stock**: each bought-in material still needed is
@@ -1021,5 +1030,6 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | Part search replaces every part drop-down; line grids keep their last row for typed-in items. A one-off PO item is added to the part master only when "Add to part master" is ticked (owner). |
 | 2026-12-11 | Jobs **reserve** free stock when made (not taken out until pulled); shortages, typed-in material and outside-service steps become job requirements for RFQs and POs. PO/RFQ line buttons: SEARCH JOB REQUIREMENTS, PART SEARCH, **QUICK PART**. Order: reserve → barcodes/shop floor → PO buttons → Receiving → RFQs (owner). |
 | 2026-12-11 | Barcodes (owner): Code 128 on travelers (job; each step = job + step + work center), part tags (part, lot, bin), badges and a printed work center list. Operators scan badge + PIN. Step 0 = unplanned work: a new step is added on the scanned work center. Scrap reasons are a company list. Drop-downs offered alongside scanning. |
+| 2026-12-11 | Issuing at the scan station only takes material that is on the job's materials list; the office adds anything else first. |
 | 2026-12-11 | Shop floor scanning: the station signs the person out after each start or stop (shared PC). Steps added on the floor (step 0) don't count toward planned piece-count rules or the Short flag. Scrap reasons are switched off, never deleted; the name is copied onto each time entry. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

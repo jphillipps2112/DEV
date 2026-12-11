@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { StopFields, type ReasonOption } from "./time-controls";
 import {
-  scanLookupAction, scanStartAction, scanStartUnplannedAction, scanStopAction, scanWhoAction, scanWorkCenterAction,
+  scanIssueAction, scanIssueJobAction, scanIssuePartAction, scanLookupAction, scanStartAction, scanStartUnplannedAction, scanStopAction, scanWhoAction, scanWorkCenterAction,
 } from "./scan-actions";
 
 type Running = { id: string; kind: "SETUP" | "PRODUCTION"; job: string; step: number; workCenter: string; isFirst: boolean; remaining: number };
@@ -16,7 +16,13 @@ type Screen =
   | { at: "scan"; kind: Kind }
   | { at: "step"; kind: Kind; jobId: string; job: string; steps: Step[] }
   | { at: "workCenter"; kind: Kind; jobId: string; job: string }
-  | { at: "stop"; entry?: Running };
+  | { at: "stop"; entry?: Running }
+  | { at: "issueJob" }
+  | { at: "issuePart"; job: string; materials: IssueMaterial[] }
+  | { at: "issueQty"; job: string; material: IssueMaterial; lots: IssueLot[] };
+
+type IssueMaterial = { id: string; part: string; description: string; unit: string; needed: string; issued: string; reserved: string; suggest: string };
+type IssueLot = { id: string; lotNumber: string; bin: string; left: string };
 
 const big = "rounded-md px-5 py-3 text-lg font-semibold disabled:opacity-60";
 const input = "rounded-md border border-slate-300 px-3 py-2 text-lg";
@@ -41,6 +47,7 @@ export function ScanStation({ reasons, workCenters, jobs }: { reasons: ReasonOpt
   const focusRef = useRef<HTMLInputElement>(null);
   const [scanText, setScanText] = useState("");
   const [stepText, setStepText] = useState("");
+  const [qty, setQty] = useState("");
 
   useEffect(() => {
     focusRef.current?.focus();
@@ -53,11 +60,13 @@ export function ScanStation({ reasons, workCenters, jobs }: { reasons: ReasonOpt
     setWho(null);
     setScanText("");
     setStepText("");
+    setQty("");
     setError("");
     setDone(message);
   };
   const go = (s: Screen) => {
     setError("");
+    setQty(s.at === "issueQty" ? s.material.suggest : "");
     setScanText("");
     setStepText("");
     setScreen(s);
@@ -116,6 +125,26 @@ export function ScanStation({ reasons, workCenters, jobs }: { reasons: ReasonOpt
       reset(`Stopped: ${entry.job} step ${entry.step} (${entry.workCenter}) · ${r.data.good.toLocaleString("en-US")} good on the step${r.data.finished ? ", step finished" : ""}.`);
     });
 
+  const issueJob = () =>
+    start(async () => {
+      const r = await scanIssueJobAction(scanText);
+      if (!r.ok) return setError(r.error);
+      if (r.data.materials.length === 0) return setError(`${r.data.job} has no stock material to issue. Ask the office to add it to the job.`);
+      go({ at: "issuePart", job: r.data.job, materials: r.data.materials });
+    });
+  const issuePart = (job: string, raw: string) =>
+    start(async () => {
+      const r = await scanIssuePartAction(job, raw);
+      if (!r.ok) return setError(r.error);
+      go({ at: "issueQty", job, material: r.data.material, lots: r.data.lots });
+    });
+  const issueNow = (s: Extract<Screen, { at: "issueQty" }>) =>
+    start(async () => {
+      const r = await scanIssueAction({ badge, pin, jobMaterialId: s.material.id, lot: scanText, quantity: qty });
+      if (!r.ok) return setError(r.error);
+      reset(`${r.data.employeeName} issued ${r.data.text} to ${r.data.job}.`);
+    });
+
   /** Stop screen: scanning a step picks the matching running entry. */
   const pickRunningByScan = () => {
     const match = who?.running.find((e) => scanText.trim().toUpperCase().startsWith(`${e.job}*${e.step}*`.toUpperCase()) || scanText.trim().toUpperCase() === e.job.toUpperCase());
@@ -170,6 +199,7 @@ export function ScanStation({ reasons, workCenters, jobs }: { reasons: ReasonOpt
             <button type="button" disabled={who.running.length === 0} onClick={() => go({ at: "stop", entry: who.running.length === 1 ? who.running[0] : undefined })} className={`${big} bg-charcoal text-offwhite hover:bg-black`}>
               Stop{who.running.length > 1 ? ` (${who.running.length})` : ""}
             </button>
+            <button type="button" onClick={() => go({ at: "issueJob" })} className={`${big} border border-charcoal bg-white text-charcoal hover:bg-slate-100`}>Issue material</button>
           </div>
           {who.running.length > 0 ? (
             <ul className="text-base" data-testid="scan-running">
@@ -236,6 +266,70 @@ export function ScanStation({ reasons, workCenters, jobs }: { reasons: ReasonOpt
             </div>
             <button type="button" disabled={busy || !scanText.trim()} onClick={() => startUnplanned(screen)} className={`${big} bg-safety text-charcoal hover:bg-safety-dark`}>Start {KIND[screen.kind].toLowerCase()}</button>
             <button type="button" onClick={() => go({ at: "menu" })} className="text-sm underline">Back</button>
+          </div>
+        </div>
+      )}
+
+      {screen.at === "issueJob" && (
+        <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <label htmlFor={ids.scan} className="block text-sm text-slate-600">Issue material: scan the job (or type it)</label>
+            <input id={ids.scan} ref={focusRef} list={ids.jobs} value={scanText} onChange={(e) => setScanText(e.target.value)} onKeyDown={enter(issueJob)} autoComplete="off" className={`${input} w-72`} />
+            <datalist id={ids.jobs}>{jobs.map((j) => <option key={j} value={j} />)}</datalist>
+          </div>
+          <button type="button" disabled={busy || !scanText.trim()} onClick={issueJob} className={`${big} bg-safety text-charcoal hover:bg-safety-dark`}>Next</button>
+          <button type="button" onClick={() => go({ at: "menu" })} className="text-sm underline">Back</button>
+        </div>
+      )}
+
+      {screen.at === "issuePart" && (
+        <div className="space-y-2">
+          <p className="text-base">{screen.job}: which material?</p>
+          <div className="flex flex-wrap items-end gap-3">
+            <div>
+              <label htmlFor={ids.scan} className="block text-sm text-slate-600">Scan the part tag (or type the part number)</label>
+              <input id={ids.scan} ref={focusRef} value={scanText} onChange={(e) => setScanText(e.target.value)} onKeyDown={enter(() => issuePart(screen.job, scanText))} autoComplete="off" className={`${input} w-72`} />
+            </div>
+            <button type="button" disabled={busy || !scanText.trim()} onClick={() => issuePart(screen.job, scanText)} className={`${big} bg-safety text-charcoal hover:bg-safety-dark`}>Next</button>
+            <button type="button" onClick={() => go({ at: "issueJob" })} className="text-sm underline">Back</button>
+          </div>
+          <ul className="flex flex-wrap gap-2" data-testid="issue-materials">
+            {screen.materials.map((m) => (
+              <li key={m.id}>
+                <button type="button" disabled={busy} onClick={() => issuePart(screen.job, m.id)} className={`${big} border border-slate-300 bg-white text-left text-base hover:bg-slate-100`}>
+                  {m.description}
+                  <span className="block text-sm font-normal text-slate-600">Needed {m.needed} {m.unit} · issued {m.issued}{m.reserved !== "0" ? ` · reserved ${m.reserved}` : ""}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {screen.at === "issueQty" && (
+        <div className="space-y-2">
+          <p className="text-base">{screen.job}: {screen.material.description} (needed {screen.material.needed} {screen.material.unit}, issued {screen.material.issued})</p>
+          {screen.lots.length === 0 && <p className="text-red-700">None of this part is in stock.</p>}
+          <div className="flex flex-wrap items-end gap-3">
+            <div>
+              <label htmlFor={ids.wc} className="block text-sm text-slate-600">Scan the lot or bin (blank = oldest first)</label>
+              <input id={ids.wc} ref={focusRef} value={scanText} onChange={(e) => setScanText(e.target.value)} onKeyDown={enter(() => document.getElementById(ids.step)?.focus())} autoComplete="off" className={`${input} w-56`} />
+            </div>
+            <div>
+              <label htmlFor={ids.wcPick} className="block text-sm text-slate-600">or pick a lot</label>
+              <select id={ids.wcPick} value={screen.lots.some((l) => l.id === scanText) ? scanText : ""} onChange={(e) => setScanText(e.target.value)} className={input}>
+                <option value="">Oldest first</option>
+                {screen.lots.map((l) => (
+                  <option key={l.id} value={l.id}>{l.lotNumber || "No lot no."}{l.bin ? ` · ${l.bin}` : ""} · {l.left} left</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor={ids.step} className="block text-sm text-slate-600">Quantity ({screen.material.unit})</label>
+              <input id={ids.step} value={qty} onChange={(e) => setQty(e.target.value)} onKeyDown={enter(() => issueNow(screen))} inputMode="decimal" autoComplete="off" className={`${input} w-32`} />
+            </div>
+            <button type="button" disabled={busy || !qty.trim()} onClick={() => issueNow(screen)} className={`${big} bg-safety text-charcoal hover:bg-safety-dark`}>Issue</button>
+            <button type="button" onClick={() => go({ at: "issueJob" })} className="text-sm underline">Back</button>
           </div>
         </div>
       )}

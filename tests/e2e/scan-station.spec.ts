@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addEmployee, buildWonQuote, formWith, goMenu, setUpShop, signUpCompany } from "./helpers";
+import { addEmployee, buildWonQuote, formWith, goMenu, searchAndAdd, setUpShop, signUpCompany } from "./helpers";
 
 /** J-1001 for 10 (Mill → Deburr → outside plating), from a won quote. */
 async function makeJob(page: Page) {
@@ -99,4 +99,67 @@ test("scan station: badge + PIN, scan a step to start, stop with setup % and scr
   await expect(entries.first().getByTestId("setup-percent")).toHaveText("setup 60% complete");
   await expect(entries.nth(1)).toContainText("Wrong material (Got 4130)");
   await expect(page.getByTestId("short-badge")).toHaveCount(0);
+});
+
+test("scan station: issue material by scanning the job, the part tag and the bin", async ({ browser }) => {
+  const { page } = await signUpCompany(browser);
+  await setUpShop(page);
+  // BAR-7: 100 in, lot HEAT 5 in bin Rack 1.
+  await page.goto("/parts/new");
+  const f = formWith(page, "Create part");
+  await f.getByLabel(/^Purchased/).check();
+  await f.getByLabel("Stock unit").selectOption("in");
+  await f.getByLabel(/^Cost per/).fill("0.50");
+  await f.getByLabel("Part number").fill("BAR-7");
+  await f.getByLabel("Description").fill("Bar");
+  await f.getByRole("button", { name: "Create part" }).click();
+  const r = formWith(page, "Receive");
+  await r.getByLabel(/^Quantity \(/).fill("100");
+  await r.getByLabel(/^Cost per/).fill("0.50");
+  await r.getByLabel("Lot / heat number").fill("HEAT 5");
+  await r.getByLabel("Bin / location").fill("Rack 1");
+  await r.getByRole("button", { name: "Receive" }).click();
+  await expect(page.getByTestId("on-hand").filter({ visible: true })).toContainText("100");
+
+  await page.goto("/jobs/new");
+  const jf = formWith(page, "Create job");
+  await jf.getByLabel("Customer", { exact: true }).selectOption({ label: "Dayton Hydraulics" });
+  await jf.getByLabel("Quick job (no part record)").check();
+  await jf.getByLabel("What is being made").fill("Spacer");
+  await jf.getByLabel("Quantity").fill("10");
+  await jf.getByLabel("Unit price ($)").fill("5");
+  await jf.getByLabel("Due date").fill("2099-03-01");
+  await jf.getByRole("button", { name: "Create job" }).click();
+  await expect(page.getByRole("heading", { name: /J-1001/ })).toBeVisible();
+  const jobUrl = page.url();
+  await searchAndAdd(page, "BAR-7", { within: page.getByTestId("material-add"), qty: "6" });
+  const row = page.getByTestId("job-material-row").filter({ visible: true }).filter({ hasText: "BAR-7" });
+  await expect(row.getByTestId("material-reserved")).toContainText("Reserved: 60 in");
+  await addEmployee(page, { badge: "7", name: "Pat Diaz", pin: "4321", workCenters: [] });
+
+  await goMenu(page, "Production", "Shop floor");
+  const station = page.getByTestId("scan-station");
+  await station.getByLabel(/Scan your badge/).fill("EMP*7");
+  await station.getByLabel("PIN").fill("4321");
+  await station.getByRole("button", { name: "Sign in" }).click();
+  await station.getByRole("button", { name: "Issue material" }).click();
+  await station.getByLabel(/scan the job/).fill("J-1001");
+  await station.getByLabel(/scan the job/).press("Enter");
+  await expect(station.getByTestId("issue-materials")).toContainText("BAR-7 — Bar");
+
+  // A part that isn't on the job is refused.
+  await station.getByLabel(/Scan the part tag/).fill("P*SCR-1*");
+  await station.getByLabel(/Scan the part tag/).press("Enter");
+  await expect(station.getByTestId("scan-error")).toContainText("SCR-1 isn't on J-1001's materials");
+  await station.getByLabel(/Scan the part tag/).fill("P*BAR-7*");
+  await station.getByLabel(/Scan the part tag/).press("Enter");
+
+  await expect(station.getByLabel(/^Quantity/)).toHaveValue("60"); // what's still needed
+  await station.getByLabel(/Scan the lot or bin/).fill("BIN*Rack 1");
+  await station.getByLabel(/^Quantity/).fill("25");
+  await station.getByRole("button", { name: "Issue" }).click();
+  await expect(station.getByTestId("scan-done")).toHaveText("Pat Diaz issued 25 in of BAR-7 from bin Rack 1 to J-1001.");
+
+  await page.goto(jobUrl);
+  await expect(row.getByTestId("material-reserved")).toContainText("Reserved: 35 in");
 });

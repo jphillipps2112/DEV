@@ -63,7 +63,7 @@ async function runningFor(ctx: Ctx, employeeId: string) {
 }
 
 /** Finds a job by its number as printed (J-1001 or J-1001-01). */
-async function jobByLabel(ctx: Ctx, label: string) {
+export async function jobByLabel(ctx: Ctx, label: string) {
   const m = /^J-(\d+)(?:-(\d{2}))?$/i.exec(label.trim());
   const job = m
     ? await tenantDb(ctx.companyId).job.findFirst({
