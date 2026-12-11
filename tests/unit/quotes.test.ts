@@ -6,7 +6,7 @@ import { createWorkCenter, updateWorkCenter } from "@/server/services/work-cente
 import {
   addLine, addOperation, addOutsideService, addQuantity, createQuote, getQuote, listQuotes,
   removeLine, removeOperation, removeOutsideService, removeQuantity, setQuantityOverride,
-  setQuoteStatus, updateLineCosts, updateQuoteHeader,
+  setQuoteStatus, updateLineCosts, updateLineRow, updateOperation, updateOutsideService, updateQuoteHeader,
 } from "@/server/services/quotes";
 import { ForbiddenError } from "@/server/auth/permissions";
 import { UserFacingError } from "@/server/services/errors";
@@ -35,6 +35,35 @@ async function buildQuote(s: Awaited<ReturnType<typeof shop>>) {
   await addQuantity(s.ctx, line.id, { quantity: "100" });
   return { quote, line };
 }
+
+describe("editing a quote in the grid", () => {
+  it("changes steps, services and a line's costs in place; only on drafts, only in the company", async () => {
+    const s = await shop();
+    const { quote } = await buildQuote(s);
+    let [line] = (await getQuote(s.ctx, quote.id)).lines;
+    const [mill] = line.operations;
+    // Run time 6 → 5 min, setup and description too; the work center and its rate stay
+    await updateOperation(s.ctx, mill.id, { description: "Mill op 1", setupHours: "2", runMinutesPerPiece: "5" });
+    await updateOutsideService(s.ctx, line.outside[0].id, { description: "Anodize black", vendor: "Plating Co", costPerPiece: "2.5", lotCharge: "80" });
+    await updateLineRow(s.ctx, line.id, { materialCostPerPiece: "10", markupPercent: "30" });
+    [line] = (await getQuote(s.ctx, quote.id)).lines;
+    expect([line.operations[0].description, line.operations[0].setupHours, line.operations[0].runMinutesPerPiece, line.operations[0].hourlyRate])
+      .toEqual(["Mill op 1", "2", "5", "95.00"]);
+    expect([line.outside[0].description, line.outside[0].costPerPiece, line.outside[0].lotCharge]).toEqual(["Anodize black", "2.5", "80.00"]);
+    expect([line.materialCostPerPiece, line.markupPercent]).toEqual(["10", "30"]);
+    await expect(updateOperation(s.ctx, mill.id, { setupHours: "x", runMinutesPerPiece: "1" })).rejects.toThrow();
+
+    // Another company can't touch them
+    const other = await shop("B");
+    await expect(updateOperation(other.ctx, mill.id, { setupHours: "1", runMinutesPerPiece: "1" })).rejects.toThrow(UserFacingError);
+    await expect(updateOutsideService(other.ctx, line.outside[0].id, { description: "X", costPerPiece: "1", lotCharge: "1" })).rejects.toThrow(UserFacingError);
+
+    // Sent quotes are locked
+    await setQuoteStatus(s.ctx, quote.id, "SENT");
+    await expect(updateOperation(s.ctx, mill.id, { setupHours: "1", runMinutesPerPiece: "1" })).rejects.toThrow(UserFacingError);
+    await expect(updateLineRow(s.ctx, line.id, { materialCostPerPiece: "1", markupPercent: "1" })).rejects.toThrow(UserFacingError);
+  });
+});
 
 describe("building a quote", () => {
   it("numbers quotes per company starting at 1001", async () => {

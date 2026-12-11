@@ -561,7 +561,7 @@ Online customers, invoices and items later.
   **routing** (description, setup hours and run minutes now **edited in place**; add-step row), **outside services**
   (all four fields edited in place; add row), **quantities & pricing** (price override typed in the row; add row) and
   charges. The last row adds a part (copy routing ticked by default), a quick line, or links to "New part". Browser-test
-  helpers for quotes in `tests/e2e/helpers.ts` (`addPartToQuote`, `addQuoteStep`, …). Number boxes keep their width.
+  helpers for quotes in `tests/e2e/helpers.ts` (`addPartToQuote`, `addQuoteStep`, …). Number boxes keep their width. 270 logic + 51 browser tests.
 - **Work center and estimating plan (owner 2026-12-11, "go with your recommendations on all four")**, in this order,
   each to the test site when done: (1) alternates per machine (done, above); (2) **availability calendar** (done, above): a company
   calendar (hours per weekday + holidays/shutdowns), each work center uses it unless its own weekly hours or specific
