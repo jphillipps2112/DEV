@@ -36,8 +36,13 @@ and business decisions.
 - **Language:** TypeScript everywhere.
 - **App:** Next.js (web app + server in one project).
 - **Database:** PostgreSQL, accessed through Prisma (schema + migrations).
-- **Multi-tenancy:** one shared database, `companyId` on every tenant table, enforced in a
-  single data-access layer (plus Postgres row-level security before launch).
+- **Multi-tenancy — owner decision 2026-12-11: every customer company gets its own database.**
+  Target at launch: one database per customer (several customer databases can share one Postgres server
+  to keep hosting costs down), plus a central **control database** for logins, sessions, which companies a
+  user belongs to, which database each company lives in, and billing. **Today** the app still runs on one
+  shared database with `companyId` on every tenant table, enforced in `tenantDb`; moving to one database per
+  customer is a dedicated "platform" piece before Phase 3 (see the plan). See "Building for one database per
+  customer" below.
 - **Auth:** email/password, following the Next.js authentication guide: Argon2id password
   hashes, database sessions (cookie holds a random token; DB stores only its SHA-256 hash).
   Roles per company: Admin, Office, Shop Floor.
@@ -78,6 +83,35 @@ and business decisions.
 - Next.js here is v16 with Cache Components: pages that read the session must sit inside
   `<Suspense>` (the `(app)` layout already wraps them). See `AGENTS.md` and the docs bundled
   in `node_modules/next/dist/docs/` before using Next.js APIs.
+
+## Building for one database per customer (keep in mind on every change)
+
+The owner decided every customer gets its own database. Until the platform piece is built, follow these so
+the move stays a small, safe change:
+
+1. **All company data goes through `tenantDb(companyId)`.** That one function is where "connect to this
+   customer's database" will go. No business code may open its own database connection or use the
+   unrestricted client (`db/client.ts`) for company data. Today the unrestricted client is used only for
+   logins, sessions and memberships (`auth/sessions.ts`, `services/accounts.ts`, `services/members.ts`: these
+   move to the control database) and for reading the company's own settings row (`company.ts`,
+   `employees.ts`, `inventory.ts`, `time-tracking.ts`: the settings row moves into the customer's database).
+   Keep that list short and update it here when it changes.
+2. **Keep `companyId` on every table and keep the isolation tests.** It costs little, catches mistakes, and
+   lets a customer's data be moved, merged or checked later.
+3. **No business feature may read across companies.** Anything that needs all customers (usage for billing,
+   support tools, platform statistics) is platform code, built for the control database, and must work by
+   visiting each customer's database in turn.
+4. **Database changes must be safe to roll out slowly.** With hundreds of databases, some will have a change
+   before others. Make changes in two steps: add first (new column or table, code that works with and without
+   it), remove the old one in a later release. Data conversions must be safe to run twice. Test them on a
+   scratch database, as now.
+5. **No links between companies' data**, and no shared lookup tables holding customer data. Shared reference
+   lists (units, time zones) live in code, not in a table.
+6. **Large files** (pictures, logos, later attachments) are in the database for now; before launch, decide
+   whether they move to file storage, since every customer database carries its own.
+7. **Background and scheduled work** (reminders, nightly jobs) must loop over customers, one database at a time.
+8. **Every customer must be able to get all their data out** (export) and have it deleted; plan features so
+   that stays one database to hand over or drop.
 
 ## Commands
 
@@ -121,8 +155,12 @@ Online customers, invoices and items later.
   customers & work centers → parts → quotes → jobs → shop floor → shipping → dashboard.
 - **Phase 2 — Find a pilot shop:** owner recruits 1–3 friendly shops; demo data; fix what
   they hit. (No pilot is lined up yet — this is a priority for the owner during Phase 1.)
-- **Phase 3 — Sell it:** Stripe subscriptions, self-serve signup, onboarding, backups,
-  security review, terms of service/privacy policy.
+- **Phase 3 — Sell it:** **platform piece first: one database per customer** (control database for
+  logins/companies/billing; a new database created automatically at sign-up; a tool that applies each
+  database change to every customer database, records which are done and retries failures; per-customer
+  backup, restore, export and deletion; the existing shared test-site data moved into per-customer
+  databases; costs checked with the owner before choosing hosting). Then Stripe subscriptions, self-serve
+  signup, onboarding, security review, terms of service/privacy policy.
 - **Phase 4+ — Modules by customer demand:** invoicing + QuickBooks Online sync, scheduling,
   inventory & purchasing, time tracking, quality.
 
@@ -446,13 +484,18 @@ Online customers, invoices and items later.
   (`gh api repos/jphillipps2112/DEV/deployments`).
 - Known limits, planned for later: no password reset or email invitations yet (needs an
   email service); no login rate limiting yet (add before launch); a user belongs to one
-  company in practice (no company switcher); Postgres row-level security still to add
-  before launch.
+  company in practice (no company switcher). Postgres row-level security was planned before launch for
+  the shared database; with one database per customer it is no longer required (decide in the platform
+  piece whether to keep it as an extra lock while any shared database remains).
 - Housekeeping: a test branch `claude-push-test` exists and is currently GitHub's default branch.
   Owner to switch the default to `main` (Settings → General → Default branch), then delete
   `claude-push-test`.
 
 ## Open decisions
+
+- **Database hosting for one database per customer:** how many customer databases share a server, which
+  provider/plan, backup schedule and retention, and whether any customer can buy a server of their own.
+  Claude to bring options with monthly costs at the start of the platform piece.
 
 - **Footer discount.** Shops that keep the "is a WorkingMan Shop" footer on printed forms
   will get a subscription discount (amount and terms to decide with Stripe billing, Phase 3).
@@ -468,7 +511,7 @@ Online customers, invoices and items later.
 | 2026-12-10 | Stack: TypeScript, Next.js, PostgreSQL + Prisma, Tailwind, Vitest/Playwright. |
 | 2026-12-10 | Versions: Next.js 16 (Cache Components on), Prisma 7.10 (stable; 8.x was only a release candidate). |
 | 2026-12-10 | Auth built on the Next.js guide's pattern rather than an auth library, to keep full control of the company/role model. |
-| 2026-12-10 | Tenant isolation enforced in code by `tenantDb`; Postgres row-level security added before launch. |
+| 2026-12-10 | ~~Tenant isolation enforced in code by `tenantDb`; Postgres row-level security added before launch.~~ Replaced 2026-12-11: one database per customer. |
 | 2026-12-10 | Hosting: Render (app + Postgres on one bill). |
 | 2026-12-10 | Work centers carry one all-in hourly "shop rate" (labor + machine + overhead) for quoting; separate setup/labor rates can come later if pilots need them. |
 | 2026-12-10 | Customers/contacts: Admin + Office. Work centers: Admin edits, Office views. Shop Floor: neither. |
@@ -513,4 +556,5 @@ Online customers, invoices and items later.
 | 2026-12-11 | Part revisions: **one active revision at a time** per part number. Each revision keeps its own BOM and routing; old revisions stay viewable but read-only. Only the active revision goes on new quotes, sales orders and jobs; the BOM and routing follow the part onto them. |
 | 2026-12-11 | Labor is recorded only on the shop floor screen (not the job page). Operators choose Setup or Production. Owner said yes to five shop floor rules: (1) on stopping setup the operator ticks "Setup 100% complete" or leaves it to finish later; production can't start until setup is done, unless the step has no planned setup; (2) each entry records good and scrap pieces; scrap needs a reason (setup piece, machining error, material defect, other + note); a quality non-conformance / corrective action section comes later; (3) the first step may go over the job quantity after a "you're over by X" confirmation; later steps can't report more good pieces than came out of the step before; (4) a step can be completed short; the next step then expects the lower count and the job shows a red "Short X pcs" flag; (5) only Admin and Office can undo a finished step or correct a time entry. |
 | 2026-12-11 | Time tracking (built while the owner slept, from the rules already approved): time entries are per job step and per employee, identified by badge + PIN at the tablet; managers can stop someone's entry without the PIN. Entries use the first pay class (Regular) until corrected. Job cost summary compares the planned cost (all-in rates) with actual labor + machine, material and outside cost; outside actual = planned until vendor bills are linked. |
+| 2026-12-11 | **Every customer company gets its own database** (owner decision). A central control database holds logins, memberships, which database each company uses, and billing. Built as a platform piece before selling (Phase 3); until then the shared database stays, and new work follows "Building for one database per customer". Hosting cost and layout (how many customer databases per server) to be checked with the owner before buying. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |
