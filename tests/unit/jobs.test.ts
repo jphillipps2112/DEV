@@ -83,11 +83,11 @@ describe("creating jobs from a won quote", () => {
     expect((await getJob(s.ctx, fifty.id)).unitPrice).toBe("36.81");
   });
 
-  it("refuses quotes that are not won, bad input, and lines from other quotes", async () => {
+  it("refuses draft quotes, bad input, and lines from other quotes", async () => {
     const s = await wonQuote();
     const draft = await createQuote(s.ctx, s.customer.id);
     await expect(createJobsFromQuote(s.ctx, draft.id, { lines: [{ lineId: s.line.id, quantity: "1", dueDate: "2027-01-01" }] }))
-      .rejects.toThrow("Only won quotes");
+      .rejects.toThrow("Only sent or won quotes");
     await expect(createJobsFromQuote(s.ctx, s.quote.id, { lines: [] })).rejects.toThrow();
     await expect(createJobsFromQuote(s.ctx, s.quote.id, { lines: [{ lineId: s.line.id, quantity: "0", dueDate: "2027-01-01" }] })).rejects.toThrow();
     await expect(createJobsFromQuote(s.ctx, s.quote.id, { lines: [{ lineId: s.line.id, quantity: "1", dueDate: "2027-02-30" }] })).rejects.toThrow();
