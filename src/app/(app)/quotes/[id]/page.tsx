@@ -51,7 +51,10 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
   const standard = allRates.find((r) => r.isStandard);
   const chargeOptions = editable ? await listMiscCharges(auth) : [];
   const materialParts = editable
-    ? (await listParts(auth, { type: "PURCHASED", usableOnly: true })).map((p) => ({ id: p.id, label: `${partLabel(p)} — ${p.description}`, unit: p.stockUnit }))
+    ? (await listParts(auth, { usableOnly: true, includeShopParts: true }))
+        .filter((p) => p.type === "PURCHASED" || p.customerId === null || p.customerId === quote.customerId)
+        .sort((a, b) => (a.type === b.type ? 0 : a.type === "PURCHASED" ? -1 : 1))
+        .map((p) => ({ id: p.id, label: `${partLabel(p)} — ${p.description}${p.type === "MANUFACTURED" ? " (made)" : ""}`, unit: p.stockUnit }))
     : [];
   const quoteRateName = quote.billingRate?.name ?? standard?.name ?? "Standard";
   // Rates that can be picked: those in use, plus any this quote already has.

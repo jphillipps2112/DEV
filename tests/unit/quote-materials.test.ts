@@ -81,8 +81,6 @@ describe("quote materials", () => {
     ]);
     // 65.95 + 0.05 + 12 = 78.00
     expect(after.materialCostPerPiece).toBe("78");
-    // Made parts aren't materials
-    await expect(addQuoteMaterial(s.ctx, line.id, { partId: s.B.id, quantityPer: "1" })).rejects.toThrow("purchased parts");
 
     // Removing everything leaves no material cost
     for (const m of after.materials) await removeQuoteMaterial(s.ctx, m.id);
@@ -109,6 +107,34 @@ describe("quote materials", () => {
     expect(q.lines.find((l) => l.id === line.id)).toMatchObject({ materials: [], materialCostPerPiece: "0" });
     expect(q.lines.find((l) => l.id === quick.id)).toMatchObject({ materialCostPerPiece: "1.5" });
     await expect(copyPartMaterials(s.ctx, quick.id)).rejects.toThrow("no part");
+  });
+});
+
+describe("material entered as a manufactured part (the owner's ABC-123 case)", () => {
+  it("a made part with nothing under it is listed as a material; sub-assemblies are opened up", async () => {
+    const s = await shop();
+    // Cold rolled bar left on the default type (Manufactured), no BOM or routing of its own
+    const crs = await createPart(s.ctx, { partNumber: "CRS-BAR", description: "Cold rolled bar stock", stockUnit: "in" });
+    const abc = await createPart(s.ctx, { customerId: s.customer.id, partNumber: "ABC-123", revision: "A", description: "TEST" });
+    await addBomLine(s.ctx, abc.id, { componentPartId: crs.id, quantityPer: "4" });
+    await addBomLine(s.ctx, abc.id, { componentPartId: s.B.id, quantityPer: "1" });
+    await addPartOperation(s.ctx, abc.id, { kind: "WORK_CENTER", workCenterId: s.lathe.id, setupHours: "1", runMinutesPerPiece: "5" });
+    const quote = await createQuote(s.ctx, s.customer.id);
+    await addLine(s.ctx, quote.id, abc.id);
+    const l = (await getQuote(s.ctx, quote.id)).lines[0];
+    expect(l.operations).toHaveLength(1);
+    // CRS-BAR listed (no cost yet); PART-B opened up to its bar
+    expect(l.materials.map((m) => [m.description, m.quantityPer, m.unitCost])).toEqual([
+      ["CRS-BAR — Cold rolled bar stock", "4", null],
+      ["BAR-1 — 1 in CRS bar", "6", "0.6"],
+    ]);
+    // A made part with an average cost (from stock) brings that cost
+    await tenantDb(s.ctx.companyId).part.update({ where: { id: crs.id }, data: { averageCost: "0.55" } });
+    await copyPartMaterials(s.ctx, l.id);
+    const again = (await getQuote(s.ctx, quote.id)).lines[0];
+    expect(again.materials[0].unitCost).toBe("0.55");
+    // 4 × 0.55 + 6 × 0.60 = 2.20 + 3.60
+    expect(again.materialCostPerPiece).toBe("5.8");
   });
 });
 

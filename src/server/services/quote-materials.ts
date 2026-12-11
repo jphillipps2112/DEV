@@ -31,27 +31,38 @@ export type MaterialRow = {
   issueMethod: "MANUAL" | "BACKFLUSH";
 };
 
-/** The part's bought-in material at all levels, per one finished piece. */
+/**
+ * What goes into one finished piece, at all levels: every purchased part, and every made part that has
+ * nothing under it (no bill of materials of its own, e.g. bar stock entered as a manufactured part, or a
+ * part taken from stock). Sub-assemblies with their own BOM are opened up instead of listed.
+ */
 export async function materialRowsFromPart(ctx: Ctx, partId: string): Promise<MaterialRow[]> {
   const { rows } = await explodePart(ctx, partId);
-  // Rows are depth-first: a row's parent is the nearest row above it one level up.
+  // Rows are depth-first: a row's parent is the nearest row above it one level up; its children follow it.
   const parentLabel = (i: number) => {
     for (let j = i - 1; j >= 0; j--) if (rows[j].level === rows[i].level - 1) return partLabel(rows[j].part);
     return null;
   };
+  const hasChildren = (i: number) => i + 1 < rows.length && rows[i + 1].level > rows[i].level;
   return rows
     .map((r, i) => ({ r, i }))
-    .filter(({ r }) => r.part.type === "PURCHASED")
+    .filter(({ r, i }) => r.part.type === "PURCHASED" || !hasChildren(i))
     .map(({ r, i }) => ({
       partId: r.partId,
       description: `${partLabel(r.part)} — ${r.part.description}`,
       quantityPer: r.quantityPerTop,
       unit: r.part.stockUnit,
-      unitCost: costPerStockUnit(r.part as BomPart)?.toDecimalPlaces(4) ?? null,
+      unitCost: unitCostOf(r.part),
       level: r.level,
       forPart: r.level > 1 ? parentLabel(i) : null,
       issueMethod: r.part.issueMethod,
     }));
+}
+
+/** Cost per stock unit: a purchased part's cost per buy unit ÷ conversion; a made part's average cost, if any. */
+function unitCostOf(p: { type: string; unitCost: Prisma.Decimal | null; buyToStockFactor: Prisma.Decimal; averageCost: Prisma.Decimal }) {
+  if (p.type === "PURCHASED") return costPerStockUnit(p as unknown as BomPart)?.toDecimalPlaces(4) ?? null;
+  return p.averageCost.gt(0) ? p.averageCost.toDecimalPlaces(4) : null;
 }
 
 /** Total material cost for one piece (rows without a cost count as nothing), to 4 places. */
@@ -115,7 +126,7 @@ export const quoteMaterialSchema = z
     if (!m.partId && !m.description) ctx.addIssue({ code: "custom", path: ["partId"], message: "Choose a part, or describe the material." });
   });
 
-/** Adds a material to a draft quote line: a purchased part (unit and current cost filled in) or typed in. */
+/** Adds a material to a draft quote line: a part (unit and current cost filled in) or typed in. */
 export async function addQuoteMaterial(ctx: Ctx, lineId: string, input: z.input<typeof quoteMaterialSchema>) {
   const data = quoteMaterialSchema.parse(input);
   await draftLine(ctx, lineId);
@@ -125,7 +136,6 @@ export async function addQuoteMaterial(ctx: Ctx, lineId: string, input: z.input<
     const part = await db.part.findFirst({ where: { id: data.partId } });
     if (!part) throw new UserFacingError("Part not found.");
     if (!part.active) throw new UserFacingError("That part is archived.");
-    if (part.type !== "PURCHASED") throw new UserFacingError("Materials are purchased parts. Add made parts as steps or on the part's bill of materials.");
     await assertUsableRevision(ctx, part);
     row = {
       partId: part.id,
@@ -133,7 +143,7 @@ export async function addQuoteMaterial(ctx: Ctx, lineId: string, input: z.input<
       quantityPer: new Prisma.Decimal(data.quantityPer),
       unit: part.stockUnit,
       // A cost typed here wins over the part's current cost.
-      unitCost: data.unitCost !== null ? new Prisma.Decimal(data.unitCost) : (costPerStockUnit(part)?.toDecimalPlaces(4) ?? null),
+      unitCost: data.unitCost !== null ? new Prisma.Decimal(data.unitCost) : unitCostOf(part),
       level: 1,
       forPart: null,
       issueMethod: part.issueMethod,

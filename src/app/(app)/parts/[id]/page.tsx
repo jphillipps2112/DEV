@@ -8,6 +8,7 @@ import { getPart, partLabel, PART_TYPE_LABELS } from "@/server/services/parts";
 import { UserFacingError } from "@/server/services/errors";
 import { formatQty } from "@/lib/quantity";
 import { PartStructure } from "./part-structure";
+import { getPartStructure } from "@/server/services/bom";
 import { PartStock } from "../../inventory/part-stock";
 import { getQuote, quoteNumberLabel } from "@/server/services/quotes";
 import { ActionButton } from "@/components/action-button";
@@ -114,6 +115,10 @@ export default async function PartPage({
   const customers = await listCustomers(auth, { includeArchived: true });
   const { quote: quoteId, job: jobCustomerId } = await searchParams;
   const picture = await imageFor(auth, "PART", id);
+  // A "manufactured" part with no routing or BOM that goes into other parts is usually bought in
+  // (bar stock, hardware) and left on the default type.
+  const shape = part.type === "MANUFACTURED" ? await getPartStructure(auth, id) : null;
+  const looksBought = shape !== null && shape.operations.length === 0 && shape.bomLines.length === 0 && shape.usedIn.length > 0;
 
   return (
     <div className="space-y-6">
@@ -146,6 +151,13 @@ export default async function PartPage({
             "Shop part (no customer)"
           )}
         </p>
+        {looksBought && (
+          <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="looks-bought">
+            This part is set as <strong>Manufactured</strong> but has no routing or bill of materials of its own. If it is bought in
+            (bar stock, sheet, hardware), change the part type below to <strong>Purchased</strong> and give it a cost, so quotes and
+            jobs cost it as material. Until then quotes list it as a material with no cost.
+          </p>
+        )}
         <NextStep auth={auth} part={part} quoteId={quoteId} jobCustomerId={jobCustomerId} />
         {part.revisionStatus === "INACTIVE" && (
           <div className="rounded-lg border-2 border-slate-300 bg-slate-100 p-4 text-sm" data-testid="read-only-banner">
