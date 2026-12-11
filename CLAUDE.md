@@ -629,7 +629,12 @@ Online customers, invoices and items later.
   materials too, and their jobs get them. Older quote lines (before this release) have `materialsListed` = false: their
   typed material cost stays and their jobs still take the part's BOM, until a material is added or copied. Table
   `QuoteMaterial`, `QuoteLine.materialsListed` (no data conversion). Logic in `services/quote-materials.ts`;
-  `quotedMaterials` in `services/jobs.ts`. 285 logic + 53 browser tests. Still to come in piece 3: product class,
+  `quotedMaterials` in `services/jobs.ts`. 285 logic + 53 browser tests. **Fix after the owner's test** (ABC-123 Rev A still
+  brought no material): the bar stock was a part left on the default type, Manufactured, and only Purchased parts were
+  listed. Now every part at the bottom of the bill of materials is listed (purchased parts, and made parts with no BOM of
+  their own, costed at their average cost when they have one; sub-assemblies are opened up). The add-material picker
+  offers any part. The part page warns when a "Manufactured" part with no routing or BOM is used in other parts ("change
+  the part type to Purchased"). 286 logic tests. Still to come in piece 3: product class,
   "differs from part master", "Update part master from this quote".
 - **Quotes vs engineering (owner 2026-12-11, "Quote copy + send back")**: a quote line holds its **own editable copy** of
   the part's routing, outside services and materials; editing it never changes the part master. A changed line shows

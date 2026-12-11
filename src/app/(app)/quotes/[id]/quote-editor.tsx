@@ -19,7 +19,7 @@ import {
 } from "../actions";
 
 type Option = { value: string; label: string };
-/** A purchased part that can go on a line's materials list. */
+/** A part that can go on a line's materials list (bought-in first). */
 export type MaterialPartOption = { id: string; label: string; unit: string };
 const link = "text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal";
 
@@ -308,7 +308,7 @@ function MaterialAddCells({ formId, parts }: { formId: string; parts: MaterialPa
       <td className="px-2 py-1.5" colSpan={2}>
         <div className="space-y-1">
           <AddSelect label="Material part" value={pick} onChange={(e) => setPick(e.target.value)}
-            options={[{ value: "", label: "Choose a purchased part…" }, ...parts.map((p) => ({ value: p.id, label: p.label })), { value: TYPED, label: "Something else (type it in)" }]} />
+            options={[{ value: "", label: "Choose a part…" }, ...parts.map((p) => ({ value: p.id, label: p.label })), { value: TYPED, label: "Something else (type it in)" }]} />
           <input type="hidden" form={formId} name="partId" value={typed ? "" : pick} />
           {typed && <AddInput label="Material description" name="description" placeholder="e.g. 1 in 1018 CRS bar" />}
         </div>

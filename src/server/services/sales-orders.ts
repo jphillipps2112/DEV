@@ -418,7 +418,11 @@ async function jobForLine(ctx: Ctx, line: LineForJob, quantity: number, dueDate:
       plan = {
         ...plan,
         materials: subJobs
-          ? [...plan.materials.filter((m) => m.madeOnSub !== null), ...quotedMaterials(q.materials, true)]
+          ? [
+              ...plan.materials.filter((m) => m.madeOnSub !== null),
+              // Parts made on a sub-job are already listed as "Made on J-…".
+              ...quotedMaterials(q.materials, true).filter((m) => !plan.subs.some((sub) => sub.partId === m.partId)),
+            ]
           : quotedMaterials(q.materials),
       };
     }

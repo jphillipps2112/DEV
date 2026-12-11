@@ -27,6 +27,7 @@ const partSelect = {
   buyUnit: true,
   buyToStockFactor: true,
   unitCost: true,
+  averageCost: true,
   active: true,
   customerId: true,
   revisionStatus: true,
