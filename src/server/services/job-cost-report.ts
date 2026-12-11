@@ -54,11 +54,11 @@ async function oneJob(ctx: Ctx, jobId: string) {
   const [labor, shipping] = await Promise.all([jobActualLabor(ctx, jobId), shipmentsForJob(ctx, jobId)]);
   const qty = D(job.quantity);
 
-  const exact = new Map<number, { est: Prisma.Decimal; act: Prisma.Decimal }>();
+  const exact = new Map<number, { est: Prisma.Decimal; act: Prisma.Decimal; planned: Prisma.Decimal; hours: Prisma.Decimal }>();
   const steps: StepLine[] = job.operations.map((o) => {
     if (o.kind === "OUTSIDE") {
       const est = D(o.outsideCostPerPiece ?? 0).mul(qty).add(D(o.outsideLotCharge ?? 0));
-      exact.set(o.sequence, { est, act: est });
+      exact.set(o.sequence, { est, act: est, planned: ZERO, hours: ZERO });
       return {
         sequence: o.sequence,
         where: `Outside${o.vendor ? `: ${o.vendor}` : ""}${o.description ? ` · ${o.description}` : ""}`,
@@ -82,7 +82,7 @@ async function oneJob(ctx: Ctx, jobId: string) {
     const t = labor.byStep.get(o.id);
     const actualHours = t ? t.setupHours.add(t.runHours) : ZERO;
     const act = t ? t.labor.add(t.machine) : ZERO;
-    exact.set(o.sequence, { est, act });
+    exact.set(o.sequence, { est, act, planned: hours, hours: actualHours });
     return {
       sequence: o.sequence,
       where: `${o.workCenter?.name ?? "Work center"}${o.description ? ` · ${o.description}` : ""}`,
@@ -105,7 +105,7 @@ async function oneJob(ctx: Ctx, jobId: string) {
   const sum = (xs: (string | null)[]) => xs.reduce((s, x) => s.add(x ?? 0), ZERO);
   const inHouse = steps.filter((s) => s.kind === "WORK_CENTER");
   const outside = steps.filter((s) => s.kind === "OUTSIDE");
-  const exactSum = (xs: StepLine[], k: "est" | "act") => xs.reduce((t, s) => t.add(exact.get(s.sequence)![k]), ZERO);
+  const exactSum = (xs: StepLine[], k: "est" | "act" | "planned" | "hours") => xs.reduce((t, s) => t.add(exact.get(s.sequence)![k]), ZERO);
   const est = {
     inHouse: exactSum(inHouse, "est"),
     outside: exactSum(outside, "est"),
@@ -119,13 +119,13 @@ async function oneJob(ctx: Ctx, jobId: string) {
     material: D(job.actualMaterial ?? 0),
   };
 
-  return { job, labor, shipping, qty, steps, inHouse, outside, est, act, estimate: est.inHouse.add(est.outside).add(est.material), actual: act.inHouse.add(act.outside).add(act.material) };
+  const hours = { planned: exactSum(inHouse, "planned"), actual: exactSum(inHouse, "hours") };
+  return { job, labor, shipping, qty, steps, inHouse, outside, est, act, hours, estimate: est.inHouse.add(est.outside).add(est.material), actual: act.inHouse.add(act.outside).add(act.material) };
 }
 
 export async function jobCostReport(ctx: Ctx, jobId: string) {
   requireRole(ctx, "ADMIN", "OFFICE");
-  const { job, labor, shipping, qty, steps, inHouse, outside, est, act, estimate, actual } = await oneJob(ctx, jobId);
-  const sum = (xs: (string | null)[]) => xs.reduce((s, x) => s.add(x ?? 0), ZERO);
+  const { job, labor, shipping, qty, steps, outside, est, act, hours, estimate, actual } = await oneJob(ctx, jobId);
   // Sub-jobs (assemblies made as J-1001-01 …): their own estimate and actual, rolled up.
   const subs = await Promise.all(job.subJobs.map((s) => oneJob(ctx, s.id)));
   const subEstimate = subs.reduce((t, s) => t.add(s.estimate), ZERO);
@@ -137,8 +137,8 @@ export async function jobCostReport(ctx: Ctx, jobId: string) {
   const orderValue = price.mul(qty);
   const shipped = shipping.shipped;
   const revenue = shipped > 0 ? price.mul(shipped) : orderValue;
-  const plannedHours = sum(inHouse.map((s) => s.plannedHours));
-  const actualHours = sum(inHouse.map((s) => s.actualHours));
+  const plannedHours = hours.planned.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+  const actualHours = hours.actual.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
   const good = job.operations.length ? job.operations[job.operations.length - 1].quantityDone : 0;
   const scrap = job.operations.reduce((n, o) => n + o.scrapQuantity, 0);
 

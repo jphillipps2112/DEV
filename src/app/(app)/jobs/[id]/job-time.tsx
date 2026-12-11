@@ -2,6 +2,7 @@
 
 import { useActionState, useId, useState } from "react";
 import { correctEntryAction, deleteEntryAction } from "../../shop-floor/actions";
+import type { FormState } from "@/components/form";
 import { SCRAP_REASONS } from "../../shop-floor/time-controls";
 
 export type EntryRow = {
@@ -32,15 +33,22 @@ const input = "rounded-md border border-slate-300 px-2 py-1 text-sm";
 
 /** Admin/Office: fix a stopped entry's times, kind, pieces or pay class (owner's rule 5), or delete it. */
 export function CorrectEntry({ jobId, entry, rateClasses }: { jobId: string; entry: EntryRow; rateClasses: { id: string; name: string }[] }) {
-  const [state, save, saving] = useActionState(correctEntryAction.bind(null, jobId, entry.id), undefined);
-  const [delState, del, deleting] = useActionState(deleteEntryAction.bind(null, jobId, entry.id), undefined);
   const [open, setOpen] = useState(false);
+  const [state, save, saving] = useActionState(async (prev: FormState, fd: FormData) => {
+    const result = await correctEntryAction(jobId, entry.id, prev, fd);
+    if (result?.ok && !result.error) setOpen(false); // close once saved
+    return result;
+  }, undefined);
+  const [delState, del, deleting] = useActionState(deleteEntryAction.bind(null, jobId, entry.id), undefined);
   const id = useId();
   if (!open)
     return (
-      <button type="button" onClick={() => setOpen(true)} className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2">
-        Correct
-      </button>
+      <span className="flex flex-col items-start gap-1">
+        <button type="button" onClick={() => setOpen(true)} className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2">
+          Correct
+        </button>
+        {state?.ok && !state.error && <span role="status" className="text-xs text-green-800">{state.ok}</span>}
+      </span>
     );
   return (
     <div className="space-y-2 text-left">

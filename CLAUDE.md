@@ -408,7 +408,12 @@ Online customers, invoices and items later.
   shipped (order quantity until something ships). Times show in the company's time zone. Admin/Office can still
   finish an in-house step with no time entries (shops not timing every step). Table `TimeEntry`; `JobOperation` gains
   `setupDone`, `scrapQuantity`. Logic in `services/time-tracking.ts`, `services/job-cost-report.ts`, maths in
-  `services/job-cost.ts`. 230 logic + 43 browser tests.
+  `services/job-cost.ts`. **Full-cycle story test** (`tests/e2e/full-cycle.spec.ts`, owner's overnight request): for
+  three made-up shops, 10 work centers, 5 customers, 5 suppliers, 10 employees → bar-stock part with routing + BOM →
+  quote → won → sales order + job → job requirement → PO → received to the job → shop floor setup/production with
+  over-run, scrap and short → office corrects times → ship → job cost summary, checked to the cent against costs worked
+  out independently in the test. Screenshots and numbers go to `test-reports/full-cycle/<run>/` (not committed).
+  230 logic + 46 browser tests.
 - **Next, in this order (owner 2026-12-11):** **revisions** (one active revision per part, see decision log); then the
   rest of the receiving/issuing request; then the alternates change. (Shop floor labor moved ahead of revisions so the
   owner's overnight end-to-end test could report time.)
