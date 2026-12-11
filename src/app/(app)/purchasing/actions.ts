@@ -32,6 +32,7 @@ async function change(poId: string, fn: (a: Auth) => Promise<unknown>, ok?: stri
   revalidatePath("/inventory");
   revalidatePath("/purchasing/requirements");
   revalidatePath("/jobs/[id]", "page");
+  revalidatePath("/suppliers/[id]/receive", "page");
   return { ok };
 }
 

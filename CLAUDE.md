@@ -747,6 +747,12 @@ Online customers, invoices and items later.
   another part's BOM they still count as bought material (their own BOM isn't opened up). A part with a routing or BOM can
   now be switched to Purchased (it keeps them). Not yet: "Buy for this job" on a made component of a job (those are made on
   sub-jobs). 324 logic + 61 browser tests.
+- **Supplier screen buttons** (branch `so-from-quote`, piece 5 of "start from either end"). The supplier header has **Create
+  PO** (was "New purchase order") and **Receive material**: a screen (`/suppliers/<id>/receive`) listing every open line on
+  the supplier's ordered and partly received POs (drafts aren't offered), earliest due first (then PO number), with what was
+  ordered, received and is still to come, and who it is for (jobs or stock); each line has the same receive form as on the PO.
+  This is the first part of the shop-wide Receiving screen. **Create RFQ** waits for RFQs to be built. The "start from either
+  end" plan is done apart from that. 324 logic + 62 browser tests.
 - **Quotes vs engineering (owner 2026-12-11, "Quote copy + send back")**: a quote line holds its **own editable copy** of
   the part's routing, outside services and materials; editing it never changes the part master. A changed line shows
   "differs from part master". After a quote is won, **"Update part master from this quote"** makes a new **draft

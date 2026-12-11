@@ -44,9 +44,12 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
           <div className="flex items-center gap-2">
             {s.active && (
               <Link href={`/purchasing/new?supplier=${id}`} className="rounded-md bg-safety px-3 py-2 text-sm font-medium text-charcoal hover:bg-safety-dark">
-                New purchase order
+                Create PO
               </Link>
             )}
+            <Link href={`/suppliers/${id}/receive`} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-100">
+              Receive material
+            </Link>
             <form action={setSupplierActiveAction.bind(null, id, !s.active)}>
               {!s.active && <span className="mr-3"><Badge tone="amber">Archived</Badge></span>}
               <button className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-100">{s.active ? "Archive" : "Restore"}</button>

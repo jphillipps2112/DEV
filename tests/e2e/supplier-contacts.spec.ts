@@ -47,7 +47,7 @@ test("a supplier keeps several contacts; the primary one is printed on purchase 
   await page.goto("/suppliers");
   await expect(page.getByTestId("supplier-row").filter({ hasText: "Midwest Steel" })).toContainText("Pat Accounts");
   await page.getByRole("link", { name: "Midwest Steel" }).click();
-  await page.getByRole("link", { name: "New purchase order" }).click();
+  await page.getByRole("link", { name: "Create PO" }).click();
   await formWith(page, "Start purchase order").getByRole("button", { name: "Start purchase order" }).click();
   await expect(page.getByRole("heading", { name: /PO-1001/ })).toBeVisible();
   await page.goto(page.url() + "/print");
