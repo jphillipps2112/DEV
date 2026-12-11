@@ -6,6 +6,9 @@ import { getPart, partLabel, PART_TYPE_LABELS } from "@/server/services/parts";
 import { UserFacingError } from "@/server/services/errors";
 import { formatQty } from "@/lib/quantity";
 import { PartStructure } from "./part-structure";
+import { getQuote, quoteNumberLabel } from "@/server/services/quotes";
+import { ActionButton } from "@/components/action-button";
+import { addPartToQuoteAction } from "../../quotes/actions";
 import { Badge, NoAccess, PageHeader } from "@/components/ui";
 import { PartForm, RevisionForm } from "../part-form";
 import { createRevisionAction, setPartActiveAction, updatePartAction } from "../actions";
@@ -14,7 +17,62 @@ export const metadata = { title: "Part — WorkingMan ERP" };
 
 const dec = (v: { toString(): string } | null) => (v === null ? null : formatQty(v));
 
-export default async function PartPage({ params }: { params: Promise<{ id: string }> }) {
+/** Shown when the part was started from a quote or a new job: the way back. */
+async function NextStep({
+  auth, part, quoteId, jobCustomerId,
+}: {
+  auth: Awaited<ReturnType<typeof requireAuth>>;
+  part: { id: string; type: string; active: boolean; partNumber: string; revision: string };
+  quoteId?: string;
+  jobCustomerId?: string;
+}) {
+  if (part.type !== "MANUFACTURED" || !part.active) return null;
+  const box = "flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-safety bg-safety/10 p-4";
+  if (quoteId) {
+    const quote = await getQuote(auth, quoteId).catch(() => null);
+    if (!quote || quote.status !== "DRAFT") return null;
+    const already = quote.lines.some((l) => l.part.id === part.id);
+    return (
+      <div className={box} data-testid="next-step">
+        <p className="text-sm">
+          {already
+            ? `${partLabel(part)} is on ${quoteNumberLabel(quote.number)}.`
+            : `Set up the routing and bill of materials below, then add ${partLabel(part)} to ${quoteNumberLabel(quote.number)}. Its routing and material cost are copied in.`}
+        </p>
+        {already ? (
+          <Link href={`/quotes/${quote.id}`} className="rounded-md bg-safety px-3 py-1.5 text-sm text-charcoal hover:bg-safety-dark">
+            Back to {quoteNumberLabel(quote.number)}
+          </Link>
+        ) : (
+          <ActionButton action={addPartToQuoteAction.bind(null, quote.id, part.id)} tone="primary">
+            Add to {quoteNumberLabel(quote.number)}
+          </ActionButton>
+        )}
+      </div>
+    );
+  }
+  if (jobCustomerId !== undefined) {
+    const q = new URLSearchParams({ part: part.id });
+    if (jobCustomerId) q.set("customer", jobCustomerId);
+    return (
+      <div className={box} data-testid="next-step">
+        <p className="text-sm">Set up the routing and bill of materials below, then start the job. The routing is copied in as the job’s steps.</p>
+        <Link href={`/jobs/new?${q}`} className="rounded-md bg-safety px-3 py-1.5 text-sm text-charcoal hover:bg-safety-dark">
+          Start a job for this part
+        </Link>
+      </div>
+    );
+  }
+  return null;
+}
+
+export default async function PartPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ quote?: string; job?: string }>;
+}) {
   const auth = await requireAuth();
   if (!hasRole(auth, "ADMIN", "OFFICE")) return <NoAccess />;
   const { id } = await params;
@@ -32,6 +90,7 @@ export default async function PartPage({ params }: { params: Promise<{ id: strin
     throw e;
   }
   const customers = await listCustomers(auth, { includeArchived: true });
+  const { quote: quoteId, job: jobCustomerId } = await searchParams;
 
   return (
     <div className="max-w-5xl space-y-6">
@@ -60,6 +119,7 @@ export default async function PartPage({ params }: { params: Promise<{ id: strin
           "Shop part (no customer)"
         )}
       </p>
+      <NextStep auth={auth} part={part} quoteId={quoteId} jobCustomerId={jobCustomerId} />
       {part.otherRevisions.length > 0 && (
         <p className="text-sm text-slate-700">
           Other revisions:{" "}

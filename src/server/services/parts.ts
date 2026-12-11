@@ -87,6 +87,7 @@ export type PartInput = z.input<typeof partSchema>;
 
 /** "123-45" + "B" -> "123-45 Rev B"; blank revision shows just the number. */
 export function partLabel(p: { partNumber: string; revision: string }) {
+  if (!p.partNumber) return "No part no.";
   return p.revision ? `${p.partNumber} Rev ${p.revision}` : p.partNumber;
 }
 
@@ -157,7 +158,7 @@ export async function listParts(
           }
         : {}),
     },
-    include: { customer: { select: { id: true, name: true } } },
+    include: { customer: { select: { id: true, name: true } }, _count: { select: { operations: true, bomLines: true } } },
     orderBy: [{ partNumber: "asc" }, { revision: "asc" }],
     take: 500,
   });

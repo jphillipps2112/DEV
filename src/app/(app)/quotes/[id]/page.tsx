@@ -8,7 +8,9 @@ import { UserFacingError } from "@/server/services/errors";
 import { formatMoney } from "@/lib/money";
 import { NoAccess } from "@/components/ui";
 import { QuoteStatusBadge } from "../status-badge";
-import { AddLineForm, HeaderForm, LineCard, StatusButtons } from "./quote-editor";
+import { HeaderForm, LineCard, StatusButtons } from "./quote-editor";
+import { AddLineForm } from "./add-line";
+import { itemOf } from "@/lib/items";
 import { ConvertQuoteForm } from "./convert-form";
 import { jobNumberLabel, jobsForQuote } from "@/server/services/jobs";
 
@@ -79,7 +81,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
                 <span key={j.id}>
                   {i > 0 && ", "}
                   <Link href={`/jobs/${j.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{jobNumberLabel(j.number)}</Link>
-                  {` (${j.part.partNumber} × ${j.quantity})`}
+                  {` (${partLabel(itemOf(j))} × ${j.quantity})`}
                 </span>
               ))}
             </p>
@@ -88,7 +90,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
             quoteId={quote.id}
             lines={quote.lines.map((l) => ({
               id: l.id,
-              label: l.part.revision ? `${l.part.partNumber} Rev ${l.part.revision}` : l.part.partNumber,
+              label: l.part.partNumber ? partLabel(l.part) : l.part.description,
               quantities: l.quantities.map((q) => ({ quantity: q.quantity, unitPrice: q.price.unitPrice })),
             }))}
           />
@@ -105,16 +107,13 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
             workCenters={workCenters.map((w) => ({ value: w.id, label: `${w.name} (${formatMoney(w.hourlyRate)}/h)` }))}
           />
         ))}
-        {quote.lines.length === 0 && <p className="text-slate-600">No parts on this quote yet.</p>}
+        {quote.lines.length === 0 && <p className="text-slate-600">Nothing on this quote yet.</p>}
         {editable && (
-          parts.length === 0 ? (
-            <p className="text-sm text-slate-600">
-              This customer has no parts yet.{" "}
-              <Link href={`/parts/new?customer=${quote.customerId}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">Add a part</Link>
-            </p>
-          ) : (
-            <AddLineForm quoteId={quote.id} parts={parts.map((p) => ({ value: p.id, label: `${partLabel(p)} — ${p.description}${p.customerId ? "" : " (shop part)"}` }))} />
-          )
+          <AddLineForm
+            quoteId={quote.id}
+            customerId={quote.customerId}
+            parts={parts.map((p) => ({ value: p.id, label: `${partLabel(p)} — ${p.description}${p.customerId ? "" : " (shop part)"}` }))}
+          />
         )}
       </div>
 

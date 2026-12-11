@@ -15,7 +15,7 @@ test("build, price, send, print and win a quote", async ({ browser }) => {
   await expect(page.getByText("Add at least one part before sending.")).toBeVisible();
 
   const addLine = formWith(page, "Add part");
-  await addLine.getByLabel("Add a part to this quote").selectOption({ label: "VB-1 Rev A — Valve body" });
+  await addLine.getByLabel("Part", { exact: true }).selectOption({ label: "VB-1 Rev A — Valve body" });
   await addLine.getByRole("button", { name: "Add part" }).click();
   const line = page.getByTestId("quote-line");
   await expect(line).toHaveCount(1);

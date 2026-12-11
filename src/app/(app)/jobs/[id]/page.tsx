@@ -9,6 +9,7 @@ import { UserFacingError } from "@/server/services/errors";
 import { formatMoney } from "@/lib/money";
 import { fmtDue, JobStatusBadge, LateBadge } from "../job-badges";
 import { AddStepForm, JobDetailsForm, JobStatusButtons, RemoveStepButton } from "./job-editor";
+import { FreeformJobTools } from "./freeform-job-tools";
 import { StepControls } from "../../shop-floor/step-controls";
 import { STEP_STATUS_LABELS, suggestedQuantity } from "@/server/services/shop-floor";
 import { shipmentNumberLabel, shipmentsForJob } from "@/server/services/shipping";
@@ -43,7 +44,15 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           <h1 className="flex flex-wrap items-center gap-3 text-2xl font-semibold">
             {jobNumberLabel(job.number)} <JobStatusBadge status={job.status} /> {job.late && <LateBadge />}
           </h1>
-          <p className="text-lg">{partLabel(job.part)} — {job.part.description}</p>
+          <p className="flex flex-wrap items-center gap-2 text-lg">
+            {job.part.id && canManage ? (
+              <Link href={`/parts/${job.part.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{partLabel(job.part)}</Link>
+            ) : (
+              partLabel(job.part)
+            )}{" "}
+            — {job.part.description}
+            {job.freeform && <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">Quick job</span>}
+          </p>
           <p className="text-slate-600">
             {canManage ? <Link href={`/customers/${job.customer.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{job.customer.name}</Link> : job.customer.name}
             {job.quote && canManage && (
@@ -60,6 +69,10 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           )}
         </div>
       </div>
+
+      {canManage && job.freeform && (
+        <FreeformJobTools jobId={job.id} number={job.part.partNumber} description={job.part.description} canEdit={changeable} />
+      )}
 
       <dl className="grid gap-4 rounded-lg border border-slate-200 bg-white p-5 sm:grid-cols-4">
         <div><dt className="text-sm text-slate-500">Quantity</dt><dd className="text-lg font-semibold">{job.quantity.toLocaleString("en-US")}</dd></div>

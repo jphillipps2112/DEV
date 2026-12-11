@@ -80,7 +80,7 @@ export async function buildWonQuote(page: Page) {
   await formWith(page, "Start quote").getByRole("button", { name: "Start quote" }).click();
   await expect(page.getByRole("heading", { name: /Q-1001/ })).toBeVisible();
   const addLine = formWith(page, "Add part");
-  await addLine.getByLabel("Add a part to this quote").selectOption({ label: "VB-1 Rev A — Valve body" });
+  await addLine.getByLabel("Part", { exact: true }).selectOption({ label: "VB-1 Rev A — Valve body" });
   await addLine.getByRole("button", { name: "Add part" }).click();
   const line = page.getByTestId("quote-line");
   const costs = formWith(page, "Update");

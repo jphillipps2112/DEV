@@ -33,7 +33,13 @@ export async function createPartAction(_p: FormState, fd: FormData): Promise<For
     throw e;
   }
   refresh(parsed.data.customerId);
-  redirect(`/parts/${id}`);
+  // Started from a quote or a new job: keep that on the URL so the part page can offer the way back.
+  const next = new URLSearchParams();
+  const quote = fd.get("quote");
+  const job = fd.get("job");
+  if (typeof quote === "string" && quote) next.set("quote", quote);
+  if (typeof job === "string" && job) next.set("job", job);
+  redirect(`/parts/${id}${next.size ? `?${next}` : ""}`);
 }
 
 export async function updatePartAction(id: string, _p: FormState, fd: FormData): Promise<FormState> {
