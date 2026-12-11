@@ -15,8 +15,14 @@ import { materialSupply } from "@/server/services/requirements";
 import { imageFor } from "@/server/services/images";
 import { RecordPicture } from "@/components/record-picture";
 import { openLotsFor } from "@/server/services/inventory";
-import { StepControls } from "../../shop-floor/step-controls";
-import { STEP_STATUS_LABELS, suggestedQuantity } from "@/server/services/shop-floor";
+import { STEP_STATUS_LABELS } from "@/server/services/shop-floor";
+import { jobActualLabor, jobTimeEntries } from "@/server/services/time-tracking";
+import { listRateClasses } from "@/server/services/employees";
+import { ActionButton } from "@/components/action-button";
+import { reopenStepAction } from "../../shop-floor/actions";
+import { CorrectEntry, type EntryRow } from "./job-time";
+import { dateToZonedInput, fmtDateTime } from "@/lib/dates";
+import { sumDecimalStrings } from "@/lib/decimal-string";
 import { shipmentNumberLabel, shipmentsForJob } from "@/server/services/shipping";
 
 export const metadata = { title: "Job — WorkingMan ERP" };
@@ -54,8 +60,22 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const lotsByPart = await openLotsFor(auth, job.materials.flatMap((m) => (m.partId && !m.madeInHouse ? [m.partId] : [])));
   const isSubJob = job.parentJob !== null;
   const canShip = canManage && !isSubJob && ["OPEN", "IN_PROGRESS", "COMPLETE"].includes(job.status);
-  // Anyone (including Shop Floor) can work the steps until the job ships or is cancelled.
+  // Steps are worked on the Shop floor screen; here Admin and Office can undo a finished step (rule 5).
   const workable = job.status !== "SHIPPED" && job.status !== "CANCELLED";
+  const [entries, actualLabor, rateClasses] = await Promise.all([
+    jobTimeEntries(auth, job.id),
+    canManage ? jobActualLabor(auth, job.id) : null,
+    canManage ? listRateClasses(auth) : [],
+  ]);
+  const stepNo = new Map(job.operations.map((o) => [o.id, o.sequence]));
+  const entryRows: EntryRow[] = entries.map((e) => ({
+    ...e,
+    step: stepNo.get(e.operationId) ?? 0,
+    started: fmtDateTime(e.startedAt, auth.timeZone),
+    stopped: e.endedAt ? fmtDateTime(e.endedAt, auth.timeZone) : null,
+    startedInput: dateToZonedInput(e.startedAt, auth.timeZone),
+    stoppedInput: e.endedAt ? dateToZonedInput(e.endedAt, auth.timeZone) : "",
+  }));
 
   return (
     <div className="space-y-6">
@@ -66,6 +86,11 @@ export default async function JobPage({ params, searchParams }: { params: Promis
         <div className="space-y-1">
           <h1 className="flex flex-wrap items-center gap-3 text-2xl font-semibold">
             {job.label} <JobStatusBadge status={job.status} /> {job.late && <LateBadge />}
+            {job.short > 0 && (
+              <span className="rounded bg-red-700 px-2 py-0.5 text-sm font-semibold text-white" data-testid="short-badge">
+                Short {job.short.toLocaleString("en-US")} pcs
+              </span>
+            )}
           </h1>
           <p className="flex flex-wrap items-center gap-2 text-lg">
             {job.part.id && canManage ? (
@@ -170,18 +195,17 @@ export default async function JobPage({ params, searchParams }: { params: Promis
                     <td className="px-4 py-2 text-right tabular-nums">{o.kind === "OUTSIDE" ? "—" : o.setupHours}</td>
                     <td className="px-4 py-2 text-right tabular-nums">{o.kind === "OUTSIDE" ? "—" : o.runMinutesPerPiece}</td>
                     <td className="px-4 py-2">
-                      {workable ? (
-                        <StepControls
-                          key={`${o.id}-${o.status}-${o.quantityDone}`}
-                          jobId={job.id}
-                          step={{ ...o, suggestedQuantity: suggestedQuantity(job.operations, o.id, job.quantity) }}
-                        />
-                      ) : (
-                        <>
+                      <span data-testid="step-progress">
+                        <span className={o.status === "DONE" ? "font-semibold text-green-800" : o.status === "IN_PROGRESS" ? "font-medium text-blue-800" : ""}>
                           {STEP_STATUS_LABELS[o.status]}
-                          {o.status !== "PENDING" && ` · ${o.quantityDone} pcs`}
-                          {o.completedByName && ` · ${o.completedByName}`}
-                        </>
+                        </span>
+                        {o.status !== "PENDING" && ` · ${o.quantityDone.toLocaleString("en-US")} good`}
+                        {o.scrapQuantity > 0 && ` · ${o.scrapQuantity} scrap`}
+                        {o.kind === "WORK_CENTER" && Number(o.setupHours) > 0 && o.status !== "PENDING" && (o.setupDone ? " · setup ✓" : " · setup not complete")}
+                        {o.completedByName && ` · ${o.completedByName}`}
+                      </span>
+                      {workable && canManage && o.status === "DONE" && (
+                        <span className="ml-2"><ActionButton action={reopenStepAction.bind(null, job.id, o.id)}>Undo</ActionButton></span>
                       )}
                     </td>
                     {changeable && (
@@ -200,6 +224,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
             </table>
           </div>
         )}
+        <p className="text-xs text-slate-500">Time and pieces are recorded on the <Link href="/shop-floor" className="underline">Shop floor</Link> screen.</p>
         {changeable && (
           <AddStepForm jobId={job.id} workCenters={workCenters.map((w) => ({ value: w.id, label: w.name }))} />
         )}
@@ -356,6 +381,18 @@ export default async function JobPage({ params, searchParams }: { params: Promis
               <span className="text-slate-600"> (planned {formatMoney(job.plannedCost.material)})</span>
             </p>
           )}
+          {actualLabor && (
+            <p data-testid="actual-labor">
+              Labor and machine so far: <span className="font-semibold">{formatMoney(actualLabor.labor.add(actualLabor.machine).toFixed(2))}</span>
+              <span className="text-slate-600"> (labor {formatMoney(actualLabor.labor.toFixed(2))} + machine {formatMoney(actualLabor.machine.toFixed(2))}; planned {formatMoney(job.plannedCost.labor)})</span>
+              {actualLabor.missing > 0 && <span className="text-amber-700"> · {actualLabor.missing} time {actualLabor.missing === 1 ? "entry has" : "entries have"} no pay or machine rate</span>}
+            </p>
+          )}
+          <p>
+            <Link href={`/jobs/${job.id}/cost`} target="_blank" className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2">
+              Job cost summary (estimate vs actual, profit)
+            </Link>
+          </p>
           {job.plannedRollUp && (
             <p data-testid="planned-rollup">
               With sub-jobs: <span className="font-semibold">{formatMoney(job.plannedRollUp)}</span>
@@ -367,7 +404,62 @@ export default async function JobPage({ params, searchParams }: { params: Promis
               {job.plannedCost.missing} {job.plannedCost.missing === 1 ? "item has" : "items have"} no rate or cost, so this is low.
             </p>
           )}
-          <p className="text-xs text-slate-500">Planned from the steps and materials at the rates when they were added. “Used so far” is material issued from stock (less returns) plus non-stock purchases for this job; labor actuals come with time tracking.</p>
+          <p className="text-xs text-slate-500">Planned from the steps and materials at the rates when they were added. “Used so far” is material issued from stock (less returns) plus non-stock purchases for this job; labor and machine come from time clocked on the shop floor.</p>
+        </section>
+      )}
+
+      {entryRows.length > 0 && (
+        <section className="space-y-3" data-testid="job-time">
+          <h2 className="text-lg font-semibold">Time on this job</h2>
+          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-slate-600">
+                <tr>
+                  <th className="px-3 py-2 font-medium">Step</th>
+                  <th className="px-3 py-2 font-medium">Who</th>
+                  <th className="px-3 py-2 font-medium">Doing</th>
+                  <th className="px-3 py-2 font-medium">Started</th>
+                  <th className="px-3 py-2 font-medium">Stopped</th>
+                  <th className="px-3 py-2 text-right font-medium">Hours</th>
+                  <th className="px-3 py-2 text-right font-medium">Good</th>
+                  <th className="px-3 py-2 font-medium">Scrap</th>
+                  {auth.role === "ADMIN" && <th className="px-3 py-2 text-right font-medium">Cost</th>}
+                  {canManage && <th className="px-3 py-2" />}
+                </tr>
+              </thead>
+              <tbody>
+                {entryRows.map((e) => (
+                  <tr key={e.id} className="border-t border-slate-100 align-top" data-testid="time-entry-row">
+                    <td className="px-3 py-2">{e.step}</td>
+                    <td className="px-3 py-2">{e.employeeName}</td>
+                    <td className="px-3 py-2">
+                      {e.kind === "SETUP" ? "Setup" : "Production"}
+                      {e.setupComplete && <span className="block text-xs text-green-800">setup complete</span>}
+                      {e.rateClassName && e.rateClassName !== "Regular" && <span className="block text-xs text-slate-500">{e.rateClassName}</span>}
+                    </td>
+                    <td className="px-3 py-2">{e.started}</td>
+                    <td className="px-3 py-2">{e.stopped ?? <span className="font-medium text-blue-800">clocked on</span>}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{e.hours ?? "—"}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{e.good}</td>
+                    <td className="px-3 py-2">
+                      {e.scrap > 0 ? `${e.scrap} · ${e.scrapReason}${e.scrapNote ? ` (${e.scrapNote})` : ""}` : "—"}
+                    </td>
+                    {auth.role === "ADMIN" && (
+                      <td className="px-3 py-2 text-right tabular-nums">
+                        {e.stopped ? (e.missingRate ? <span className="text-amber-700">rate missing</span> : formatMoney(sumDecimalStrings([e.laborCost ?? "0", e.machineCost ?? "0"]))) : "—"}
+                      </td>
+                    )}
+                    {canManage && (
+                      <td className="px-3 py-2">
+                        {e.stopped && workable && <CorrectEntry jobId={job.id} entry={e} rateClasses={rateClasses} />}
+                        {e.correctedByName && <span className="block text-xs text-slate-500">corrected by {e.correctedByName}</span>}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       )}
 

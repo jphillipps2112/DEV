@@ -115,14 +115,17 @@ describe("working a job's steps", () => {
     await expect(completeStep(s.ctx, s.ops[1].id, "10")).rejects.toThrow(/shipped/);
   });
 
-  it("shop floor users can work steps; the name of whoever finished is kept", async () => {
+  it("shop floor users work outside steps with these buttons (in-house steps use time); the name of whoever finished is kept", async () => {
     const s = await jobWithSteps();
     const member = await addMember(s.ctx, { name: "Pat Operator", email: `pat${Date.now()}@example.com`, password: "correct horse battery", role: "SHOP_FLOOR" });
     const floor = { companyId: s.ctx.companyId, userId: member.userId, userName: "Pat Operator", role: "SHOP_FLOOR" as const };
     expect((await shopFloorStations(floor)).map((x) => x.label)).toEqual(["Deburr", "Mill", "Outside services"]);
-    await startStep(floor, s.ops[0].id);
-    await completeStep(floor, s.ops[0].id, "10");
-    expect((await getJob(s.ctx, s.job.id)).operations[0].completedByName).toBe("Pat Operator");
+    await expect(startStep(floor, s.ops[0].id)).rejects.toThrow(/Clock on with your badge/);
+    await completeStep(s.ctx, s.ops[0].id, "10");
+    await completeStep(s.ctx, s.ops[1].id, "10");
+    await startStep(floor, s.ops[2].id);
+    await completeStep(floor, s.ops[2].id, "10");
+    expect((await getJob(s.ctx, s.job.id)).operations[2].completedByName).toBe("Pat Operator");
   });
 });
 

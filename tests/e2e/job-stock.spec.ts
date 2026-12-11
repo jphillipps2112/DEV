@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { formWith, setUpShop, signUpCompany } from "./helpers";
+import { addEmployee, clockOn, formWith, setUpShop, signUpCompany, stopTime } from "./helpers";
 
 const visible = (page: Page, id: string) => page.getByTestId(id).filter({ visible: true });
 
@@ -77,11 +77,16 @@ test("material is backflushed when its step is done, and issued and returned by 
   await back.getByRole("button", { name: "Return" }).click();
   await expect(rows.nth(1).getByTestId("material-issued")).toContainText("20 ea");
 
-  // Complete the mill step with 10 good: 60 in of bar backflushed
-  const stepRow = visible(page, "job-step-row").first();
-  await stepRow.getByLabel("Good pieces").fill("10");
-  await stepRow.getByRole("button", { name: "Complete" }).click();
-  await expect(stepRow).toContainText("Done");
+  // The mill step is run on the shop floor with 10 good and finished: 60 in of bar backflushed
+  const jobUrl = page.url();
+  await addEmployee(page, { badge: "7", name: "Pat", workCenters: ["Mill"] });
+  await page.goto("/shop-floor");
+  const card = visible(page, "queue-item").first();
+  await clockOn(card, "7", "", "Production");
+  await stopTime(card, { good: "10", finish: true });
+  await expect(page.getByText("Nothing to work on here.")).toBeVisible();
+  await page.goto(jobUrl);
+  await expect(visible(page, "job-step-row").first()).toContainText("Done · 10 good");
   await expect(rows.first().getByTestId("material-issued")).toContainText("60 in");
   // 60 × 0.50 + 20 × 0.10 = 32.00
   await expect(visible(page, "actual-material")).toContainText("$32.00");

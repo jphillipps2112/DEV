@@ -61,14 +61,14 @@ describe("issuing material to jobs", () => {
     expect([s.onHand, s.value, s.lots.map((l) => [l.lotNumber, l.quantityRemaining])]).toEqual(["140", "100.00", [["HEAT A", "40"], ["HEAT B", "100"]]]);
 
     // The lathe step doesn't touch the bar
-    await completeStep(ctx, j.operations[1].id, "10");
+    await completeStep(ctx, j.operations[1].id, "9");
     expect((await getJob(ctx, job.id)).materials[0].issued).toBe("0");
   });
 
   it("backflush takes what there is when stock is short; the rest shows as still to issue", async () => {
     const { ctx, job } = await shop();
     const j = await getJob(ctx, job.id);
-    await completeStep(ctx, j.operations[0].id, "30"); // needs 180 in, only 140 on hand
+    await completeStep(ctx, j.operations[0].id, "30", true); // needs 180 in, only 140 on hand
     const after = await getJob(ctx, job.id);
     expect([after.materials[0].issued, after.materials[0].toIssue]).toEqual(["140", ""]); // 140 of 60 planned for 10 pcs: over-run
     expect(after.operations[0].status).toBe("DONE");

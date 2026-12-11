@@ -2,45 +2,29 @@
 
 import { useActionState, useId } from "react";
 import type { JobOperationStatus } from "@/generated/prisma/client";
-import { completeStepAction, recordQuantityAction, reopenStepAction, startStepAction } from "./actions";
+import { completeOutsideStepAction, recordQuantityAction, startStepAction } from "./actions";
 
 type Step = {
   id: string;
   status: JobOperationStatus;
   quantityDone: number;
   suggestedQuantity: number;
-  completedByName?: string | null;
+  isFirst?: boolean;
 };
 
 const big = "rounded-md px-4 py-2.5 text-base font-medium disabled:opacity-60";
 
 /**
- * Start / count / complete / undo for one step. Large buttons for gloved hands on a tablet.
- * Used on the shop floor screen and on the job page.
+ * Sent out / count back / complete for an outside-service step. Large buttons for gloved hands on a
+ * tablet. In-house steps are worked with time entries instead (time-controls.tsx).
  */
 export function StepControls({ jobId, step }: { jobId: string; step: Step }) {
   const [startState, start, starting] = useActionState(startStepAction.bind(null, jobId, step.id), undefined);
   const [countState, count, counting] = useActionState(recordQuantityAction.bind(null, jobId, step.id), undefined);
-  const [doneState, done, finishing] = useActionState(completeStepAction.bind(null, jobId, step.id), undefined);
-  const [undoState, undo, undoing] = useActionState(reopenStepAction.bind(null, jobId, step.id), undefined);
+  const [doneState, done, finishing] = useActionState(completeOutsideStepAction.bind(null, jobId, step.id), undefined);
   const qtyId = useId();
-  const busy = starting || counting || finishing || undoing;
-  const error = startState?.error ?? countState?.error ?? doneState?.error ?? undoState?.error;
-
-  if (step.status === "DONE") {
-    return (
-      <form action={undo} className="flex flex-wrap items-center gap-3">
-        <span className="text-sm text-slate-700">
-          <span className="font-semibold text-green-800">Done</span> · {step.quantityDone.toLocaleString("en-US")} pcs
-          {step.completedByName ? ` · ${step.completedByName}` : ""}
-        </span>
-        <button disabled={busy} className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-60">
-          Undo
-        </button>
-        {error && <p role="alert" className="w-full text-sm text-red-700">{error}</p>}
-      </form>
-    );
-  }
+  const busy = starting || counting || finishing;
+  const error = startState?.error ?? countState?.error ?? doneState?.error;
 
   return (
     <div className="space-y-2">
@@ -66,6 +50,11 @@ export function StepControls({ jobId, step }: { jobId: string; step: Step }) {
           Save count
         </button>
         <button disabled={busy} className={`${big} bg-green-700 text-white hover:bg-green-800`}>Complete</button>
+        {step.isFirst && (
+          <label className="flex w-full items-center gap-2 text-sm text-slate-700">
+            <input type="checkbox" name="confirmOver" className="h-4 w-4" /> Yes, more than the job quantity
+          </label>
+        )}
       </form>
       {countState?.ok && !error && <p role="status" className="text-sm text-green-800">{countState.ok}</p>}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
