@@ -15,10 +15,10 @@ function known(e: unknown): FormState | null {
   return null;
 }
 
-export async function saveCompanySettingsAction(_p: FormState, fd: FormData): Promise<FormState> {
+async function save(fn: (auth: Awaited<ReturnType<typeof requireAuth>>) => Promise<unknown>): Promise<FormState> {
   const auth = await requireAuth();
   try {
-    await company.updateCompanySettings(auth, Object.fromEntries(fd) as never);
+    await fn(auth);
   } catch (e) {
     const k = known(e);
     if (k) return k;
@@ -26,6 +26,18 @@ export async function saveCompanySettingsAction(_p: FormState, fd: FormData): Pr
   }
   revalidatePath("/", "layout"); // company name shows in the menu bar on every page
   return { ok: "Saved." };
+}
+
+export async function saveCompanyDetailsAction(_p: FormState, fd: FormData): Promise<FormState> {
+  return save((a) => company.updateCompanyDetails(a, Object.fromEntries(fd) as never));
+}
+
+export async function saveShopPreferencesAction(_p: FormState, fd: FormData): Promise<FormState> {
+  return save((a) => company.updateShopPreferences(a, Object.fromEntries(fd) as never));
+}
+
+export async function savePricingDefaultsAction(_p: FormState, fd: FormData): Promise<FormState> {
+  return save((a) => company.updatePricingDefaults(a, Object.fromEntries(fd) as never));
 }
 
 export async function uploadLogoAction(_p: FormState, fd: FormData): Promise<FormState> {

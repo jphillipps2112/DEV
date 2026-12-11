@@ -1,11 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { requireAuth } from "@/server/auth/current";
 import { ForbiddenError } from "@/server/auth/permissions";
 import {
-  createWorkCenter, setWorkCenterActive, updateWorkCenter, workCenterSchema,
+  addWorkCenterAlternate, createWorkCenter, removeWorkCenterAlternate, setWorkCenterActive, setWorkCenterRate, updateWorkCenter,
+  workCenterSchema,
 } from "@/server/services/work-centers";
 import { UserFacingError } from "@/server/services/errors";
 import { fieldErrors } from "@/server/services/validation";
@@ -31,7 +31,10 @@ function formInput(fd: FormData) {
       delete fields[k];
     }
   }
-  return { ...fields, alternateIds: fd.getAll("alternateIds").map(String), rates };
+  delete fields.alternatesListed;
+  // Only the add form lists alternates; the work center's page changes them in their own grid.
+  const alternateIds = fd.has("alternatesListed") ? fd.getAll("alternateIds").map(String) : undefined;
+  return { ...fields, alternateIds, rates };
 }
 
 export async function createWorkCenterAction(_p: FormState, fd: FormData): Promise<FormState> {
@@ -53,12 +56,38 @@ export async function updateWorkCenterAction(id: string, _p: FormState, fd: Form
   const failed = await save(() => updateWorkCenter(auth, id, input as never));
   if (failed) return failed;
   revalidatePath("/work-centers");
+  revalidatePath(`/work-centers/${id}`);
   revalidatePath("/settings/billing-rates");
-  redirect("/work-centers");
+  return { ok: "Saved." };
+}
+
+async function change(id: string, fn: () => Promise<unknown>, ok = ""): Promise<FormState> {
+  const failed = await save(fn);
+  if (failed) return failed;
+  revalidatePath("/work-centers");
+  revalidatePath(`/work-centers/${id}`);
+  revalidatePath("/settings/billing-rates");
+  return { ok };
+}
+
+export async function setWorkCenterRateAction(id: string, billingRateId: string, _p: FormState, fd: FormData) {
+  const auth = await requireAuth();
+  return change(id, () => setWorkCenterRate(auth, id, billingRateId, String(fd.get("rate") ?? "")), "Saved.");
+}
+
+export async function addWorkCenterAlternateAction(id: string, _p: FormState, fd: FormData) {
+  const auth = await requireAuth();
+  return change(id, () => addWorkCenterAlternate(auth, id, String(fd.get("alternateId") ?? "")), "Alternate added.");
+}
+
+export async function removeWorkCenterAlternateAction(id: string, alternateId: string, _p: FormState, _fd: FormData) {
+  const auth = await requireAuth();
+  return change(id, () => removeWorkCenterAlternate(auth, id, alternateId));
 }
 
 export async function setWorkCenterActiveAction(id: string, active: boolean) {
   const auth = await requireAuth();
   await setWorkCenterActive(auth, id, active);
   revalidatePath("/work-centers");
+  revalidatePath(`/work-centers/${id}`);
 }

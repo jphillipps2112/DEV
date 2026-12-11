@@ -97,6 +97,7 @@ test("new supplier from a new PO, order bar stock and tooling, receive in two sh
   await expect(page).toHaveURL(/\/purchasing\/[^/?]+$/);
   await page.goto(page.url() + "/print");
   await expect(page.getByTestId("print-po-number")).toHaveText("PO-1001");
+  await expect(page.getByTestId("print-attn")).toHaveText("Attn: Lee"); // the supplier's primary contact
   await expect(page.getByTestId("print-po-row")).toHaveCount(2);
   await expect(page.getByText("Midwest Steel")).toBeVisible();
 

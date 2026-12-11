@@ -47,7 +47,8 @@ test("shop calendar with a holiday; a machine with its own week, its own date an
   const edit = formWith(page, "Save changes");
   await edit.getByLabel(/^Infinite/).check();
   await edit.getByRole("button", { name: "Save changes" }).click();
-  await expect(page).toHaveURL(/\/work-centers$/);
+  await expect(edit.getByRole("status")).toHaveText("Saved.");
+  await page.goto("/work-centers");
   await expect(page.getByTestId("work-center-row").filter({ hasText: "Mill" })).toContainText("Infinite");
   await page.getByTestId("work-center-row").filter({ hasText: "Mill" }).getByRole("link", { name: "Edit" }).click();
 

@@ -42,7 +42,7 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
           rows={suppliers.map((s) => ({
             id: s.id,
             testId: "supplier-row",
-            values: { pic: null, name: s.name, contact: s.contactName ?? null, phone: s.phone ?? null, terms: PAYMENT_TERMS_LABELS[s.paymentTerms], state: s.active ? "Active" : "Archived" },
+            values: { pic: null, name: s.name, contact: s.contacts[0]?.name ?? s.contactName ?? null, phone: s.phone ?? null, terms: PAYMENT_TERMS_LABELS[s.paymentTerms], state: s.active ? "Active" : "Archived" },
             cells: {
               pic: pictures.get(s.id) ? <RecordPicture image={pictures.get(s.id)!} alt={`${s.name} logo`} size="xs" /> : null,
               name: (

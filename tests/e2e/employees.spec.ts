@@ -21,10 +21,17 @@ test("set up alternates, machine rates, employees with work centers, PIN and pay
   await page.getByTestId("work-center-row").filter({ hasText: "$95.00" }).getByRole("link", { name: "Edit" }).click();
   const edit = formWith(page, "Save changes");
   await edit.getByLabel("Machine and overhead rate ($/h)").fill("40");
-  await edit.getByTestId("wc-alternates").getByLabel("Mill 2", { exact: true }).check();
   await edit.getByLabel(/^Automatically/).check();
   await edit.getByRole("button", { name: "Save changes" }).click();
-  await expect(page).toHaveURL(/\/work-centers$/);
+  await expect(edit.getByRole("status")).toHaveText("Saved.");
+  // Alternates are their own grid on the work center's page
+  const addAlt = page.getByTestId("add-wc-alternate");
+  await addAlt.getByLabel("Alternate machine").selectOption({ label: "Mill 2" });
+  await addAlt.getByRole("button", { name: "Add alternate" }).click();
+  await expect(page.getByTestId("wc-alternate-row")).toHaveCount(1);
+  await expect(page.getByTestId("wc-alternate-row")).toContainText("Mill 2");
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/work-center.png`, fullPage: true });
+  await page.goto("/work-centers");
   const millRow = page.getByTestId("work-center-row").filter({ hasText: "$95.00" });
   await expect(millRow).toContainText("Mill 2");
   await expect(millRow).toContainText("Automatically");

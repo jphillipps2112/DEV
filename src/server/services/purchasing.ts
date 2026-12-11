@@ -492,7 +492,7 @@ export async function getPurchaseOrder(ctx: Ctx, id: string) {
   const po = await tenantDb(ctx.companyId).purchaseOrder.findFirst({
     where: { id },
     include: {
-      supplier: true,
+      supplier: { include: { contacts: { where: { isPrimary: true }, select: { name: true, isPrimary: true } } } },
       lines: {
         orderBy: { sequence: "asc" },
         include: {

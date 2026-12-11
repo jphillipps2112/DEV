@@ -670,6 +670,29 @@ Online customers, invoices and items later.
   `defaultMarkup*`; `QuoteLine.markupPercent` and `Company.defaultMarkupPercent` are no longer used (drop in a later release).
   Maths in `services/quote-pricing.ts` (`worksheet`, hand-checked tests), logic in `services/quotes.ts`, screen
   `quotes/[id]/pricing-worksheet.tsx`. 298 logic + 54 browser tests.
+- **Setup screens + supplier contacts** (branch `record-screens-setup`, owner request: "continue to clean up and standardize our
+  record screens with the header and subheader formatting … company setup and workcenters … multiple contacts on suppliers").
+  **Work center page**: header card (name, picture, Deactivate/Reactivate, then its fields in a grid: name, description,
+  Standard rate, machine and overhead rate, standard labor cost, scheduling, moving to alternates; Save changes stays on the
+  page), then **Billing rates** (a grid: each rate's price typed in place, blank = Standard), **Alternates** (a grid: Remove on
+  each row, last row adds a machine) and **Hours available**. Adding a work center (list page) still asks for everything at
+  once. **Company settings**: header card with the logo and the company's details (the letterhead, "Save changes"), then
+  sections **Shop preferences** (time zone, WorkingMan footer), **Quote pricing defaults** and **Inventory valuation**, each saved
+  on its own. Billing rates, Shop calendar, Users and Pay classes pages use the same section headings. `RecordSection` takes
+  `card` (a white box for sections holding a form) and `hint`. **Supplier contacts**: suppliers have any number of contacts
+  (name, title, email, phone) in a grid like customer contacts: typed in place, "Make primary", Delete (the next one becomes
+  primary), last row adds one; the first contact is primary. New supplier still asks for a "Contact", which becomes the first
+  contact; the supplier header no longer has one. The suppliers list shows the primary contact; printed POs say "Attn:" the
+  primary contact. Table `SupplierContact`; `Supplier.contactName` is no longer used (drop in a later release). **Migration**:
+  each supplier's old contact became its primary contact with the supplier's phone and email (tested on a scratch database,
+  safe to run twice). New services `setWorkCenterRate`, `addWorkCenterAlternate`, `removeWorkCenterAlternate`,
+  `updateCompanyDetails`, `updateShopPreferences`, `updatePricingDefaults`, supplier contact functions in
+  `services/suppliers.ts`. 305 logic + 55 browser tests.
+- **Quote add buttons + part search (owner request 2026-12-11, after product class)**: under a quote's lines, two buttons
+  instead of the add row's type picker: **QUICK QUOTE** (a freeform item that isn't in the part master: number, description,
+  quantity, price) and **PART SEARCH** (a search window: type any part of the number, description or customer, filter by
+  customer / shop parts, type and product class, see revision, type, unit, cost and picture in the results, pick one to add).
+  "New part" stays as a link.
 - **Quotes vs engineering (owner 2026-12-11, "Quote copy + send back")**: a quote line holds its **own editable copy** of
   the part's routing, outside services and materials; editing it never changes the part master. A changed line shows
   "differs from part master". After a quote is won, **"Update part master from this quote"** makes a new **draft
@@ -709,7 +732,8 @@ Online customers, invoices and items later.
   partial receiving; (5e) issuing to jobs (by hand or backflush, recording the lot) and actual
   material cost on jobs.
 - Later clean-up: drop the unused `WorkCenterGroup` table and `WorkCenter.groupId` column (after the alternates
-  release is everywhere); drop `QuoteLine.markupPercent` and `Company.defaultMarkupPercent` (after the worksheet release).
+  release is everywhere); drop `QuoteLine.markupPercent` and `Company.defaultMarkupPercent` (after the worksheet release); drop `Supplier.contactName`
+  (after the supplier contacts release).
 - Not yet: overtime is not decided automatically (entries use the first pay class, Regular; Admin/Office correct
   it); no clock-in/out for the whole shift (time is per job step); Shop Floor can't receive POs; POs can't be
   voided after receiving; outside-service vendors are still text, not suppliers;
@@ -844,4 +868,5 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | Quote materials: only bought-in (purchased) material is listed, at every level; made components stay as steps/sub-jobs. A line's material cost is its list's total once the list has rows. Jobs from a quote take its materials; sub-jobs of assemblies keep the part master. Quote lines made before this keep their typed cost and BOM-based jobs. |
 | 2026-12-11 | Pricing worksheet (owner: calculator button per quote line, save updates the line; "establish a field for standard labor cost on the work centers"): method per line (Billing rate or Cost + markup), markup or margin typed per row, what-if quantities, nothing saved until Save; standard labor cost per work center, burden from the company %; cost rates copied onto quote steps when added. Built before product class (owner). |
 | 2026-12-11 | Quotes open with every section closed; the typed price sits next to the quantity (owner). |
+| 2026-12-11 | No separate setup vs run billing rate for now (owner); an optional setup rate per work center can come if a pilot asks. Setup screens (company, work centers) follow the record-screen layout; suppliers get several contacts, the primary one printed on POs. Product class next (owner). |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

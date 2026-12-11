@@ -22,7 +22,8 @@ test("admin sets up work centers with exact rates", async ({ browser }) => {
   const edit = formWith(page, "Save changes");
   await edit.getByLabel("Standard rate ($/h)").fill("1,200");
   await edit.getByRole("button", { name: "Save changes" }).click();
-  await expect(page).toHaveURL(/\/work-centers$/);
+  await expect(edit.getByRole("status")).toHaveText("Saved.");
+  await page.goto("/work-centers");
   await expect(page.getByTestId("work-center-row").filter({ hasText: "Haas VF-2" })).toContainText("$1,200.00");
 });
 

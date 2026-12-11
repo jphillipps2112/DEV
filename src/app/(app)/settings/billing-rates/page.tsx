@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { RecordSection } from "@/components/record-card";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { billingRateGrid, listBillingRates } from "@/server/services/billing-rates";
@@ -21,8 +22,7 @@ export default async function BillingRatesPage() {
         price for each name. A quote picks one rate for all its lines, and any line can pick a different one.
       </p>
 
-      <section className="max-w-3xl space-y-3">
-        <h2 className="text-lg font-semibold">Rate names</h2>
+      <RecordSection title="Rate names">
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
           <table className="w-full text-left text-sm">
             <tbody>
@@ -31,10 +31,9 @@ export default async function BillingRatesPage() {
           </table>
         </div>
         {isAdmin && <AddBillingRateForm />}
-      </section>
+      </RecordSection>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Prices per work center ($/h)</h2>
+      <RecordSection title="Prices per work center ($/h)">
         <p className="max-w-3xl text-sm text-slate-600">
           A blank price means that work center charges its {grid.rates[0]?.name ?? "Standard"} price for that rate.
           {isAdmin && " Change prices on each work center's page."}
@@ -67,7 +66,7 @@ export default async function BillingRatesPage() {
             </table>
           </div>
         )}
-      </section>
+      </RecordSection>
     </div>
   );
 }

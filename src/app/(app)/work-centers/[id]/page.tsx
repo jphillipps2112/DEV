@@ -6,9 +6,10 @@ import { requireAuth } from "@/server/auth/current";
 import { getWorkCenter, listWorkCenters } from "@/server/services/work-centers";
 import { listBillingRates, workCenterRates } from "@/server/services/billing-rates";
 import { UserFacingError } from "@/server/services/errors";
-import { NoAccess, PageHeader } from "@/components/ui";
+import { Badge, NoAccess, PageHeader } from "@/components/ui";
 import { WorkCenterForm } from "../work-center-form";
-import { updateWorkCenterAction } from "../actions";
+import { setWorkCenterActiveAction, updateWorkCenterAction } from "../actions";
+import { AlternatesGrid, BillingRatesGrid } from "./grids";
 import { availability, getWorkCenterCalendar } from "@/server/services/calendar";
 import { todayIn } from "@/lib/dates";
 import { ActionButton } from "@/components/action-button";
@@ -18,7 +19,7 @@ import {
   removeWorkCenterDayAction, setWorkCenterDaysAction, setWorkCenterWeekAction, useShopWeekAction,
 } from "../../settings/calendar/actions";
 
-export const metadata = { title: "Edit work center — WorkingMan ERP" };
+export const metadata = { title: "Work center — WorkingMan ERP" };
 
 export default async function EditWorkCenterPage({ params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAuth();
@@ -32,7 +33,7 @@ export default async function EditWorkCenterPage({ params }: { params: Promise<{
     throw e;
   }
   const listed = new Set(w.alternates.map((a) => a.id));
-  const others = (await listWorkCenters(auth, { includeInactive: true })).filter((x) => x.id !== id && (x.active || listed.has(x.id)));
+  const choices = (await listWorkCenters(auth)).filter((x) => x.id !== id && !listed.has(x.id)).map((x) => ({ id: x.id, name: x.name }));
   const picture = await imageFor(auth, "WORK_CENTER", id);
   const today = todayIn(auth.timeZone);
   const [cal, next, rates, names] = await Promise.all([
@@ -46,14 +47,29 @@ export default async function EditWorkCenterPage({ params }: { params: Promise<{
     <div className="space-y-6">
       <Link href="/work-centers" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Work centers</Link>
       <RecordHeaderCard>
-      <PageHeader title={w.name} picture={<RecordPicture image={picture} alt={`${w.name} photo`} edit={canEditImage(auth, "WORK_CENTER") ? { kind: "work-centers", recordId: id, path: `/work-centers/${id}` } : undefined} />} />
-      <div className="max-w-md">
-        <WorkCenterForm action={updateWorkCenterAction.bind(null, id)} values={w} others={others} standardName={standardName} rates={rates} submitLabel="Save changes" />
-      </div>
+        <PageHeader
+          title={w.name}
+          picture={<RecordPicture image={picture} alt={`${w.name} photo`} edit={canEditImage(auth, "WORK_CENTER") ? { kind: "work-centers", recordId: id, path: `/work-centers/${id}` } : undefined} />}
+          actions={
+            <form action={setWorkCenterActiveAction.bind(null, id, !w.active)} className="flex items-center gap-3">
+              {!w.active && <Badge tone="amber">Inactive</Badge>}
+              <button className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-100">{w.active ? "Deactivate" : "Reactivate"}</button>
+            </form>
+          }
+        />
+        <WorkCenterForm action={updateWorkCenterAction.bind(null, id)} values={w} standardName={standardName} submitLabel="Save changes" />
       </RecordHeaderCard>
 
-      <RecordSection title="Hours available" testId="wc-calendar">
-        <div className="max-w-5xl space-y-3">
+      <RecordSection title="Billing rates" hint="What this machine charges per hour at each billing rate a quote can pick. Blank = the Standard price.">
+        <BillingRatesGrid workCenterId={id} standardName={standardName} standardRate={w.hourlyRate} rates={rates} />
+      </RecordSection>
+
+      <RecordSection title="Alternates" hint="Machines that can take this one's work when a job step is moved.">
+        <AlternatesGrid workCenterId={id} alternates={w.alternates} choices={choices} />
+      </RecordSection>
+
+      <RecordSection title="Hours available" testId="wc-calendar" card>
+        <div className="space-y-3">
         {w.scheduling === "INFINITE" && (
           <p className="text-sm text-slate-600">This work center is infinite, so scheduling won&apos;t limit it to these hours.</p>
         )}

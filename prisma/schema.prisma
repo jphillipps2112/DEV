@@ -52,6 +52,7 @@ model Company {
   sessions             Session[]
   customers            Customer[]
   customerLocations    CustomerLocation[]
+  supplierContacts     SupplierContact[]
   contacts             Contact[]
   workCenters          WorkCenter[]
   parts                Part[]
@@ -1201,7 +1202,7 @@ model Supplier {
   id           String       @id @default(cuid())
   companyId    String
   name         String
-  contactName  String?
+  contactName  String? // NO LONGER USED (replaced by SupplierContact 2026-12-11); drop in a later release
   phone        String?
   email        String?
   website      String?
@@ -1217,11 +1218,33 @@ model Supplier {
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
 
-  company        Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company        Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
   purchaseOrders PurchaseOrder[]
+  contacts       SupplierContact[]
 
   @@unique([companyId, name])
   @@unique([companyId, id])
+}
+
+/// A person at a supplier (salesperson, accounts, shipping…). Replaces Supplier.contactName, which is no longer used
+/// (kept until a later release). The primary contact is printed on purchase orders.
+model SupplierContact {
+  id         String   @id @default(cuid())
+  companyId  String
+  supplierId String
+  name       String
+  title      String?
+  email      String?
+  phone      String?
+  isPrimary  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  supplier Supplier @relation(fields: [companyId, supplierId], references: [companyId, id], onDelete: Cascade)
+
+  @@unique([companyId, id])
+  @@index([companyId, supplierId])
 }
 
 enum PurchaseOrderStatus {
