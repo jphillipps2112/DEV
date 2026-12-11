@@ -44,12 +44,29 @@ test("check stock & pull: bar from stock by lot and bin, screws to purchasing, p
     await searchAndAdd(page, num, { within: page.getByTestId("material-add"), qty: per });
     await expect(visible(page, "job-material-row").filter({ hasText: num })).toHaveCount(1);
   }
+  // Adding them checked stock: the bar is reserved for the job, the screws (none in stock) went to Purchasing.
+  await expect(visible(page, "job-material-row").first().getByTestId("material-reserved")).toContainText("Reserved: 60 in");
+
+  const jobUrl = page.url();
+  await page.goto(jobUrl.replace(/\/jobs\/.*$/, "") + "/parts");
+  await page.getByRole("link", { name: /BAR-7/ }).first().click();
+  await expect(visible(page, "reserved")).toContainText("60 in");
+  await expect(visible(page, "available")).toContainText("40 in");
+  await page.goto(jobUrl);
+
+  // The pull ticket shows where the reserved bar sits before it is pulled.
+  const before = await page.getByRole("link", { name: "Pull ticket" }).getAttribute("href");
+  await page.goto(before!);
+  await expect(page.getByTestId("pull-ticket-reserved").first()).toContainText("60 in reserved, to pull:");
+  await expect(page.getByTestId("pull-ticket-reserved").first()).toContainText("60 in · lot HEAT 5 · bin Rack 1");
+  await page.goto(jobUrl);
 
   await page.getByRole("link", { name: "Check stock & pull material" }).click();
   const rows = visible(page, "pull-row");
   await expect(rows).toHaveCount(2);
+  await expect(rows.first().getByTestId("pull-reserved")).toHaveText("60");
   await expect(rows.first()).toContainText("60 in · lot HEAT 5 · bin Rack 1");
-  await expect(rows.nth(1).getByLabel(/^What to do with/)).toHaveValue("BUY"); // none in stock
+  await expect(rows.nth(1)).toContainText("Nothing more needed"); // already requested
   await page.getByRole("button", { name: "Pull material" }).click();
 
   await expect(visible(page, "pulled-note")).toBeVisible();
