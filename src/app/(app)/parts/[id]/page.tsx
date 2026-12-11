@@ -59,7 +59,7 @@ async function NextStep({
         <p className="text-sm">
           {already
             ? `${partLabel(part)} is on ${quoteNumberLabel(quote.number)}.`
-            : `Set up the routing and bill of materials below, then add ${partLabel(part)} to ${quoteNumberLabel(quote.number)}. Its routing and material cost are copied in.`}
+            : `Set up the routing and bill of materials below, then add ${partLabel(part)} to ${quoteNumberLabel(quote.number)}. Its routing and materials are copied in.`}
         </p>
         {already ? (
           <Link href={`/quotes/${quote.id}`} className="rounded-md bg-safety px-3 py-1.5 text-sm text-charcoal hover:bg-safety-dark">

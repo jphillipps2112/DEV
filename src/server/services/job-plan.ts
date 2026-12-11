@@ -37,7 +37,7 @@ export type PlanStep = {
 };
 
 export type PlanMaterial = {
-  partId: string;
+  partId: string | null; // null = typed in (e.g. on the quote)
   description: string;
   quantityPer: Prisma.Decimal; // per piece of the job it is on
   unit: string;
