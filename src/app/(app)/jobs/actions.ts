@@ -9,6 +9,7 @@ import * as jobs from "@/server/services/jobs";
 import { saveJobAsPart } from "@/server/services/save-as-part";
 import { issueToJob, returnFromJob } from "@/server/services/job-stock";
 import { createRequirement } from "@/server/services/requirements";
+import { pullMaterials } from "@/server/services/job-pull";
 import { UserFacingError } from "@/server/services/errors";
 import { fieldErrors } from "@/server/services/validation";
 import type { FormState } from "@/components/form";
@@ -123,4 +124,24 @@ export async function buyForJobAction(jobId: string, materialId: string, _p: For
   const r = await change(jobId, (a) => createRequirement(a, materialId, form(fd)), "Sent to purchasing.");
   revalidatePath("/purchasing/requirements");
   return r;
+}
+
+export async function pullMaterialsAction(jobId: string, _p: FormState, fd: FormData): Promise<FormState> {
+  const auth = await requireAuth();
+  const choices = fd.getAll("materialId").map((id) => ({
+    materialId: String(id),
+    action: String(fd.get(`action_${id}`) ?? "LEAVE") as "TAKE" | "BUY" | "LEAVE",
+    quantity: String(fd.get(`qty_${id}`) ?? ""),
+  }));
+  try {
+    await pullMaterials(auth, jobId, choices);
+  } catch (e) {
+    const k = known(e);
+    if (k) return k.fields ? { error: `Check the quantities: ${Object.values(k.fields)[0]}` } : k;
+    throw e;
+  }
+  revalidatePath(`/jobs/${jobId}`);
+  revalidatePath("/inventory");
+  revalidatePath("/purchasing/requirements");
+  redirect(`/jobs/${jobId}?pulled=1`);
 }

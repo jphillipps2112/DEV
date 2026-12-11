@@ -28,7 +28,7 @@ export function ReceiveStockForm({ partId, stockUnit, buyUnit, factor }: { partI
         <Field label={`Cost per ${unit} ($)`} name="unitCost" inputMode="decimal" error={err("unitCost")} />
         <Field label="Lot / heat number" name="lotNumber" error={err("lotNumber")} />
         <Field label="Cert note" name="certNote" placeholder="e.g. MTR on file" error={err("certNote")} />
-        <Field label="Location" name="location" placeholder="e.g. Rack 3" error={err("location")} />
+        <Field label="Bin / location" name="location" placeholder="e.g. Rack 3" error={err("location")} />
         <Field label="Note" name="note" error={err("note")} />
       </div>
       <div className="w-40"><SubmitButton pending={pending}>Receive</SubmitButton></div>
