@@ -327,6 +327,12 @@ Online customers, invoices and items later.
   date (tested on a scratch database). Tables `SalesOrder`, `SalesOrderLine`, `Job.salesOrderLineId`;
   logic in `services/sales-orders.ts` (+ `sales-order-core.ts`). Shipping still ships jobs (shipping by
   order line is the next step). 194 logic + 38 browser tests.
+- **Move a step to an alternate** (branch `move-to-alternate`, on the test site; owner's example: a
+  turning step moves Lathe 1 → Lathe 2, both in group "Turning", but never to Vertical Mill). Job page
+  step rows (Admin + Office, steps not done) have "Move to…" listing only the other active machines in
+  the step's group; the server refuses anything else ("Vertical Mill is not an alternate for Lathe 1…"),
+  machines with no group, inactive machines and finished steps. The step's planned rate becomes the new
+  machine's rate. `moveJobOperation` in `services/jobs.ts`. 197 logic + 39 browser tests.
 - **Piece 5 plan (owner answers 2026-12-11)**, each to the test site when done: (5a) the
   customer shortcuts above; (5b) BOM lines linked to the routing step that uses them, and a
   per-part choice: issue by hand or backflush (use up automatically when that step completes);
@@ -409,4 +415,5 @@ Online customers, invoices and items later.
 | 2026-12-11 | Material bought on a PO for a job is charged to the job at the price paid (not the average). Backflush takes what's on hand and shows any shortfall instead of stopping the operator. Anyone in the company can issue/return material. |
 | 2026-12-11 | Labor costing: employees are separate from logins and sign in at a shared shop tablet with badge number + PIN; only Admins see pay rates; work centers keep the all-in rate for quotes and gain a machine + overhead rate for actual cost (actual = hours × pay × pay-class multiplier × (1 + burden) + hours × machine rate). Pay classes are multipliers (Regular ×1, Overtime ×1.5, Double time ×2 to start). Alternates are work center groups, not machine-to-machine pairs. Employees list which work centers they may run. |
 | 2026-12-11 | Sales orders sit above jobs: a customer's PO is a sales order with lines; lines are released to one or more jobs. Won quotes become sales orders (jobs optional at the same time); New job is a shortcut that writes a one-line order. Late is measured against the promise date. Existing jobs get orders by customer + PO. Shipping by order line comes next; then time tracking. |
+| 2026-12-11 | A job step may only move to an alternate work center (same group); the planned rate follows the machine. The scheduling board will use the same rule. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

@@ -772,6 +772,32 @@ export async function addJobOperation(
   });
 }
 
+/**
+ * Moves a step to an alternate work center: one in the same group (e.g. Lathe 1 → Lathe 2 in
+ * "Turning"). Any other machine is refused. The step's planned rate becomes the new machine's rate.
+ * Finished steps stay where they were done.
+ */
+export async function moveJobOperation(ctx: Ctx, operationId: string, workCenterId: string) {
+  requireRole(ctx, ...CAN_MANAGE);
+  const t = tenantDb(ctx.companyId);
+  const op = await t.jobOperation.findFirst({ where: { id: operationId }, include: { workCenter: { include: { group: true } } } });
+  if (!op) throw new UserFacingError("Step not found.");
+  await getOpenJob(ctx, op.jobId);
+  if (op.kind !== "WORK_CENTER" || !op.workCenter) throw new UserFacingError("Only in-house steps can move to another work center.");
+  if (op.status === "DONE") throw new UserFacingError("This step is done, so it stays on the machine it was done on.");
+  const target = await t.workCenter.findFirst({ where: { id: workCenterId } });
+  if (!target) throw new UserFacingError("Choose a work center from the list.");
+  if (target.id === op.workCenter.id) throw new UserFacingError(`This step is already on ${target.name}.`);
+  if (!target.active) throw new UserFacingError(`${target.name} is inactive.`);
+  const from = op.workCenter;
+  if (!from.groupId)
+    throw new UserFacingError(`${from.name} has no alternates. Put it in a group with its alternates on the Work centers page first.`);
+  if (target.groupId !== from.groupId)
+    throw new UserFacingError(`${target.name} is not an alternate for ${from.name}. This step can only move to another machine in ${from.group!.name}.`);
+  await t.jobOperation.update({ where: { id: operationId }, data: { workCenterId: target.id, hourlyRate: target.hourlyRate } });
+  return { from: from.name, to: target.name };
+}
+
 export async function removeJobOperation(ctx: Ctx, operationId: string) {
   requireRole(ctx, ...CAN_MANAGE);
   const op = await tenantDb(ctx.companyId).jobOperation.findFirst({
