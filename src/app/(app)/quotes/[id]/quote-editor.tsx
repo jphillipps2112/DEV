@@ -7,6 +7,7 @@ import type { QuoteStatus } from "@/generated/prisma/client";
 import { formatMoney, priceText } from "@/lib/money";
 import type { QuoteLineView } from "@/server/services/quotes";
 import { FreeformLineTools } from "./add-line";
+import { PricingWorksheetButton } from "./pricing-worksheet";
 import { LineCharges } from "@/components/line-charges";
 import { StepAddCells } from "@/components/step-add-cells";
 import { AddInput, AddRow, AddSelect, CellInput, CellSelect, EditableRow, GridSection, LineGrid } from "@/components/line-grid";
@@ -40,11 +41,11 @@ export function StatusButtons({ quoteId, changes }: { quoteId: string; changes: 
 // ---------- the lines grid ----------
 
 export const QUOTE_LINE_COLUMNS = [
-  { label: "#" }, { label: "Item" }, { label: "Billing rate" }, { label: "Material $/pc", right: true }, { label: "Markup %", right: true },
+  { label: "#" }, { label: "Item" }, { label: "Billing rate" }, { label: "Material $/pc", right: true }, { label: "Pricing" },
   { label: "Steps" }, { label: "Prices" }, { label: "Charges", right: true }, { label: "" },
 ];
 
-/** One quote line: a grid row (rate, material, markup) with its steps, services, quantities and charges underneath. */
+/** One quote line: a grid row (rate, material, pricing worksheet button) with its steps, services, quantities and charges underneath. */
 export function QuoteLineRow({
   quoteId, line, number, workCenters, editable, rates, quoteRateName, chargeOptions, note, materialParts,
 }: {
@@ -116,10 +117,17 @@ export function QuoteLineRow({
               ? <CellInput label="Material cost per piece ($)" name="materialCostPerPiece" inputMode="decimal" defaultValue={line.materialCostPerPiece} className="w-24 text-right" />
               : formatMoney(line.materialCostPerPiece)}
           </td>
-          <td className="px-2 py-1.5 text-right">
-            {editable
-              ? <CellInput label="Markup %" name="markupPercent" inputMode="decimal" defaultValue={line.markupPercent} className="w-20 text-right" />
-              : `${line.markupPercent}%`}
+          <td className="px-2 py-1.5" data-testid="line-pricing">
+            <PricingWorksheetButton
+              quoteId={quoteId}
+              lineId={line.id}
+              number={number}
+              lineLabel={`Line ${number} · ${label}${line.part.description ? ` · ${line.part.description}` : ""}`}
+              editable={editable}
+              rateName={line.billingRate?.name ?? quoteRateName}
+              pricingMethod={line.pricingMethod}
+              markups={line.markups}
+            />
           </td>
           <td className="px-2 py-1.5 text-xs text-slate-700">
             {line.operations.length} in-house{line.outside.length > 0 ? ` · ${line.outside.length} outside` : ""}
@@ -327,13 +335,14 @@ function MaterialAddCells({ formId, parts }: { formId: string; parts: MaterialPa
 
 function Pricing({ quoteId, line, editable }: { quoteId: string; line: QuoteLineView; editable: boolean }) {
   const columns = [
-    { label: "Qty" }, { label: "Material", right: true }, { label: "Setup", right: true }, { label: "Run", right: true }, { label: "Outside", right: true },
-    { label: "Cost", right: true }, { label: "Unit price", right: true }, { label: "Total", right: true }, { label: "Margin", right: true },
-    { label: "Price override ($)", right: true }, { label: "" },
+    { label: "Qty" }, { label: "Your price ($)" }, { label: "Material", right: true }, { label: "Setup", right: true }, { label: "Run", right: true },
+    { label: "Outside", right: true }, { label: "Cost", right: true }, { label: "Unit price", right: true }, { label: "Total", right: true },
+    { label: "Margin", right: true }, { label: "" },
   ];
   const r = "px-2 py-1.5 text-right tabular-nums";
   return (
-    <GridSection title="Quantities & pricing" testId="pricing-section"
+    // Closed like the other sections, except on a line that still needs its quantities and prices.
+    <GridSection title="Quantities & pricing" testId="pricing-section" defaultOpen={editable && line.quantities.length === 0 ? true : undefined}
       summary={line.quantities.length === 0 ? "no quantities yet" : line.quantities.map((q) => `${q.quantity.toLocaleString("en-US")} @ ${formatMoney(q.price.unitPrice)}`).join(" · ")}>
       <LineGrid columns={columns}>
         {line.quantities.length === 0 && !editable && (
@@ -349,6 +358,11 @@ function Pricing({ quoteId, line, editable }: { quoteId: string; line: QuoteLine
             cells={
               <>
                 <td className="px-2 py-1.5 font-medium tabular-nums">{q.quantity.toLocaleString("en-US")}</td>
+                <td className="px-2 py-1.5 tabular-nums">
+                  {editable
+                    ? <CellInput label={`Price override for quantity ${q.quantity}`} name="unitPriceOverride" inputMode="decimal" placeholder={line.freeform ? "type the price" : "auto"} defaultValue={q.unitPriceOverride ?? ""} className="w-28 text-right" />
+                    : (q.unitPriceOverride ? formatMoney(q.unitPriceOverride) : "—")}
+                </td>
                 <td className={r}>{formatMoney(q.price.material)}</td>
                 <td className={r}>{formatMoney(q.price.setup)}</td>
                 <td className={r}>{formatMoney(q.price.run)}</td>
@@ -362,11 +376,6 @@ function Pricing({ quoteId, line, editable }: { quoteId: string; line: QuoteLine
                 <td className={`${r} ${q.price.marginPercent && Number(q.price.marginPercent) < 0 ? "text-red-700" : ""}`}>
                   {q.price.marginPercent === null ? "—" : `${q.price.marginPercent}%`}
                 </td>
-                <td className={r}>
-                  {editable
-                    ? <CellInput label={`Price override for quantity ${q.quantity}`} name="unitPriceOverride" inputMode="decimal" placeholder="auto" defaultValue={q.unitPriceOverride ?? ""} className="w-24 text-right" />
-                    : (q.unitPriceOverride ? formatMoney(q.unitPriceOverride) : "—")}
-                </td>
               </>
             }
           />
@@ -376,14 +385,18 @@ function Pricing({ quoteId, line, editable }: { quoteId: string; line: QuoteLine
             action={addQuantityAction.bind(null, quoteId, line.id)}
             button="Add quantity"
             testId="add-quantity"
-            note={line.quantities.length === 0 ? "Add the quantities the customer asked for to see prices." : undefined}
+            note={line.quantities.length === 0
+              ? (line.freeform
+                ? "Type each quantity the customer asked for and your price for it."
+                : "Add the quantities the customer asked for to see prices. Type a price only to override the worked-out one.")
+              : undefined}
             cells={() => (
               <>
                 <td className="px-2 py-1.5"><AddInput label="Add quantity" name="quantity" inputMode="numeric" placeholder="e.g. 25" className="w-24" /></td>
-                <td colSpan={8} />
                 <td className="px-2 py-1.5">
-                  <AddInput label="Unit price ($)" name="unitPriceOverride" inputMode="decimal" placeholder={line.freeform ? "type the price" : "auto"} className="w-24 text-right" />
+                  <AddInput label="Unit price ($)" name="unitPriceOverride" inputMode="decimal" placeholder={line.freeform ? "type the price" : "blank = worked out"} className="w-28 text-right" />
                 </td>
+                <td colSpan={8} />
               </>
             )}
           />

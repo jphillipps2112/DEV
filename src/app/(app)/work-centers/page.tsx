@@ -44,13 +44,14 @@ export default async function WorkCentersPage() {
             { key: "scheduling", label: "Scheduling" },
             { key: "rate", label: `${standardName} rate`, kind: "money" },
             { key: "machine", label: "Machine + overhead", kind: "money" },
+            { key: "labor", label: "Std labor cost", kind: "money" },
             { key: "state", label: "Status" },
             ...(isAdmin ? [{ key: "actions", label: "", plain: true }] : []),
           ]}
           rows={centers.map((w) => ({
             id: w.id,
             testId: "work-center-row",
-            values: { pic: null, name: w.name, description: w.description ?? null, alternates: w.alternates.filter((a) => a.active).map((a) => a.name).join(", ") || null, reassign: w.reassignMode === "AUTOMATIC" ? "Automatically" : "By hand", scheduling: w.scheduling === "FINITE" ? "Finite" : "Infinite", rate: w.hourlyRate, machine: w.machineRate ?? null, state: w.active ? "Active" : "Inactive", actions: null },
+            values: { pic: null, name: w.name, description: w.description ?? null, alternates: w.alternates.filter((a) => a.active).map((a) => a.name).join(", ") || null, reassign: w.reassignMode === "AUTOMATIC" ? "Automatically" : "By hand", scheduling: w.scheduling === "FINITE" ? "Finite" : "Infinite", rate: w.hourlyRate, machine: w.machineRate ?? null, labor: w.laborCostRate ?? null, state: w.active ? "Active" : "Inactive", actions: null },
             cells: {
               pic: pictures.get(w.id) ? <RecordPicture image={pictures.get(w.id)!} alt={`${w.name} photo`} size="xs" /> : null,
               name: (
@@ -60,6 +61,7 @@ export default async function WorkCentersPage() {
                 </span>
               ),
               machine: w.machineRate ? formatMoney(w.machineRate) : "—",
+              labor: w.laborCostRate ? formatMoney(w.laborCostRate) : "—",
               actions: (
                 <div className="flex justify-end gap-2">
                   <Link href={`/work-centers/${w.id}`} className="rounded-md px-2 py-1 text-charcoal underline decoration-steel/50 underline-offset-2 hover:bg-safety/20">Edit</Link>

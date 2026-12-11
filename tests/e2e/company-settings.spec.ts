@@ -24,7 +24,8 @@ test("admin fills in company settings; letterhead and WorkingMan footer appear o
   await form.getByLabel("Postal code").fill("45402");
   await form.getByLabel("Phone").fill("937-555-0100");
   await form.getByLabel("Time zone").selectOption({ label: "Central (Chicago, Dallas)" });
-  await form.getByLabel("Default markup on new quotes (%)").fill("30");
+  await form.getByLabel("Pricing method").selectOption("COST_PLUS");
+  await form.getByLabel("Markup on Material (%)").fill("30");
   await expect(form.getByLabel("Show the WorkingMan Shop footer on printed forms")).toBeChecked();
   await form.getByRole("button", { name: "Save settings" }).click();
   await expect(form.getByRole("status")).toHaveText("Saved.");

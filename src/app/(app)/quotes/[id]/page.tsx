@@ -220,7 +220,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
       )}
 
       {/* Lines */}
-      <SectionsProvider>
+      <SectionsProvider defaultOpen={false}>
       <section className="space-y-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-semibold">Lines</h2>

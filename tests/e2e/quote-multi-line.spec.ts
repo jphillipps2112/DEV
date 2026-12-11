@@ -27,7 +27,7 @@ test("one quote with several lines: each priced on its own, printed together, an
   await expect(lines).toHaveCount(3);
 
   // Price each line separately: material + 25% markup, or a typed price
-  for (const [i, material] of [[0, "10"], [1, "4"]] as const) await setQuoteLineCosts(lines.nth(i), { material, markup: "25" });
+  for (const [i, material] of [[0, "10"], [1, "4"]] as const) await setQuoteLineCosts(lines.nth(i), { material });
   for (const [i, qty, price] of [[0, "10", ""], [0, "50", ""], [1, "20", ""], [2, "50", "12.50"]] as const) {
     await addQuoteQuantity(lines.nth(i), qty, price);
   }

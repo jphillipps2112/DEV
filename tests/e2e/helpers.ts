@@ -88,6 +88,7 @@ export async function addPartToQuote(page: Page, label: string | RegExp, { copy 
   if (!copy) await add.getByLabel("Copy the part’s routing and materials").uncheck();
   await add.getByRole("button", { name: "Add line" }).click();
   await expect(lines).toHaveCount(before + 1);
+  await openAllSections(page);
   return lines.nth(before);
 }
 
@@ -101,7 +102,13 @@ export async function addQuickQuoteLine(page: Page, description: string, number 
   await add.getByLabel("What is being made").fill(description);
   await add.getByRole("button", { name: "Add line" }).click();
   await expect(lines).toHaveCount(before + 1);
+  await openAllSections(page);
   return lines.nth(before);
+}
+
+/** Quote sections start closed; open them all (lines added afterwards open too). */
+export async function openAllSections(page: Page) {
+  await page.getByRole("button", { name: "Open all sections" }).click();
 }
 
 /** A quote line's own row in the grid (not its steps and pricing underneath). */
@@ -110,11 +117,11 @@ export const lineRow = (line: Locator) => line.locator(":scope > tr").first();
 /** The status (Saved. / error) of a quote line's own row. */
 export const lineRowStatus = (line: Locator) => line.locator(":scope > tr").first().locator("td").last();
 
-/** Types a line's material cost and/or markup into the grid and waits for the save. */
-export async function setQuoteLineCosts(line: Locator, { material, markup }: { material?: string; markup?: string }) {
-  if (material !== undefined) await line.getByLabel("Material cost per piece ($)").first().fill(material);
-  if (markup !== undefined) await line.getByLabel("Markup %").first().fill(markup);
-  await (markup !== undefined ? line.getByLabel("Markup %") : line.getByLabel("Material cost per piece ($)")).first().press("Enter");
+/** Types a line's material cost into the grid and waits for the save (markups are on the pricing worksheet). */
+export async function setQuoteLineCosts(line: Locator, { material }: { material: string }) {
+  const box = line.getByLabel("Material cost per piece ($)").first();
+  await box.fill(material);
+  await box.press("Enter");
   await expect(lineRowStatus(line)).toContainText("Saved.");
 }
 

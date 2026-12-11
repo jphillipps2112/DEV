@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import {addQuickQuoteLine, addQuoteQuantity, formWith, lineRow, setUpShop, signUpCompany } from "./helpers";
+import { addQuickQuoteLine, addQuoteQuantity, formWith, lineRow, openAllSections, setUpShop, signUpCompany } from "./helpers";
 
 const visible = (page: Page, id: string) => page.getByTestId(id).filter({ visible: true });
 
@@ -81,6 +81,7 @@ test("new part from a quote: set up its routing, add it, and the routing comes a
   const line = page.getByTestId("quote-line");
   await expect(line).toHaveCount(1);
   await expect(lineRow(line)).toContainText("NEW-5");
+  await openAllSections(page); // a quote opens with its sections closed
   await expect(line.getByTestId("operation-row")).toHaveCount(1);
   await expect(line.getByTestId("operation-row")).toContainText("Mill");
 });

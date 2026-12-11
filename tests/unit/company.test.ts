@@ -18,14 +18,15 @@ const SVG = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><s
 const settings = (over: Record<string, string> = {}) => ({
   name: "Dayton Precision", addressLine1: "12 Shop Rd", city: "Dayton", state: "OH", postalCode: "45402",
   phone: "937-555-0100", email: "Office@DaytonPrecision.com", website: "daytonprecision.com",
-  timeZone: "America/Chicago", defaultMarkupPercent: "30", showWorkingManFooter: "on", ...over,
+  timeZone: "America/Chicago", showWorkingManFooter: "on",
+  defaultPricingMethod: "BILLING_RATE", defaultMarkupInHouse: "30", defaultMarkupLabor: "30", defaultMarkupBurden: "30", defaultMarkupMachine: "30", defaultMarkupMaterial: "30", defaultMarkupOutside: "30", ...over,
 }) as Parameters<typeof updateCompanySettings>[1];
 
 describe("company settings", () => {
   it("starts with sensible defaults: footer on, 25% markup, Eastern time", async () => {
     const ctx = await makeCompany("Acme");
     expect(await getCompanySettings(ctx)).toMatchObject({
-      showWorkingManFooter: true, defaultMarkupPercent: "25", timeZone: "America/New_York", hasLogo: false,
+      showWorkingManFooter: true, defaultPricingMethod: "BILLING_RATE", defaultMarkupMaterial: "25", timeZone: "America/New_York", hasLogo: false,
     });
   });
 
@@ -43,14 +44,16 @@ describe("company settings", () => {
     expect((await getLetterhead(ctx)).showWorkingManFooter).toBe(false);
   });
 
-  it("new quote lines start with the company's default markup", async () => {
+  it("new quote lines start with the company's pricing method, markups and labor burden", async () => {
     const ctx = await makeCompany("Acme");
-    await updateCompanySettings(ctx, settings({ defaultMarkupPercent: "32.5" }));
+    await updateCompanySettings(ctx, settings({ defaultPricingMethod: "COST_PLUS", defaultMarkupLabor: "32.5", defaultMarkupOutside: "12.25" }));
+    await db.company.update({ where: { id: ctx.companyId }, data: { laborBurdenPercent: "18" } });
     const customer = await createCustomer(ctx, { name: "C", paymentTerms: "NET_30" });
     const part = await createPart(ctx, { customerId: customer.id, partNumber: "P1", description: "Part" });
     const quote = await createQuote(ctx, customer.id);
     const line = await addLine(ctx, quote.id, part.id);
-    expect(line.markupPercent.toString()).toBe("32.5");
+    expect([line.pricingMethod, line.markupLabor.toString(), line.markupOutside.toString(), line.markupMaterial.toString(), line.burdenPercent.toString()])
+      .toEqual(["COST_PLUS", "32.5", "12.25", "30", "18"]);
   });
 
   it("refuses bad input", async () => {
@@ -58,7 +61,7 @@ describe("company settings", () => {
     await expect(updateCompanySettings(ctx, settings({ name: " " }))).rejects.toThrow();
     await expect(updateCompanySettings(ctx, settings({ timeZone: "Mars/Olympus" }))).rejects.toThrow();
     await expect(updateCompanySettings(ctx, settings({ email: "not-an-email" }))).rejects.toThrow();
-    await expect(updateCompanySettings(ctx, settings({ defaultMarkupPercent: "abc" }))).rejects.toThrow();
+    await expect(updateCompanySettings(ctx, settings({ defaultMarkupLabor: "abc" }))).rejects.toThrow();
   });
 
   it("accepts PNG/JPEG logos and refuses SVG, fakes and large files", async () => {

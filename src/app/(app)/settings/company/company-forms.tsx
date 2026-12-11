@@ -7,9 +7,21 @@ import { removeLogoAction, saveCompanySettingsAction, uploadLogoAction } from ".
 
 type Values = {
   name: string; addressLine1: string; addressLine2: string; city: string; state: string; postalCode: string;
-  country: string; phone: string; email: string; website: string; timeZone: string; defaultMarkupPercent: string;
+  country: string; phone: string; email: string; website: string; timeZone: string;
   showWorkingManFooter: boolean;
+  defaultPricingMethod: "BILLING_RATE" | "COST_PLUS";
+  defaultMarkupInHouse: string; defaultMarkupLabor: string; defaultMarkupBurden: string; defaultMarkupMachine: string;
+  defaultMarkupMaterial: string; defaultMarkupOutside: string;
 };
+
+const MARKUP_DEFAULTS = [
+  ["defaultMarkupInHouse", "In-house work at the billing rate (Billing rate method)"],
+  ["defaultMarkupLabor", "Labor (Cost + markup)"],
+  ["defaultMarkupBurden", "Burden (Cost + markup)"],
+  ["defaultMarkupMachine", "Machine and overhead (Cost + markup)"],
+  ["defaultMarkupMaterial", "Material"],
+  ["defaultMarkupOutside", "Outside services"],
+] as const;
 
 export function CompanySettingsForm({
   values, timeZones, footerPreview,
@@ -42,9 +54,32 @@ export function CompanySettingsForm({
         <h2 className="text-lg font-semibold">Shop preferences</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <SelectField label="Time zone" name="timeZone" defaultValue={values.timeZone} options={timeZones} error={err("timeZone")} />
-          <Field label="Default markup on new quotes (%)" name="defaultMarkupPercent" inputMode="decimal" defaultValue={values.defaultMarkupPercent} error={err("defaultMarkupPercent")} />
         </div>
         <p className="text-sm text-steel">The time zone decides when a job counts as late and what “this month” means on the dashboard.</p>
+      </section>
+
+      <section className="space-y-3" data-testid="pricing-defaults">
+        <h2 className="text-lg font-semibold">Quote pricing defaults</h2>
+        <p className="text-sm text-steel">
+          New quote lines start with these; each line&apos;s pricing worksheet (the calculator on the quote) can change them.
+          Markup is added on cost: 25% markup on $100 is $125 (a 20% margin).
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <SelectField
+            label="Pricing method"
+            name="defaultPricingMethod"
+            defaultValue={values.defaultPricingMethod}
+            options={[
+              { value: "BILLING_RATE", label: "Billing rate: in-house work at the work center's billing rate" },
+              { value: "COST_PLUS", label: "Cost + markup: labor, burden and machine cost plus markup" },
+            ]}
+            error={err("defaultPricingMethod")}
+          />
+          <div />
+          {MARKUP_DEFAULTS.map(([name, label]) => (
+            <Field key={name} label={`Markup on ${label} (%)`} name={name} inputMode="decimal" defaultValue={values[name]} error={err(name)} />
+          ))}
+        </div>
       </section>
 
       <section className="space-y-2 rounded-lg border-2 border-safety bg-white p-4">

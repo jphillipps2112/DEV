@@ -644,6 +644,32 @@ Online customers, invoices and items later.
   contact, the first contact becomes the primary one), **suppliers** (header card; purchase orders as a grid), **work
   centers** and **employees** (header card around their details; work centers keep their Hours available section). Titles
   no longer say "Edit …". New service `setPrimaryContact`. 286 logic + 53 browser tests.
+- **Quote sections start closed; price next to quantity** (branch `quote-sections-closed`, owner request). Opening a quote
+  shows every line's sections closed ("Open all sections" opens them); a draft line with no quantities yet opens its
+  Quantities & pricing so the price can be typed. In Quantities & pricing the **"Your price ($)"** column now sits right
+  after Qty (it was near the end), and the add row asks for the quantity and then the unit price ("type the price" on
+  quick lines, "blank = worked out" on part lines). `SectionsProvider` takes `defaultOpen`. Browser-test helper
+  `openAllSections`. 286 logic + 53 browser tests.
+- **Pricing worksheet + standard labor cost** (branch `quote-sections-closed`, piece 4 of the quote plan; owner: "a small button
+  with a calculator icon … click save and then the quote line item is updated"). Each quote line's **Pricing** column has a
+  calculator button (shows the line's method) that opens the **pricing worksheet** over the quote: **Pricing method** per line,
+  **Billing rate** (in-house work at the work center's billing rate plus an in-house markup %; labor, burden and machine shown
+  as cost only, so the in-house row shows its real profit) or **Cost + markup** (labor, burden, machine and overhead each with
+  their own markup); material and outside services (subcontract) always cost plus markup. Each row: cost, **markup %**, **margin %**
+  (type either; a margin is turned into the markup that gives it), price, profit $. Tabs per quantity break plus **"Try a
+  quantity"** for a what-if not on the quote; totals: cost, suggested price each, total, profit, margin. Changes are worked out
+  live on the server and nothing is saved until **"Save to the quote line"** (Cancel throws them away); quantities with a typed
+  price keep it unless "Replace the typed prices" is ticked. Sent/won quotes open the worksheet read-only. **Work centers** have a
+  **Standard labor cost ($/h)** (operator cost before burden; shown in the list). Quote steps copy the labor cost and machine rate
+  when added, and the line copies the company's labor burden %, so later changes don't move a quote; **"Update cost rates from
+  the work centers"** on the worksheet re-copies them. A step whose work center has no labor cost counts its billing rate as labor
+  (flagged on the worksheet). **Company settings → Quote pricing defaults**: method and a markup % per row for new lines (replaces
+  "Default markup"). The line grid's Markup % box is gone. Existing lines and companies got their single markup on every row
+  (prices unchanged). Columns `QuoteLine.pricingMethod`, `burdenPercent`, `markupInHouse/Labor/Burden/Machine/Material/Outside`,
+  `QuoteOperation.laborCostRate/machineCostRate`, `WorkCenter.laborCostRate`, `Company.defaultPricingMethod` +
+  `defaultMarkup*`; `QuoteLine.markupPercent` and `Company.defaultMarkupPercent` are no longer used (drop in a later release).
+  Maths in `services/quote-pricing.ts` (`worksheet`, hand-checked tests), logic in `services/quotes.ts`, screen
+  `quotes/[id]/pricing-worksheet.tsx`. 298 logic + 54 browser tests.
 - **Quotes vs engineering (owner 2026-12-11, "Quote copy + send back")**: a quote line holds its **own editable copy** of
   the part's routing, outside services and materials; editing it never changes the part master. A changed line shows
   "differs from part master". After a quote is won, **"Update part master from this quote"** makes a new **draft
@@ -683,7 +709,7 @@ Online customers, invoices and items later.
   partial receiving; (5e) issuing to jobs (by hand or backflush, recording the lot) and actual
   material cost on jobs.
 - Later clean-up: drop the unused `WorkCenterGroup` table and `WorkCenter.groupId` column (after the alternates
-  release is everywhere).
+  release is everywhere); drop `QuoteLine.markupPercent` and `Company.defaultMarkupPercent` (after the worksheet release).
 - Not yet: overtime is not decided automatically (entries use the first pay class, Regular; Admin/Office correct
   it); no clock-in/out for the whole shift (time is per job step); Shop Floor can't receive POs; POs can't be
   voided after receiving; outside-service vendors are still text, not suppliers;
@@ -731,6 +757,14 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 - **Database hosting for one database per customer:** how many customer databases share a server, which
   provider/plan, backup schedule and retention, and whether any customer can buy a server of their own.
   Claude to bring options with monthly costs at the start of the platform piece.
+
+- **Headless ERP / AI agents (owner idea 2026-12-11, to plan with the platform piece):** customers build their own screens
+  with an AI agent of their choice and read (later write) WorkingMan data through an **API plus an MCP server**. Claude's
+  proposal, not yet approved: agents go only through the same service functions as the screens (never the database);
+  read-only first, then safe writes (draft quotes, requirements, receipts) with every agent change logged; keys per user
+  made by the company's Admin (read-only or read-write, the user's role, pay rates Admin-only, revocable, rate-limited);
+  the key picks the customer's database. Watch for confident AI mistakes and instructions hidden in data. Possibly a
+  higher-priced plan. Meanwhile keep all business rules in `src/server/services/` so the API can reuse them.
 
 - **Footer discount.** Shops that keep the "is a WorkingMan Shop" footer on printed forms
   will get a subscription discount (amount and terms to decide with Stripe billing, Phase 3).
@@ -808,4 +842,6 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | Quote lines keep their own editable routing/outside/materials copy; the part master changes only through "Update part master from this quote" (a draft revision) after winning. Product class is a company list on parts, replacing Material in the part header. Quote sections: Quantities & pricing → Routing (with outside services) → Miscellaneous charges; part master: revisions above routing. |
 | 2026-12-11 | Printed forms and reports (owner agreed to Claude's plan): no drag-and-drop form designer for now. First, settings per form (logo, which columns and fields show, terms text, footer notes); then saved views and CSV/Excel export on every list table; a small report builder later only if pilot shops ask. |
 | 2026-12-11 | Quote materials: only bought-in (purchased) material is listed, at every level; made components stay as steps/sub-jobs. A line's material cost is its list's total once the list has rows. Jobs from a quote take its materials; sub-jobs of assemblies keep the part master. Quote lines made before this keep their typed cost and BOM-based jobs. |
+| 2026-12-11 | Pricing worksheet (owner: calculator button per quote line, save updates the line; "establish a field for standard labor cost on the work centers"): method per line (Billing rate or Cost + markup), markup or margin typed per row, what-if quantities, nothing saved until Save; standard labor cost per work center, burden from the company %; cost rates copied onto quote steps when added. Built before product class (owner). |
+| 2026-12-11 | Quotes open with every section closed; the typed price sits next to the quantity (owner). |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

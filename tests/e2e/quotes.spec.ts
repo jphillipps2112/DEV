@@ -18,7 +18,7 @@ test("build, price, send, print and win a quote", async ({ browser }) => {
   await expect(page.getByText("Add at least one part before sending.")).toHaveCount(0);
 
   // Everything is typed into the grid: costs on the line's row, then steps, services and quantities under it
-  await setQuoteLineCosts(line, { material: "12.3456", markup: "25" });
+  await setQuoteLineCosts(line, { material: "12.3456" });
   await addQuoteStep(line, "Mill ($95.00/h)", "1.5", "5");
   await addQuoteStep(line, "Deburr ($40.00/h)", "", "1.5");
   await addQuoteService(line, { service: "Anodize", perPiece: "2.25", lot: "75" });
@@ -46,6 +46,12 @@ test("build, price, send, print and win a quote", async ({ browser }) => {
   await expect(rows.nth(0)).toContainText("$600.00");
 
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/quote.png`, fullPage: true });
+  // Opening the quote again: every section starts closed
+  await page.reload();
+  await expect(line.getByTestId("operation-row")).toHaveCount(0);
+  await expect(line.getByTestId("price-row")).toHaveCount(0);
+  await page.getByRole("button", { name: "Open all sections" }).click();
+  await expect(line.getByTestId("operation-row")).toHaveCount(2);
   // Sections close and open: one by its bar, all with "Close all sections" / "Open all sections"
   const routingBar = line.getByTestId("routing-section").getByRole("button", { name: /^Routing/ });
   await expect(routingBar).toContainText("2 in-house · 1 outside");

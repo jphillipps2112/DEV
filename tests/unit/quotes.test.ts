@@ -50,7 +50,7 @@ describe("editing a quote in the grid", () => {
     expect([line.operations[0].description, line.operations[0].setupHours, line.operations[0].runMinutesPerPiece, line.operations[0].hourlyRate])
       .toEqual(["Mill op 1", "2", "5", "95.00"]);
     expect([line.outside[0].description, line.outside[0].costPerPiece, line.outside[0].lotCharge]).toEqual(["Anodize black", "2.5", "80.00"]);
-    expect([line.materialCostPerPiece, line.markupPercent]).toEqual(["10", "30"]);
+    expect([line.materialCostPerPiece, line.markups.markupMaterial, line.markups.markupInHouse]).toEqual(["10", "30", "30"]);
     await expect(updateOperation(s.ctx, mill.id, { setupHours: "x", runMinutesPerPiece: "1" })).rejects.toThrow();
 
     // Another company can't touch them

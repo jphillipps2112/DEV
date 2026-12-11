@@ -69,7 +69,7 @@ describe("quote materials", () => {
     // A typed material cost is ignored while the list has rows
     await updateLineRow(s.ctx, line.id, { materialCostPerPiece: "1", markupPercent: "30" });
     after = (await getQuote(s.ctx, quote.id)).lines[0];
-    expect(after).toMatchObject({ materialCostPerPiece: "65.95", markupPercent: "30" });
+    expect(after).toMatchObject({ materialCostPerPiece: "65.95", markups: { markupMaterial: "30" } });
 
     // Typed-in material and a purchased part added by hand (its cost filled in)
     await addQuoteMaterial(s.ctx, line.id, { description: "Cutting fluid", quantityPer: "1", unit: "ea", unitCost: "0.05" });
