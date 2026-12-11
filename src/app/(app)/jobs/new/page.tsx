@@ -6,6 +6,11 @@ import { listParts, partLabel } from "@/server/services/parts";
 import { NoAccess, PageHeader } from "@/components/ui";
 import { NewJobForm } from "./new-job-form";
 import { assemblyPartIds } from "@/server/services/job-plan";
+import { linesToRelease } from "@/server/services/sales-orders";
+import { RecordSection } from "@/components/record-card";
+import { ReleaseForm } from "../../sales-orders/so-forms";
+
+const fmt = (d: Date | null) => (d ? d.toLocaleDateString("en-US", { timeZone: "UTC" }) : "—");
 
 export const metadata = { title: "New job — WorkingMan ERP" };
 
@@ -14,20 +19,94 @@ const link = "text-charcoal underline decoration-steel/50 underline-offset-2 hov
 export default async function NewJobPage({
   searchParams,
 }: {
-  searchParams: Promise<{ customer?: string; part?: string }>;
+  searchParams: Promise<{ customer?: string; part?: string; q?: string }>;
 }) {
   const auth = await requireAuth();
   if (!hasRole(auth, "ADMIN", "OFFICE")) return <NoAccess />;
-  const { customer, part } = await searchParams;
-  const [customers, parts] = await Promise.all([listCustomers(auth), listParts(auth, { type: "MANUFACTURED", usableOnly: true })]);
-  const assemblies = await assemblyPartIds(auth, parts.map((p) => p.id));
+  const { customer, part, q = "" } = await searchParams;
+  const [customers, parts, waiting] = await Promise.all([
+    listCustomers(auth),
+    listParts(auth, { type: "MANUFACTURED", usableOnly: true }),
+    linesToRelease(auth, { q }),
+  ]);
+  const assemblies = await assemblyPartIds(auth, [...parts.map((p) => p.id), ...waiting.flatMap((w) => (w.line.partId ? [w.line.partId] : []))]);
   return (
-    <div className="max-w-xl space-y-5">
+    <div className="space-y-6">
       <PageHeader title="New job" />
-      <p className="text-slate-600">
-        A quick way to start a job for a repeat order: it also writes a one-line sales order for it. For an order with several lines, use a 
-        <Link href="/sales-orders/new" className={link}>sales order</Link>; for a quote, open the won quote and use “Create sales order”.
-      </p>
+      <RecordSection
+        title="From a sales order"
+        testId="from-sales-order"
+        hint="Open order lines that still need a job. Make job pulls in the line's part, price, quoted steps and materials."
+      >
+        <form role="search" className="flex flex-wrap items-center gap-3">
+          <input
+            name="q"
+            defaultValue={q}
+            placeholder="Order number, customer, customer PO or part number"
+            aria-label="Search sales orders"
+            className="w-96 rounded-md border border-slate-300 bg-white px-3 py-2"
+          />
+          <button className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-100">Search</button>
+          {q && <Link href="/jobs/new" className={`text-sm ${link}`}>Show all</Link>}
+        </form>
+        <div className="overflow-x-auto rounded-lg border border-charcoal/20 bg-white shadow-sm">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b-[3px] border-safety bg-charcoal text-offwhite">
+                {["Order", "Customer", "Customer PO", "Item", "Ordered", "Still to release", "Promised", ""].map((h) => (
+                  <th key={h} scope="col" className="whitespace-nowrap px-3 py-2 font-semibold">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            {waiting.map((w) => (
+              <tbody key={w.line.id} className="border-t border-slate-100" data-testid="line-to-release">
+                <tr>
+                  <td className="whitespace-nowrap px-3 py-2">
+                    <Link href={`/sales-orders/${w.orderId}`} className={link}>{w.orderLabel}</Link> · line {w.line.lineNumber}
+                  </td>
+                  <td className="px-3 py-2">{w.customer.name}</td>
+                  <td className="px-3 py-2">{w.customerPo ?? "—"}</td>
+                  <td className="px-3 py-2">
+                    {w.line.item.partNumber ? partLabel(w.line.item) : ""} <span className="text-steel">{w.line.item.description}</span>
+                  </td>
+                  <td className="px-3 py-2 tabular-nums">{w.line.quantity}</td>
+                  <td className="px-3 py-2 font-medium tabular-nums">{w.line.toRelease}</td>
+                  <td className="px-3 py-2">{fmt(w.line.promiseDate)}</td>
+                  <td className="px-3 py-2" />
+                </tr>
+                <tr>
+                  <td colSpan={8} className="px-3 pb-3">
+                    <details>
+                      <summary className="w-fit cursor-pointer rounded-md bg-safety px-3 py-1 font-medium text-charcoal hover:bg-safety-dark">
+                        Make job
+                      </summary>
+                      <div className="mt-2 rounded-md border border-slate-200 p-3">
+                        <ReleaseForm
+                          id={w.orderId}
+                          lineId={w.line.id}
+                          toRelease={w.line.toRelease}
+                          promiseDate={w.line.promiseDate}
+                          isAssembly={w.line.partId !== null && assemblies.has(w.line.partId)}
+                          stock={w.line.partId ? { quantity: 0, reason: "" } : null}
+                          openJob
+                        />
+                      </div>
+                    </details>
+                  </td>
+                </tr>
+              </tbody>
+            ))}
+            {waiting.length === 0 && (
+              <tbody><tr><td colSpan={8} className="px-3 py-3 text-slate-600">
+                {q ? "No open order lines match that search." : "Every open sales order line already has its job."}
+              </td></tr></tbody>
+            )}
+          </table>
+        </div>
+      </RecordSection>
+
+      <RecordSection title="Quick job for a repeat order" hint="Also writes a one-line sales order behind the job.">
+      <div className="max-w-xl">
       {customers.length === 0 ? (
         <p><Link href="/customers/new?then=job" className={link}>Add a customer first.</Link></p>
       ) : (
@@ -44,6 +123,8 @@ export default async function NewJobPage({
           initial={{ customerId: customer, partId: part }}
         />
       )}
+      </div>
+      </RecordSection>
     </div>
   );
 }

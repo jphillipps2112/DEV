@@ -6,7 +6,7 @@ import { ZodError } from "zod";
 import { requireAuth } from "@/server/auth/current";
 import { ForbiddenError } from "@/server/auth/permissions";
 import {
-  addSalesOrderLine, cancelSalesOrder, createSalesOrder, createSalesOrderFromQuote, releaseLine, removeSalesOrderLine,
+  addSalesOrderLine, cancelSalesOrder, createSalesOrder, createSalesOrderFromQuote, releaseAllLines, releaseLine, removeSalesOrderLine,
   reopenSalesOrder, updateSalesOrder, updateSalesOrderLine, addSalesOrderLineCharge, updateSalesOrderLineCharge,
   removeSalesOrderLineCharge,
 } from "@/server/services/sales-orders";
@@ -90,6 +90,40 @@ export async function releaseLineAction(id: string, lineId: string, _p: FormStat
   revalidatePath(`/sales-orders/${id}`);
   revalidatePath("/jobs");
   return { ok: "Job made." };
+}
+
+/** "Create jobs" on the order: a job for every line not yet released. */
+export async function releaseAllLinesAction(id: string, _p: FormState, _fd: FormData): Promise<FormState> {
+  const auth = await requireAuth();
+  let count = 0;
+  const failed = await run(async () => {
+    count = (await releaseAllLines(auth, id)).length;
+  });
+  if (failed) return failed;
+  revalidatePath(`/sales-orders/${id}`);
+  revalidatePath("/jobs");
+  revalidatePath("/jobs/new");
+  return { ok: count === 1 ? "1 job made." : `${count} jobs made.` };
+}
+
+/** New job → "From a sales order": make the job for an order line, then open it. */
+export async function releaseLineAndOpenAction(id: string, lineId: string, _p: FormState, fd: FormData): Promise<FormState> {
+  const auth = await requireAuth();
+  let jobId = "";
+  const failed = await run(async () => {
+    jobId = (
+      await releaseLine(auth, lineId, {
+        quantity: String(fd.get("quantity") ?? ""),
+        dueDate: String(fd.get("dueDate") ?? ""),
+        stockQuantity: String(fd.get("stockQuantity") ?? ""),
+        assemblyMode: (fd.get("assemblyMode") ?? undefined) as "ONE_JOB" | "SUB_JOBS" | undefined,
+      })
+    ).id;
+  });
+  if (failed) return failed;
+  revalidatePath(`/sales-orders/${id}`);
+  revalidatePath("/jobs");
+  redirect(`/jobs/${jobId}`);
 }
 
 export async function cancelSalesOrderAction(id: string, _p: FormState): Promise<FormState> {
