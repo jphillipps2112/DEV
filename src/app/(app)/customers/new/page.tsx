@@ -6,13 +6,19 @@ import { createCustomerAction } from "../actions";
 
 export const metadata = { title: "New customer — WorkingMan ERP" };
 
-export default async function NewCustomerPage() {
+export default async function NewCustomerPage({ searchParams }: { searchParams: Promise<{ then?: string }> }) {
   const auth = await requireAuth();
   if (!hasRole(auth, "ADMIN", "OFFICE")) return <NoAccess />;
+  const { then } = await searchParams;
+  const next = then === "quote" || then === "job" ? then : undefined;
   return (
     <div className="space-y-5">
       <PageHeader title="New customer" />
-      <CustomerForm action={createCustomerAction} submitLabel="Create customer" />
+      {next && <p className="text-slate-600">After saving you’ll go straight back to the new {next}.</p>}
+      <CustomerForm
+        action={createCustomerAction.bind(null, next)}
+        submitLabel={next ? `Create customer and start ${next}` : "Create customer"}
+      />
     </div>
   );
 }
