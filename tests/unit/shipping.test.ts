@@ -5,7 +5,7 @@ import { createWorkCenter } from "@/server/services/work-centers";
 import { addJobOperation, cancelJob, createJob, getJob } from "@/server/services/jobs";
 import { completeStep, startStep } from "@/server/services/shop-floor";
 import {
-  createShipment, customersReadyToShip, getShipment, listShipments, shipmentsForJob, shippingCandidates, voidShipment,
+  createShipment, customersReadyToShip, getShipment, listShipments, shipmentsForJob, shippingCandidates, updateShipmentDetails, voidShipment,
 } from "@/server/services/shipping";
 import { db } from "@/server/db/client";
 import { ForbiddenError } from "@/server/auth/permissions";
@@ -80,6 +80,7 @@ describe("shipping jobs", () => {
     expect(await statusOf(s, s.job.id)).toBe("IN_PROGRESS");
     expect(await shipmentsForJob(s.ctx, s.job.id)).toMatchObject({ shipped: 0 });
     await expect(voidShipment(s.ctx, short.id)).rejects.toThrow(/already void/);
+    await expect(updateShipmentDetails(s.ctx, short.id, { trackingNumber: "1Z" })).rejects.toThrow(/void/);
 
     await completeStep(s.ctx, op.id, "100");
     expect(await statusOf(s, s.job.id)).toBe("COMPLETE");
@@ -129,6 +130,16 @@ describe("shipping jobs", () => {
     expect((await getShipment(floor, sh.id)).number).toBe(1001);
     await expect(createShipment(floor, { customerId: s.customer.id, shipDate: "2027-01-10", shipToName: "x", lines: [{ jobId: s.job.id, quantity: "1" }] })).rejects.toThrow(ForbiddenError);
     await expect(voidShipment(floor, sh.id)).rejects.toThrow(ForbiddenError);
+    await expect(updateShipmentDetails(floor, sh.id, { trackingNumber: "1Z" })).rejects.toThrow(ForbiddenError);
+  });
+
+  it("carrier, tracking number and notes can be filled in after shipping; quantities stay", async () => {
+    const s = await shop();
+    const sh = await ship(s, [{ jobId: s.job.id, quantity: "10" }]);
+    await updateShipmentDetails(s.ctx, sh.id, { carrier: "UPS Ground", trackingNumber: " 1Z999 ", notes: "" });
+    const got = await getShipment(s.ctx, sh.id);
+    expect(got).toMatchObject({ carrier: "UPS Ground", trackingNumber: "1Z999", notes: null });
+    expect(got.lines[0].quantity).toBe(10);
   });
 });
 
@@ -140,6 +151,7 @@ describe("shipping is isolated between companies", () => {
     expect(await listShipments(a.ctx)).toEqual([]);
     await expect(getShipment(a.ctx, bShip.id)).rejects.toThrow(/not found/);
     await expect(voidShipment(a.ctx, bShip.id)).rejects.toThrow(/not found/);
+    await expect(updateShipmentDetails(a.ctx, bShip.id, { trackingNumber: "mine" })).rejects.toThrow(/not found/);
     await expect(shippingCandidates(a.ctx, b.customer.id)).rejects.toThrow(/not found/);
     expect(await shipmentsForJob(a.ctx, b.job.id)).toEqual({ shipped: 0, shipments: [] });
     // Company A shipping B's job under A's customer

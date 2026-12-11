@@ -37,7 +37,14 @@ test("partial shipment from a job, then a combined final shipment, packing slip,
   await expect(heading(page, /S-1001/)).toBeVisible();
   await expect(page.getByTestId("shipment-line")).toHaveCount(1);
   await expect(page.getByTestId("shipment-line")).toContainText("25010"); // ordered 25, before 0, now 10 …
-  await expect(page.getByTestId("shipment-line").locator("td").last()).toHaveText("15"); // backordered
+  await expect(page.getByTestId("shipment-line").locator("td").nth(6)).toHaveText("15"); // backordered
+  // The tracking number came later: typed into the header, saved on Enter
+  const header = page.getByTestId("shipment-header").filter({ visible: true });
+  await expect(header.getByLabel("Carrier")).toHaveValue("UPS Ground");
+  await header.getByLabel("Tracking number").fill("1Z555");
+  await header.getByLabel("Tracking number").press("Enter");
+  await expect(header.getByRole("status")).toHaveText("Saved.");
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/shipment.png`, fullPage: true });
 
   await page.getByRole("link", { name: "J-1001" }).click();
   await expect(page.getByTestId("job-shipping").filter({ visible: true })).toContainText("10 of 25 shipped");
@@ -76,6 +83,7 @@ test("partial shipment from a job, then a combined final shipment, packing slip,
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Void shipment" }).click();
   await expect(page.getByText("This shipment was voided")).toBeVisible();
+  await expect(page.getByTestId("shipment-header")).toHaveCount(0); // void: nothing to edit
   await page.getByRole("link", { name: "J-1001" }).click();
   await expect(heading(page, /J-1001/).getByText("Open")).toBeVisible();
   await expect(page.getByTestId("job-shipping").filter({ visible: true })).toContainText("10 of 25 shipped");
