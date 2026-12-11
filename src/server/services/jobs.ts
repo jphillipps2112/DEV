@@ -871,6 +871,42 @@ export async function addJobOperation(
   });
 }
 
+const dec = (label: string, places: number, max: number) => decimalField(label, { places, max, allowBlankAsZero: true }).optional();
+
+export const jobOperationUpdateSchema = z.object({
+  description: optionalText(200),
+  vendor: optionalText(200),
+  setupHours: dec("setup hours", 2, 9999),
+  runMinutesPerPiece: dec("run minutes per piece", 2, 99_999),
+  outsideCostPerPiece: dec("cost per piece", 4, 99_999_999),
+  outsideLotCharge: dec("lot charge", 2, 99_999_999),
+});
+
+/**
+ * Edits a job step in place (the job page's routing grid). Only the fields sent change. In-house
+ * steps: description, setup hours, run minutes. Outside steps: service, vendor, cost per piece, lot
+ * charge. Finished steps stay as they were done.
+ */
+export async function updateJobOperation(ctx: Ctx, operationId: string, input: z.input<typeof jobOperationUpdateSchema>) {
+  requireRole(ctx, ...CAN_MANAGE);
+  const parsed = jobOperationUpdateSchema.parse(input);
+  const t = tenantDb(ctx.companyId);
+  const op = await t.jobOperation.findFirst({ where: { id: operationId } });
+  if (!op) throw new UserFacingError("Step not found.");
+  await getOpenJob(ctx, op.jobId);
+  if (op.status === "DONE") throw new UserFacingError("This step is done; undo it first to change it.");
+  const allowed =
+    op.kind === "OUTSIDE"
+      ? (["description", "vendor", "outsideCostPerPiece", "outsideLotCharge"] as const)
+      : (["description", "setupHours", "runMinutesPerPiece"] as const);
+  const data: Record<string, unknown> = {};
+  for (const k of allowed) if (k in input) data[k] = parsed[k];
+  if (op.kind === "OUTSIDE" && "description" in data && !data.description) {
+    throw new UserFacingError("Describe the outside service.");
+  }
+  await t.jobOperation.update({ where: { id: operationId }, data });
+}
+
 /**
  * Moves a step to an alternate work center: one listed as an alternate for the step's machine (e.g.
  * Lathe 2 for Lathe 1). Any other machine is refused. The step's planned rate becomes the new machine's

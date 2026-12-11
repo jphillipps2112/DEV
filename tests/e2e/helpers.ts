@@ -3,8 +3,9 @@ import { expect, type Browser, type Locator, type Page } from "@playwright/test"
 export const unique = () => `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 
 // Next.js keeps recently visited pages hidden in the page, so target forms by their submit button.
+// Grid add rows (tbody[data-add-row]) count as forms too: their boxes and button sit in the row.
 export const formWith = (page: Page, button: string | RegExp) =>
-  page.locator("form").filter({ has: page.getByRole("button", { name: button, exact: true }), visible: true });
+  page.locator("form, [data-add-row]").filter({ has: page.getByRole("button", { name: button, exact: true }), visible: true });
 
 /** Signs up a fresh company in its own browser context and returns the logged-in page. */
 export async function signUpCompany(browser: Browser, name = "Acme") {

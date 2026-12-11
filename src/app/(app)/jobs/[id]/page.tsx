@@ -11,9 +11,11 @@ import { listWorkCenters } from "@/server/services/work-centers";
 import { UserFacingError } from "@/server/services/errors";
 import { formatMoney } from "@/lib/money";
 import { fmtDue, JobStatusBadge, LateBadge } from "../job-badges";
-import { AddStepForm, JobDetailsForm, JobStatusButtons, MoveStepForm, RemoveStepButton } from "./job-editor";
+import { JobAddStepRow, JobStatusButtons, MoveStepForm, RemoveStepButton } from "./job-editor";
+import { AutoSaveForm, CellInput, CellTextArea, EditableRow, HeaderField, LineGrid, type GridColumn } from "@/components/line-grid";
+import { updateJobDetailsAction, updateJobMaterialAction, updateJobOperationAction } from "../actions";
 import { FreeformJobTools } from "./freeform-job-tools";
-import { AddMaterialForm, BuyForJobForm, IssueMaterialForm, RemoveMaterialButton } from "./job-materials";
+import { JobAddMaterialRow, BuyForJobForm, IssueMaterialForm, RemoveMaterialButton } from "./job-materials";
 import { materialSupply } from "@/server/services/requirements";
 import { imageFor } from "@/server/services/images";
 import { RecordPicture } from "@/components/record-picture";
@@ -80,134 +82,179 @@ export default async function JobPage({ params, searchParams }: { params: Promis
     stoppedInput: e.endedAt ? dateToZonedInput(e.endedAt, auth.timeZone) : "",
   }));
 
+  const link = "text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal";
+  const stockEditable = job.part.id && !isSubJob && job.status !== "COMPLETE" && job.subJobs.length === 0;
+  const showCosts = canManage;
+  const stepColumns: GridColumn[] = [
+    { label: "Seq" }, { label: "Where" }, { label: "Description" },
+    { label: "Setup hrs", right: true }, { label: "Run min/pc", right: true },
+    ...(showCosts ? [{ label: "Outside $/pc", right: true }, { label: "Lot charge $", right: true }] : []),
+    { label: "Progress" }, { label: "" },
+  ];
+  const materialColumns: GridColumn[] = [
+    { label: "Material" }, { label: "Step · issue" }, { label: "Per piece", right: true },
+    { label: `For ${job.quantity.toLocaleString("en-US")} pcs`, right: true }, { label: "Issued" },
+    ...(showCosts ? [{ label: "Unit cost", right: true }] : []),
+    { label: "" },
+  ];
+
   return (
     <div className="space-y-6">
-      <Link href="/jobs" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Jobs</Link>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-start gap-4">
-        {partPicture && <RecordPicture image={partPicture} alt={`${partLabel(job.part)} picture`} />}
-        <div className="space-y-1">
-          <h1 className="flex flex-wrap items-center gap-3 text-2xl font-semibold">
-            {job.label} <JobStatusBadge status={job.status} /> {job.late && <LateBadge />}
-            {job.short > 0 && (
-              <span className="rounded bg-red-700 px-2 py-0.5 text-sm font-semibold text-white" data-testid="short-badge">
-                Short {job.short.toLocaleString("en-US")} pcs
-              </span>
-            )}
-          </h1>
-          <p className="flex flex-wrap items-center gap-2 text-lg">
-            {job.part.id && canManage ? (
-              <Link href={`/parts/${job.part.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{partLabel(job.part)}</Link>
-            ) : (
-              partLabel(job.part)
-            )}{" "}
-            — {job.part.description}
-            {job.freeform && <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">Quick job</span>}
-          </p>
-          <NewerRevisionNote newer={newer} link={canManage} />
-          <p className="text-slate-600">
-            {!job.customer ? "For stock" : canManage ? <Link href={`/customers/${job.customer.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{job.customer.name}</Link> : job.customer.name}
-            {job.parentJob && (
-              <> · sub-job of <Link href={`/jobs/${job.parentJob.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal" data-testid="parent-job">{job.parentJob.label}</Link></>
-            )}
-            {job.quote && canManage && (
-              <> · from <Link href={`/quotes/${job.quote.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{quoteNumberLabel(job.quote.number)}</Link></>
-            )}
-          </p>
-        </div>
-        </div>
-        <div className="flex flex-wrap items-start gap-2">
-          <Link href={`/jobs/${job.id}/print`} target="_blank" className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">
-            Print traveler
-          </Link>
-          {job.materials.some((m) => !m.madeInHouse) && (
-            <Link href={`/jobs/${job.id}/pull-ticket`} target="_blank" className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">
-              Pull ticket
+      <Link href="/jobs" className={`text-sm ${link}`}>← Jobs</Link>
+
+      {/* Header: the job as a whole */}
+      <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm" data-testid="record-header">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-4">
+            {partPicture && <RecordPicture image={partPicture} alt={`${partLabel(job.part)} picture`} />}
+            <div className="space-y-1">
+              <h1 className="flex flex-wrap items-center gap-3 text-2xl font-semibold">
+                {job.label} <JobStatusBadge status={job.status} /> {job.late && <LateBadge />}
+                {job.short > 0 && (
+                  <span className="rounded bg-red-700 px-2 py-0.5 text-sm font-semibold text-white" data-testid="short-badge">
+                    Short {job.short.toLocaleString("en-US")} pcs
+                  </span>
+                )}
+              </h1>
+              <p className="flex flex-wrap items-center gap-2 text-lg">
+                {job.part.id && canManage ? <Link href={`/parts/${job.part.id}`} className={link}>{partLabel(job.part)}</Link> : partLabel(job.part)}{" "}
+                — {job.part.description}
+                {job.freeform && <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">Quick job</span>}
+              </p>
+              <NewerRevisionNote newer={newer} link={canManage} />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-start gap-2">
+            <Link href={`/jobs/${job.id}/print`} target="_blank" className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">
+              Print traveler
             </Link>
-          )}
+            {job.materials.some((m) => !m.madeInHouse) && (
+              <Link href={`/jobs/${job.id}/pull-ticket`} target="_blank" className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">
+                Pull ticket
+              </Link>
+            )}
+            {canManage && <JobStatusButtons jobId={job.id} canCancel={changeable} canReopen={job.status === "CANCELLED"} />}
+          </div>
+        </div>
+
+        <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+          <HeaderField label="For">
+            {!job.customer ? "Stock" : canManage ? <Link href={`/customers/${job.customer.id}`} className={link}>{job.customer.name}</Link> : job.customer.name}
+            {job.parentJob && <span className="block text-sm">sub-job of <Link href={`/jobs/${job.parentJob.id}`} className={link} data-testid="parent-job">{job.parentJob.label}</Link></span>}
+            {job.quote && canManage && <span className="block text-sm">from <Link href={`/quotes/${job.quote.id}`} className={link}>{quoteNumberLabel(job.quote.number)}</Link></span>}
+          </HeaderField>
+          <div data-testid="job-quantity">
+          <HeaderField label={job.stockQuantity > 0 ? "Make" : "Quantity"}>
+            <div>
+              <span className="text-lg font-semibold">{job.quantity.toLocaleString("en-US")}</span>
+              {job.stockQuantity > 0 && (
+                <span className="block text-sm text-slate-600">
+                  {job.customer ? `${job.orderQuantity.toLocaleString("en-US")} for the order · ${job.stockQuantity.toLocaleString("en-US")} for stock` : "All for stock"}
+                </span>
+              )}
+              {produced.quantity.gt(0) && <span className="block text-sm font-medium text-green-800" data-testid="put-into-stock">{produced.quantity.toString()} put into stock</span>}
+            </div>
+          </HeaderField>
+          </div>
+          <HeaderField label="Material">{job.part.material ?? "—"}</HeaderField>
           {canManage && (
-            <JobStatusButtons jobId={job.id} canCancel={changeable} canReopen={job.status === "CANCELLED"} />
+            <HeaderField label="Price">
+              <span className="font-semibold">{job.customer ? <>{formatMoney(job.unitPrice!)} each · {formatMoney(job.total!)}</> : "For stock"}</span>
+            </HeaderField>
           )}
         </div>
-      </div>
+
+        {job.salesOrder && (
+          <dl className={`grid gap-4 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm ${changeable ? "sm:grid-cols-4" : "sm:grid-cols-5"}`} data-testid="job-sales-order">
+            <div>
+              <dt className="text-slate-500">Sales order</dt>
+              <dd className="font-semibold">
+                {canManage ? <Link href={`/sales-orders/${job.salesOrder.id}`} className={link}>{job.salesOrder.label}</Link> : job.salesOrder.label}
+                <span className="font-normal text-slate-600"> · line {job.salesOrder.lineNumber}</span>
+              </dd>
+            </div>
+            {/* When the job can change, the customer PO is edited in the boxes below instead. */}
+            {!changeable && <div><dt className="text-slate-500">Customer PO</dt><dd className="font-semibold">{job.salesOrder.customerPo ?? "—"}</dd></div>}
+            <div><dt className="text-slate-500">Entered</dt><dd>{fmtDue(job.salesOrder.enteredAt)}</dd></div>
+            <div><dt className="text-slate-500">Need by</dt><dd>{job.salesOrder.needBy ? fmtDue(job.salesOrder.needBy) : "—"}</dd></div>
+            <div><dt className="text-slate-500">Promised</dt><dd>{job.salesOrder.promiseDate ? fmtDue(job.salesOrder.promiseDate) : "—"}</dd></div>
+          </dl>
+        )}
+
+        {changeable ? (
+          <AutoSaveForm action={updateJobDetailsAction.bind(null, job.id)} testId="job-header" className="space-y-1">
+            <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+              <HeaderField label="Due date">
+                <CellInput label="Due date" name="dueDate" type="date" required defaultValue={job.dueDate.toISOString().slice(0, 10)}
+                  className={`-mx-1.5 w-44 ${job.late ? "text-red-700" : ""}`} />
+              </HeaderField>
+              {job.customer && (
+                <HeaderField label="Customer PO">
+                  <CellInput label="Customer PO" name="customerPo" defaultValue={job.customerPo ?? ""} className="-mx-1.5" />
+                </HeaderField>
+              )}
+              {stockEditable && (
+                <HeaderField label={job.customer ? "Extra for stock" : "Quantity to make for stock"}>
+                  <CellInput label={job.customer ? "Extra for stock" : "Quantity to make for stock"} name="stockQuantity" inputMode="numeric"
+                    defaultValue={job.stockQuantity || ""} placeholder="none" className="-mx-1.5 w-28 text-right" />
+                </HeaderField>
+              )}
+              <HeaderField label="Notes (printed on the traveler)" wide>
+                <CellTextArea label="Notes (printed on the traveler)" name="notes" defaultValue={job.notes ?? ""} className="-mx-1.5" />
+              </HeaderField>
+            </div>
+          </AutoSaveForm>
+        ) : (
+          <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+            <HeaderField label="Due date"><span className={job.late ? "font-semibold text-red-700" : ""}>{fmtDue(job.dueDate)}</span></HeaderField>
+            {job.customer && <HeaderField label="Customer PO">{job.customerPo ?? "—"}</HeaderField>}
+            {job.notes && <HeaderField label="Notes" wide><span className="whitespace-pre-line">{job.notes}</span></HeaderField>}
+          </div>
+        )}
+      </section>
 
       {canManage && job.freeform && (
         <FreeformJobTools jobId={job.id} number={job.part.partNumber} description={job.part.description} canEdit={changeable} />
       )}
 
-      {job.salesOrder && (
-        <dl className="grid gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm sm:grid-cols-5" data-testid="job-sales-order">
-          <div>
-            <dt className="text-slate-500">Sales order</dt>
-            <dd className="font-semibold">
-              {canManage ? (
-                <Link href={`/sales-orders/${job.salesOrder.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{job.salesOrder.label}</Link>
-              ) : job.salesOrder.label}
-              <span className="font-normal text-slate-600"> · line {job.salesOrder.lineNumber}</span>
-            </dd>
-          </div>
-          <div><dt className="text-slate-500">Customer PO</dt><dd className="font-semibold">{job.salesOrder.customerPo ?? "—"}</dd></div>
-          <div><dt className="text-slate-500">Entered</dt><dd>{fmtDue(job.salesOrder.enteredAt)}</dd></div>
-          <div><dt className="text-slate-500">Need by</dt><dd>{job.salesOrder.needBy ? fmtDue(job.salesOrder.needBy) : "—"}</dd></div>
-          <div><dt className="text-slate-500">Promised</dt><dd>{job.salesOrder.promiseDate ? fmtDue(job.salesOrder.promiseDate) : "—"}</dd></div>
-        </dl>
-      )}
-
-      <dl className="grid gap-4 rounded-lg border border-slate-200 bg-white p-5 sm:grid-cols-4">
-        <div data-testid="job-quantity">
-          <dt className="text-sm text-slate-500">{job.stockQuantity > 0 ? "Make" : "Quantity"}</dt>
-          <dd className="text-lg font-semibold">{job.quantity.toLocaleString("en-US")}</dd>
-          {job.stockQuantity > 0 && (
-            <dd className="text-sm text-slate-600">
-              {job.customer ? `${job.orderQuantity.toLocaleString("en-US")} for the order · ${job.stockQuantity.toLocaleString("en-US")} for stock` : "All for stock"}
-            </dd>
-          )}
-          {produced.quantity.gt(0) && <dd className="text-sm font-medium text-green-800" data-testid="put-into-stock">{produced.quantity.toString()} put into stock</dd>}
-        </div>
-        <div><dt className="text-sm text-slate-500">Due</dt><dd className={`text-lg font-semibold ${job.late ? "text-red-700" : ""}`}>{fmtDue(job.dueDate)}</dd></div>
-        <div><dt className="text-sm text-slate-500">Material</dt><dd className="text-lg">{job.part.material ?? "—"}</dd></div>
-        {canManage ? (
-          <div>
-            <dt className="text-sm text-slate-500">Price</dt>
-            <dd className="text-lg font-semibold">{job.customer ? <>{formatMoney(job.unitPrice!)} each · {formatMoney(job.total!)}</> : "For stock"}</dd>
-          </div>
-        ) : (
-          <div><dt className="text-sm text-slate-500">Customer PO</dt><dd className="text-lg">{job.customerPo ?? "—"}</dd></div>
-        )}
-      </dl>
-
-      <section className="space-y-3">
+      <section className="space-y-2">
         <h2 className="text-lg font-semibold">Routing</h2>
-        {job.operations.length === 0 ? (
-          <p className="text-slate-600">No steps yet.</p>
-        ) : (
-          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-slate-600">
-                <tr>
-                  <th className="px-4 py-2 font-medium">Seq</th>
-                  <th className="px-4 py-2 font-medium">Where</th>
-                  <th className="px-4 py-2 font-medium">Description</th>
-                  <th className="px-4 py-2 text-right font-medium">Setup hrs</th>
-                  <th className="px-4 py-2 text-right font-medium">Run min/pc</th>
-                  <th className="px-4 py-2 font-medium">Progress</th>
-                  {changeable && <th className="px-4 py-2" />}
-                </tr>
-              </thead>
-              <tbody>
-                {job.operations.map((o) => (
-                  <tr key={o.id} className="border-t border-slate-100" data-testid="job-step-row">
-                    <td className="px-4 py-2">{o.sequence}</td>
-                    <td className="px-4 py-2">
-                      {o.kind === "OUTSIDE" ? <>Outside{o.vendor ? `: ${o.vendor}` : ""}</> : o.workCenter?.name}
+        <LineGrid columns={stepColumns} testId="job-steps">
+          {job.operations.map((o) => {
+            const editable = changeable && o.status !== "DONE";
+            const outside = o.kind === "OUTSIDE";
+            const alternates = o.workCenter ? (alternatesOf.get(o.workCenter.id) ?? []) : [];
+            const num = (label: string, name: string, value: string, w = "w-20") =>
+              editable ? <CellInput label={label} name={name} defaultValue={value} inputMode="decimal" className={`${w} text-right tabular-nums`} /> : value;
+            return (
+              <EditableRow
+                key={o.id}
+                testId="job-step-row"
+                colSpan={stepColumns.length}
+                action={editable ? updateJobOperationAction.bind(null, job.id, o.id) : undefined}
+                cells={
+                  <>
+                    <td className="px-2 py-1.5 tabular-nums">{o.sequence}</td>
+                    <td className="px-2 py-1.5">
+                      {outside ? (
+                        <>Outside{editable ? <CellInput label="Vendor" name="vendor" defaultValue={o.vendor ?? ""} placeholder="Vendor" className="mt-0.5" /> : o.vendor ? `: ${o.vendor}` : ""}</>
+                      ) : o.workCenter?.name}
                     </td>
-                    <td className="px-4 py-2">
-                      {o.description ?? "—"}
+                    <td className="px-2 py-1.5">
+                      {editable ? (
+                        <CellInput label={outside ? "Service" : "Step description"} name="description" defaultValue={o.description ?? ""} />
+                      ) : (o.description ?? "—")}
                       {o.forPart && <span className="block text-xs text-slate-500">for {o.forPart}</span>}
                     </td>
-                    <td className="px-4 py-2 text-right tabular-nums">{o.kind === "OUTSIDE" ? "—" : o.setupHours}</td>
-                    <td className="px-4 py-2 text-right tabular-nums">{o.kind === "OUTSIDE" ? "—" : o.runMinutesPerPiece}</td>
-                    <td className="px-4 py-2">
+                    <td className="px-2 py-1.5 text-right tabular-nums">{outside ? "—" : num("Setup hours", "setupHours", o.setupHours)}</td>
+                    <td className="px-2 py-1.5 text-right tabular-nums">{outside ? "—" : num("Run min/pc", "runMinutesPerPiece", o.runMinutesPerPiece)}</td>
+                    {showCosts && (
+                      <>
+                        <td className="px-2 py-1.5 text-right tabular-nums">{outside ? num("Cost/pc ($)", "outsideCostPerPiece", o.outsideCostPerPiece ?? "0", "w-24") : "—"}</td>
+                        <td className="px-2 py-1.5 text-right tabular-nums">{outside ? num("Lot charge ($)", "outsideLotCharge", o.outsideLotCharge ?? "0", "w-24") : "—"}</td>
+                      </>
+                    )}
+                    <td className="px-2 py-1.5">
                       <span data-testid="step-progress">
                         <span className={o.status === "DONE" ? "font-semibold text-green-800" : o.status === "IN_PROGRESS" ? "font-medium text-blue-800" : ""}>
                           {STEP_STATUS_LABELS[o.status]}
@@ -221,26 +268,27 @@ export default async function JobPage({ params, searchParams }: { params: Promis
                         <span className="ml-2"><ActionButton action={reopenStepAction.bind(null, job.id, o.id)}>Undo</ActionButton></span>
                       )}
                     </td>
-                    {changeable && (
-                      <td className="px-4 py-2 text-right">
-                        <div className="flex flex-col items-end gap-1">
-                          {o.kind === "WORK_CENTER" && o.status !== "DONE" && o.workCenter && (alternatesOf.get(o.workCenter.id)?.length ?? 0) > 0 && (
-                            <MoveStepForm jobId={job.id} opId={o.id} alternates={alternatesOf.get(o.workCenter.id)!} />
-                          )}
-                          {o.status === "PENDING" && <RemoveStepButton jobId={job.id} opId={o.id} />}
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <p className="text-xs text-slate-500">Time and pieces are recorded on the <Link href="/shop-floor" className="underline">Shop floor</Link> screen.</p>
-        {changeable && (
-          <AddStepForm jobId={job.id} workCenters={workCenters.map((w) => ({ value: w.id, label: w.name }))} />
-        )}
+                  </>
+                }
+                actions={
+                  changeable && (
+                    <div className="flex flex-col items-end gap-1">
+                      {o.kind === "WORK_CENTER" && o.status !== "DONE" && alternates.length > 0 && (
+                        <MoveStepForm jobId={job.id} opId={o.id} alternates={alternates} />
+                      )}
+                      {o.status === "PENDING" && <RemoveStepButton jobId={job.id} opId={o.id} />}
+                    </div>
+                  )
+                }
+              />
+            );
+          })}
+          {job.operations.length === 0 && !changeable && (
+            <tbody><tr><td colSpan={stepColumns.length} className="px-3 py-3 text-slate-600">No steps yet.</td></tr></tbody>
+          )}
+          {changeable && <JobAddStepRow jobId={job.id} workCenters={workCenters.map((w) => ({ value: w.id, label: w.name }))} showCosts={showCosts} />}
+        </LineGrid>
+        <p className="text-xs text-slate-500">Time and pieces are recorded on the <Link href="/shop-floor" className="underline">Shop floor</Link> screen. Finished steps can&rsquo;t be changed.</p>
       </section>
 
       {pulled && (
@@ -249,7 +297,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
           <Link href={`/jobs/${job.id}/pull-ticket`} target="_blank" className="font-medium underline">Print the pull ticket</Link>
         </p>
       )}
-      <section className="space-y-3" data-testid="job-materials">
+      <section className="space-y-2" data-testid="job-materials">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">Materials</h2>
           {canManage && workable && job.materials.some((m) => !m.madeInHouse) && (
@@ -258,51 +306,47 @@ export default async function JobPage({ params, searchParams }: { params: Promis
             </Link>
           )}
         </div>
-        {job.materials.length === 0 ? (
-          <p className="text-slate-600">No materials listed.</p>
-        ) : (
-          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-slate-600">
-                <tr>
-                  <th className="px-4 py-2 font-medium">Material</th>
-                  <th className="px-4 py-2 font-medium">Step · issue</th>
-                  <th className="px-4 py-2 text-right font-medium">Per piece</th>
-                  <th className="px-4 py-2 text-right font-medium">For {job.quantity.toLocaleString("en-US")} pcs</th>
-                  <th className="px-4 py-2 font-medium">Issued</th>
-                  {canManage && <th className="px-4 py-2 text-right font-medium">Unit cost</th>}
-                  {changeable && <th className="px-4 py-2" />}
-                </tr>
-              </thead>
-              <tbody>
-                {job.materials.map((m) => (
-                  <tr key={m.id} className="border-t border-slate-100" data-testid="job-material-row">
-                    <td className="px-4 py-2">
+        <LineGrid columns={materialColumns} testId="job-material-grid">
+          {job.materials.map((m) => {
+            const editable = changeable && !m.madeInHouse;
+            const sup = supply.get(m.id);
+            return (
+              <EditableRow
+                key={m.id}
+                testId="job-material-row"
+                colSpan={materialColumns.length}
+                action={editable ? updateJobMaterialAction.bind(null, job.id, m.id) : undefined}
+                cells={
+                  <>
+                    <td className="px-2 py-1.5">
                       {m.description}
                       {m.forPart && <span className="block text-xs text-slate-500">for {m.forPart}</span>}
                       {m.notes && <span className="block text-xs text-slate-500">{m.notes}</span>}
-                      {(() => {
-                        const sup = supply.get(m.id);
-                        if (!sup || (sup.toBuy === "0" && sup.onOrder === "0")) return null;
-                        return (
-                          <span className="block text-xs text-slate-600" data-testid="material-supply">
-                            {sup.toBuy !== "0" && <>To buy {sup.toBuy} {m.unit} (<Link href="/purchasing/requirements" className="underline">requirements</Link>) </>}
-                            {sup.onOrder !== "0" && (
-                              <>On order {sup.onOrder} {m.unit}:{" "}
-                                {sup.pos.map((p, i) => <span key={p.id}>{i > 0 && ", "}<Link href={`/purchasing/${p.id}`} className="underline">{p.label}</Link></span>)}
-                              </>
-                            )}
-                          </span>
-                        );
-                      })()}
+                      {sup && (sup.toBuy !== "0" || sup.onOrder !== "0") && (
+                        <span className="block text-xs text-slate-600" data-testid="material-supply">
+                          {sup.toBuy !== "0" && <>To buy {sup.toBuy} {m.unit} (<Link href="/purchasing/requirements" className="underline">requirements</Link>) </>}
+                          {sup.onOrder !== "0" && (
+                            <>On order {sup.onOrder} {m.unit}:{" "}
+                              {sup.pos.map((p, i) => <span key={p.id}>{i > 0 && ", "}<Link href={`/purchasing/${p.id}`} className="underline">{p.label}</Link></span>)}
+                            </>
+                          )}
+                        </span>
+                      )}
                       {changeable && workable && !m.madeInHouse && <BuyForJobForm jobId={job.id} materialId={m.id} unit={m.unit} />}
                     </td>
-                    <td className="px-4 py-2">
+                    <td className="px-2 py-1.5">
                       {m.madeInHouse ? "—" : <>{m.step === null ? "First step" : `Step ${m.step}`} · {m.issueMethod === "BACKFLUSH" ? "backflush" : "by hand"}</>}
                     </td>
-                    <td className="px-4 py-2 text-right tabular-nums">{m.quantityPer} {m.unit}</td>
-                    <td className="px-4 py-2 text-right tabular-nums">{m.required} {m.unit}</td>
-                    <td className="px-4 py-2" data-testid="material-issued">
+                    <td className="px-2 py-1.5 text-right tabular-nums">
+                      {editable ? (
+                        <span className="inline-flex items-center gap-1">
+                          <CellInput label={`Quantity per piece (${m.unit})`} name="quantityPer" defaultValue={m.quantityPer} inputMode="decimal" className="w-20 text-right" />
+                          <span className="text-slate-600">{m.unit}</span>
+                        </span>
+                      ) : <>{m.quantityPer} {m.unit}</>}
+                    </td>
+                    <td className="px-2 py-1.5 text-right tabular-nums">{m.required} {m.unit}</td>
+                    <td className="px-2 py-1.5" data-testid="material-issued">
                       {m.stocked && !m.madeInHouse ? (
                         <div className="space-y-1">
                           <span className="tabular-nums">{m.issued} {m.unit}</span>
@@ -322,28 +366,36 @@ export default async function JobPage({ params, searchParams }: { params: Promis
                         <span className="text-slate-500">{m.madeInHouse ? "—" : "not stocked"}</span>
                       )}
                     </td>
-                    {canManage && (
-                      <td className="px-4 py-2 text-right tabular-nums">
-                        {m.madeInHouse ? "made in house" : m.unitCost !== null ? `$${m.unitCost}/${m.unit}` : "—"}
+                    {showCosts && (
+                      <td className="px-2 py-1.5 text-right tabular-nums">
+                        {m.madeInHouse ? "made in house" : editable ? (
+                          <span className="inline-flex items-center gap-1">
+                            $<CellInput label={`Unit cost ($ per ${m.unit})`} name="unitCost" defaultValue={m.unitCost ?? ""} inputMode="decimal" placeholder="none" className="w-24 text-right" />
+                          </span>
+                        ) : m.unitCost !== null ? `$${m.unitCost}/${m.unit}` : "—"}
                       </td>
                     )}
-                    {changeable && <td className="px-4 py-2 text-right"><RemoveMaterialButton jobId={job.id} materialId={m.id} /></td>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {changeable && (
-          <AddMaterialForm
-            jobId={job.id}
-            parts={parts.map((p) => ({ id: p.id, label: `${partLabel(p)} — ${p.description}`, unit: p.stockUnit }))}
-            steps={job.operations.map((o) => ({
-              value: o.id,
-              label: `Step ${o.sequence} · ${o.kind === "OUTSIDE" ? (o.description ?? "Outside") : (o.workCenter?.name ?? "")}`,
-            }))}
-          />
-        )}
+                  </>
+                }
+                actions={changeable && <RemoveMaterialButton jobId={job.id} materialId={m.id} />}
+              />
+            );
+          })}
+          {job.materials.length === 0 && !changeable && (
+            <tbody><tr><td colSpan={materialColumns.length} className="px-3 py-3 text-slate-600">No materials listed.</td></tr></tbody>
+          )}
+          {changeable && (
+            <JobAddMaterialRow
+              jobId={job.id}
+              showCost={showCosts}
+              parts={parts.map((p) => ({ id: p.id, label: `${partLabel(p)} — ${p.description}`, unit: p.stockUnit }))}
+              steps={job.operations.map((o) => ({
+                value: o.id,
+                label: `Step ${o.sequence} · ${o.kind === "OUTSIDE" ? (o.description ?? "Outside") : (o.workCenter?.name ?? "")}`,
+              }))}
+            />
+          )}
+        </LineGrid>
       </section>
 
       {job.subJobs.length > 0 && (
@@ -516,18 +568,6 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       </section>
       )}
 
-      {changeable ? (
-        <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-5">
-          <h2 className="text-lg font-semibold">Details</h2>
-          <JobDetailsForm
-            jobId={job.id}
-            values={{ dueDate: job.dueDate.toISOString().slice(0, 10), customerPo: job.customerPo ?? "", notes: job.notes ?? "" }}
-            stock={job.part.id && !isSubJob && job.status !== "COMPLETE" && job.subJobs.length === 0 ? { quantity: job.stockQuantity, stockOnly: !job.customer } : null}
-          />
-        </section>
-      ) : (
-        job.notes && <p className="whitespace-pre-line"><span className="font-medium">Notes:</span> {job.notes}</p>
-      )}
     </div>
   );
 }

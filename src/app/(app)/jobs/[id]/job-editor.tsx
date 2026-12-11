@@ -2,8 +2,8 @@
 
 import { useActionState, useState } from "react";
 import { ActionButton } from "@/components/action-button";
-import { Field, FormError, FormSuccess, SelectField, SubmitButton, TextAreaField } from "@/components/form";
-import { addJobOperationAction, cancelJobAction, moveJobOperationAction, removeJobOperationAction, reopenJobAction, updateJobDetailsAction } from "../actions";
+import { AddInput, AddRow, AddSelect } from "@/components/line-grid";
+import { addJobOperationAction, cancelJobAction, moveJobOperationAction, removeJobOperationAction, reopenJobAction } from "../actions";
 
 export function JobStatusButtons({ jobId, canCancel, canReopen }: { jobId: string; canCancel: boolean; canReopen: boolean }) {
   return (
@@ -13,33 +13,6 @@ export function JobStatusButtons({ jobId, canCancel, canReopen }: { jobId: strin
       )}
       {canReopen && <ActionButton action={reopenJobAction.bind(null, jobId)}>Reopen job</ActionButton>}
     </div>
-  );
-}
-
-export function JobDetailsForm({
-  jobId, values, stock,
-}: {
-  jobId: string;
-  values: { dueDate: string; customerPo: string; notes: string };
-  /** Part jobs that can still change their stock quantity; stockOnly = no customer order. */
-  stock?: { quantity: number; stockOnly: boolean } | null;
-}) {
-  const [state, action, pending] = useActionState(updateJobDetailsAction.bind(null, jobId), undefined);
-  return (
-    <form action={action} className="space-y-3">
-      <FormError message={state?.fields ? undefined : state?.error} />
-      <FormSuccess message={state?.ok} />
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Due date" name="dueDate" type="date" required defaultValue={values.dueDate} error={state?.fields?.dueDate} />
-        {!stock?.stockOnly && <Field label="Customer PO" name="customerPo" defaultValue={values.customerPo} error={state?.fields?.customerPo} />}
-        {stock && (
-          <Field label={stock.stockOnly ? "Quantity to make for stock" : "Extra for stock"} name="stockQuantity" inputMode="numeric"
-            defaultValue={stock.quantity || ""} placeholder="none" error={state?.fields?.stockQuantity} />
-        )}
-      </div>
-      <TextAreaField label="Notes (printed on the traveler)" name="notes" defaultValue={values.notes} error={state?.fields?.notes} />
-      <div className="w-40"><SubmitButton pending={pending}>Save</SubmitButton></div>
-    </form>
   );
 }
 
@@ -64,49 +37,63 @@ export function RemoveStepButton({ jobId, opId }: { jobId: string; opId: string 
   );
 }
 
-export function AddStepForm({ jobId, workCenters }: { jobId: string; workCenters: { value: string; label: string }[] }) {
-  const [state, action, pending] = useActionState(addJobOperationAction.bind(null, jobId), undefined);
-  const [kind, setKind] = useState<"WORK_CENTER" | "OUTSIDE">("WORK_CENTER");
-  // Each new step starts as an in-house work center again, even after adding an outside service.
-  const [seen, setSeen] = useState(state);
-  if (state !== seen) {
-    setSeen(state);
-    if (state?.ok) setKind("WORK_CENTER");
-  }
-  const err = (k: string) => state?.fields?.[k];
+/** Last row of the routing grid: an in-house step (default) or an outside service. */
+export function JobAddStepRow({ jobId, workCenters, showCosts }: { jobId: string; workCenters: { value: string; label: string }[]; showCosts: boolean }) {
   return (
-    <form action={action} key={state?.ok ?? JSON.stringify(state)} className="space-y-3 rounded-lg border border-dashed border-slate-300 p-4">
-      <fieldset className="flex gap-4 text-sm">
-        <legend className="mb-1 font-medium">Add a step</legend>
-        <label className="flex items-center gap-2">
-          <input type="radio" name="kind" value="WORK_CENTER" checked={kind === "WORK_CENTER"} onChange={() => setKind("WORK_CENTER")} />
-          In-house work center
-        </label>
-        <label className="flex items-center gap-2">
-          <input type="radio" name="kind" value="OUTSIDE" checked={kind === "OUTSIDE"} onChange={() => setKind("OUTSIDE")} />
-          Outside service
-        </label>
-      </fieldset>
-      {state?.error && !state.fields && <FormError message={state.error} />}
-      {kind === "WORK_CENTER" ? (
-        <div className="grid items-end gap-3 sm:grid-cols-[2fr_2fr_1fr_1fr]">
-          <SelectField label="Work center" name="workCenterId" defaultValue="" error={err("workCenterId")}
-            options={[{ value: "", label: "Choose…" }, ...workCenters]} />
-          <Field label="Step description" name="description" error={err("description")} />
-          <Field label="Setup hours" name="setupHours" inputMode="decimal" placeholder="0" error={err("setupHours")} />
-          <Field label="Run min/pc" name="runMinutesPerPiece" inputMode="decimal" placeholder="0" error={err("runMinutesPerPiece")} />
-        </div>
+    <AddRow
+      action={addJobOperationAction.bind(null, jobId)}
+      button="Add step"
+      testId="add-step"
+      cells={(formId) => <AddStepCells formId={formId} workCenters={workCenters} showCosts={showCosts} />}
+    />
+  );
+}
+
+// Its own component so the choice goes back to "In-house work center" after each step is added.
+function AddStepCells({ formId, workCenters, showCosts }: { formId: string; workCenters: { value: string; label: string }[]; showCosts: boolean }) {
+  const [kind, setKind] = useState<"WORK_CENTER" | "OUTSIDE">("WORK_CENTER");
+  const radio = (value: "WORK_CENTER" | "OUTSIDE", text: string) => (
+    <label className="flex items-center gap-1 whitespace-nowrap text-xs">
+      <input type="radio" form={formId} name="kind" value={value} checked={kind === value} onChange={() => setKind(value)} />
+      {text}
+    </label>
+  );
+  const inHouse = kind === "WORK_CENTER";
+  return (
+    <>
+      <td className="px-2 py-1.5">
+        <div className="space-y-0.5">{radio("WORK_CENTER", "In-house work center")}{radio("OUTSIDE", "Outside service")}</div>
+      </td>
+      <td className="px-2 py-1.5">
+        {inHouse ? (
+          <AddSelect label="Work center" name="workCenterId" defaultValue="" options={[{ value: "", label: "Choose…" }, ...workCenters]} />
+        ) : (
+          <AddInput label="Vendor" name="vendor" placeholder="Vendor" />
+        )}
+      </td>
+      <td className="px-2 py-1.5">
+        {inHouse ? <AddInput label="Step description" name="description" placeholder="Description" />
+          : <AddInput label="Service" name="description" placeholder="e.g. Heat treat" />}
+      </td>
+      {inHouse ? (
+        <>
+          <td className="px-2 py-1.5"><AddInput label="Setup hours" name="setupHours" inputMode="decimal" placeholder="0" className="w-20 text-right" /></td>
+          <td className="px-2 py-1.5"><AddInput label="Run min/pc" name="runMinutesPerPiece" inputMode="decimal" placeholder="0" className="w-20 text-right" /></td>
+          {showCosts && <><td /><td /></>}
+        </>
       ) : (
-        <div className="grid items-end gap-3 sm:grid-cols-2">
-          <Field label="Service" name="description" placeholder="e.g. Heat treat" error={err("description")} />
-          <Field label="Vendor" name="vendor" error={err("vendor")} />
-          <Field label="Cost/pc ($)" name="outsideCostPerPiece" inputMode="decimal" placeholder="0" error={err("outsideCostPerPiece")} />
-          <Field label="Lot charge ($)" name="outsideLotCharge" inputMode="decimal" placeholder="0" error={err("outsideLotCharge")} />
-          <input type="hidden" name="setupHours" value="" />
-          <input type="hidden" name="runMinutesPerPiece" value="" />
-        </div>
+        <>
+          <td className="px-2 py-1.5 text-right text-slate-400">—<input type="hidden" form={formId} name="setupHours" value="" /></td>
+          <td className="px-2 py-1.5 text-right text-slate-400">—<input type="hidden" form={formId} name="runMinutesPerPiece" value="" /></td>
+          {showCosts && (
+            <>
+              <td className="px-2 py-1.5"><AddInput label="Cost/pc ($)" name="outsideCostPerPiece" inputMode="decimal" placeholder="0" className="w-24 text-right" /></td>
+              <td className="px-2 py-1.5"><AddInput label="Lot charge ($)" name="outsideLotCharge" inputMode="decimal" placeholder="0" className="w-24 text-right" /></td>
+            </>
+          )}
+        </>
       )}
-      <div className="w-36"><SubmitButton pending={pending}>Add step</SubmitButton></div>
-    </form>
+      <td />
+    </>
   );
 }

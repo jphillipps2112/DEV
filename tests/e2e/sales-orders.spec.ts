@@ -68,7 +68,7 @@ test("enter a sales order by hand, release a line in two jobs, see it on the job
   const box = page.getByTestId("job-sales-order");
   await expect(box).toContainText("SO-1001");
   await expect(box).toContainText("line 1");
-  await expect(box).toContainText("PO-45123-R1");
+  await expect(page.getByTestId("job-header").filter({ visible: true }).getByLabel("Customer PO")).toHaveValue("PO-45123-R1");
   await expect(box).toContainText("Mar 1, 2099");
   await expect(box).toContainText("Mar 10, 2099");
   await box.getByRole("link", { name: "SO-1001" }).click();

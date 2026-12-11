@@ -21,7 +21,8 @@ test("turn a won quote into a job, adjust its routing and print the traveler", a
   const steps = page.getByTestId("job-step-row");
   await expect(steps).toHaveCount(3);
   await expect(steps.nth(0)).toContainText("Mill");
-  await expect(steps.nth(2)).toContainText("Outside: Plating Co");
+  await expect(steps.nth(2)).toContainText("Outside");
+  await expect(steps.nth(2).getByLabel("Vendor")).toHaveValue("Plating Co");
 
   // Add an inspection step, then a heat-treat outside step, then remove the latter
   const add = formWith(page, "Add step");
@@ -29,7 +30,7 @@ test("turn a won quote into a job, adjust its routing and print the traveler", a
   await add.getByLabel("Step description").fill("Final inspect");
   await add.getByRole("button", { name: "Add step" }).click();
   await expect(steps).toHaveCount(4);
-  await expect(steps.nth(3)).toContainText("Final inspect");
+  await expect(steps.nth(3).getByLabel("Step description")).toHaveValue("Final inspect");
   const add2 = formWith(page, "Add step");
   await add2.getByLabel("Outside service").check();
   await add2.getByLabel("Service", { exact: true }).fill("Heat treat");
@@ -40,10 +41,17 @@ test("turn a won quote into a job, adjust its routing and print the traveler", a
   await expect(steps).toHaveCount(4);
 
   // Change the due date
-  const details = formWith(page, "Save");
+  const details = page.getByTestId("job-header").filter({ visible: true });
   await details.getByLabel("Due date").fill("2099-02-01");
-  await details.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("status")).toHaveText("Saved.");
+  await details.getByLabel("Due date").press("Enter");
+  await expect(details.getByRole("status")).toHaveText("Saved.");
+
+  // Edit a step in the grid: run time 6 → 7 on the mill step
+  await steps.nth(0).getByLabel("Run min/pc").fill("7");
+  await steps.nth(0).getByLabel("Run min/pc").press("Enter");
+  await expect(steps.nth(0).getByRole("status")).toHaveText("Saved.");
+  await expect(steps.nth(0).getByLabel("Run min/pc")).toHaveValue("7");
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/job.png`, fullPage: true });
 
   // Traveler: job number, steps, no prices
   const [traveler] = await Promise.all([

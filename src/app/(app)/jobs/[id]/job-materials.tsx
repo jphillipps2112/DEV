@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { ActionButton } from "@/components/action-button";
-import { Field, FormError, SelectField, SubmitButton } from "@/components/form";
+import { AddInput, AddRow, AddSelect } from "@/components/line-grid";
 import { addJobMaterialAction, buyForJobAction, issueMaterialAction, removeJobMaterialAction, returnMaterialAction } from "../actions";
 
 export type MaterialPartOption = { id: string; label: string; unit: string };
@@ -13,69 +13,65 @@ export function RemoveMaterialButton({ jobId, materialId }: { jobId: string; mat
   );
 }
 
-/** Add a material to the job: one of the shop's parts, or anything typed in. */
-export function AddMaterialForm({
-  jobId, parts, steps,
-}: { jobId: string; parts: MaterialPartOption[]; steps: { value: string; label: string }[] }) {
-  const [state, action, pending] = useActionState(addJobMaterialAction.bind(null, jobId), undefined);
-  const [source, setSource] = useState<"PART" | "TYPED">(parts.length ? "PART" : "TYPED");
-  const [partId, setPartId] = useState("");
-  const unit = parts.find((p) => p.id === partId)?.unit;
-  const err = (k: string) => state?.fields?.[k];
+/** Last row of the materials grid: one of the shop's parts, or anything typed in. */
+export function JobAddMaterialRow({
+  jobId, parts, steps, showCost,
+}: { jobId: string; parts: MaterialPartOption[]; steps: { value: string; label: string }[]; showCost: boolean }) {
   return (
-    <form action={action} key={state?.ok ?? JSON.stringify(state)} className="space-y-3 rounded-lg border border-dashed border-slate-300 p-4">
-      <fieldset className="flex gap-4 text-sm">
-        <legend className="mb-1 font-medium">Add material</legend>
-        <label className="flex items-center gap-2">
-          <input type="radio" name="source" value="PART" checked={source === "PART"} onChange={() => setSource("PART")} />
-          A part
-        </label>
-        <label className="flex items-center gap-2">
-          <input type="radio" name="source" value="TYPED" checked={source === "TYPED"} onChange={() => setSource("TYPED")} />
-          Type it in
-        </label>
-      </fieldset>
-      {state?.error && !state.fields && <FormError message={state.error} />}
-      {source === "PART" ? (
-        <div className="grid items-end gap-3 sm:grid-cols-[3fr_1fr_1fr]">
-          <SelectField
-            label="Part"
-            name="partId"
-            value={partId}
-            onChange={(e) => setPartId(e.target.value)}
-            error={err("partId")}
-            options={[{ value: "", label: "Choose…" }, ...parts.map((p) => ({ value: p.id, label: p.label }))]}
-          />
-          <Field label={`Qty per piece${unit ? ` (${unit})` : ""}`} name="quantityPer" inputMode="decimal" error={err("quantityPer")} />
-          <Field label="Unit cost ($, optional)" name="unitCost" inputMode="decimal" placeholder="part's cost" error={err("unitCost")} />
+    <AddRow
+      action={addJobMaterialAction.bind(null, jobId)}
+      button="Add material"
+      testId="add-material"
+      cells={(formId) => <AddMaterialCells formId={formId} parts={parts} steps={steps} showCost={showCost} />}
+    />
+  );
+}
+
+const TYPED = "__typed";
+
+function AddMaterialCells({
+  formId, parts, steps, showCost,
+}: { formId: string; parts: MaterialPartOption[]; steps: { value: string; label: string }[]; showCost: boolean }) {
+  const [pick, setPick] = useState(parts.length ? "" : TYPED);
+  const typed = pick === TYPED;
+  const unit = parts.find((p) => p.id === pick)?.unit;
+  return (
+    <>
+      <td className="px-2 py-1.5">
+        <div className="space-y-1">
+          <AddSelect label="Part" value={pick} onChange={(e) => setPick(e.target.value)}
+            options={[{ value: "", label: "Choose a part…" }, ...parts.map((p) => ({ value: p.id, label: p.label })), { value: TYPED, label: "Something else (type it in)" }]} />
+          <input type="hidden" form={formId} name="partId" value={typed ? "" : pick} />
+          {typed && <AddInput label="Material" name="description" placeholder="e.g. 1/4 in 6061 plate" />}
         </div>
-      ) : (
-        <div className="grid items-end gap-3 sm:grid-cols-[3fr_1fr_1fr_1fr]">
-          <Field label="Material" name="description" placeholder="e.g. 1/4 in 6061 plate" error={err("description") ?? err("partId")} />
-          <Field label="Qty per piece" name="quantityPer" inputMode="decimal" error={err("quantityPer")} />
-          <Field label="Unit" name="unit" placeholder="ea" error={err("unit")} />
-          <Field label="Unit cost ($)" name="unitCost" inputMode="decimal" error={err("unitCost")} />
+      </td>
+      <td className="px-2 py-1.5">
+        <div className="space-y-1">
+          {steps.length > 0 && (
+            <AddSelect label="Used at step" name="operationId" defaultValue="" options={[{ value: "", label: "First step" }, ...steps]} />
+          )}
+          <AddSelect label="Issue" name="issueMethod" defaultValue=""
+            options={[
+              { value: "", label: typed ? "By hand" : "As set on the part" },
+              { value: "MANUAL", label: "By hand" },
+              { value: "BACKFLUSH", label: "Backflush when its step is done" },
+            ]} />
         </div>
+      </td>
+      <td className="px-2 py-1.5">
+        <div className="flex items-center justify-end gap-1">
+          <AddInput label={`Qty per piece${unit ? ` (${unit})` : ""}`} name="quantityPer" inputMode="decimal" placeholder="0" className="w-20 text-right" />
+          {typed ? <AddInput label="Unit" name="unit" placeholder="ea" className="w-16" /> : unit && <span className="text-slate-600">{unit}</span>}
+        </div>
+      </td>
+      <td />
+      <td />
+      {showCost && (
+        <td className="px-2 py-1.5">
+          <AddInput label={typed ? "Unit cost ($)" : "Unit cost ($, optional)"} name="unitCost" inputMode="decimal" placeholder={typed ? "0" : "part's cost"} className="w-24 text-right" />
+        </td>
       )}
-      <div className="grid gap-3 sm:grid-cols-2">
-        {steps.length > 0 && (
-          <SelectField label="Used at step" name="operationId" defaultValue="" error={err("operationId")}
-            options={[{ value: "", label: "First step" }, ...steps]} />
-        )}
-        <SelectField
-          label="Issue"
-          name="issueMethod"
-          defaultValue=""
-          error={err("issueMethod")}
-          options={[
-            { value: "", label: source === "PART" ? "As set on the part" : "By hand" },
-            { value: "MANUAL", label: "By hand" },
-            { value: "BACKFLUSH", label: "Backflush when its step is done" },
-          ]}
-        />
-      </div>
-      <div className="w-40"><SubmitButton pending={pending}>Add material</SubmitButton></div>
-    </form>
+    </>
   );
 }
 
