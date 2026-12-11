@@ -28,11 +28,14 @@ export function PartForm({
   customers,
   values = {},
   submitLabel,
+  hidden = {},
 }: {
   action: (prev: FormState, fd: FormData) => Promise<FormState>;
   customers: { id: string; name: string }[];
   values?: PartValues;
   submitLabel: string;
+  /** Extra fields passed through, e.g. the quote to return to. */
+  hidden?: Record<string, string>;
 }) {
   const [state, formAction, pending] = useActionState(action, undefined);
   const [type, setType] = useState(values.type ?? "MANUFACTURED");
@@ -45,6 +48,9 @@ export function PartForm({
     <form action={formAction} className="space-y-4">
       <FormError message={state?.error} />
       <FormSuccess message={state?.ok} />
+      {Object.entries(hidden).map(([k, v]) => (
+        <input key={k} type="hidden" name={k} value={v} />
+      ))}
       <fieldset>
         <legend className="mb-1 text-sm font-medium">Part type</legend>
         <div className="flex flex-wrap gap-4 text-sm">

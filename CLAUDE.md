@@ -204,6 +204,22 @@ Online customers, invoices and items later.
   `services/bom.ts`, maths in `services/bom-math.ts` (hand-checked tests). Routing and BOM are
   not yet copied into quotes or jobs; that comes with pieces 3 and 4. 123 logic + 26 browser
   tests.
+- **Parts piece 3 — quick lines, new parts from quotes/jobs** (branch `quotes-freeform-parts`,
+  on the test site). Quotes and jobs can be for a part record *or* a freeform item (customer part
+  number optional + description; `partId` null, `freeformNumber`/`freeformDescription`).
+  Screens show both through `itemOf()` (`src/lib/items.ts`). On a quote, "Add to this quote" offers:
+  **Existing part** (copies its routing at today's rates, outside services at their usual cost,
+  and material cost per piece from the BOM, all levels; can be turned off), **Quick line**
+  (price typed with the quantity), or **New part** (goes to the new-part form, then an "Add to
+  Q-…" button on the part page). New job offers the same three; a job for a part copies the
+  part's routing as its steps; "Start a job for this part" comes back pre-filled. Freeform
+  lines/jobs can be edited and **saved as a part** (customer's or shop part): their steps become
+  the part's routing and the line/job then points at the new part. Outside services on quotes now
+  share step numbering with in-house steps so jobs keep the typed order (existing ones were set
+  to come after, as before). 133 logic + 29 browser tests.
+- Not yet: job materials list (piece 4, with assembly jobs); labor roll-up of sub-assemblies on
+  quotes (copying a part only brings its own top-level routing; sub-assembly labor is added by
+  hand until piece 4).
 - Shipping gaps to revisit: company address/logo on the packing slip (same company
   settings page as quotes); shipping can't be done by Shop Floor users; no shipping labels
   or carrier integration; no invoice from a shipment yet (invoicing is Phase 4).
@@ -266,4 +282,6 @@ Online customers, invoices and items later.
 | 2026-12-10 | Assembly jobs: owner chooses per job between one job for everything or a parent job with sub-jobs numbered J-1001-01, J-1001-02, … (parent keeps J-1001). |
 | 2026-12-10 | Inventory and purchasing come right after the parts/BOM/assembly work. |
 | 2026-12-11 | BOM quantities are per one parent, in the component's stock unit (exact, up to 6 decimals). Any active part can be a component; customer ownership is not checked between assembly and component. Material cost rolls up purchased parts only (labor roll-up comes with quoting from the routing). |
+| 2026-12-11 | Quotes and jobs can be for a part record or a freeform item; freeform items can later be saved as parts (their steps become the routing). Owner asked for creating freeform and new parts (with BOM and routing) from quotes and jobs. |
+| 2026-12-11 | Adding a part to a quote copies its routing (today's work-center rates) and BOM material cost by default; a job for a part copies its routing as steps. Later routing/BOM changes never alter existing quotes or jobs. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { itemOf } from "@/lib/items";
 import type {
   JobOperationStatus,
   JobStatus,
@@ -209,7 +210,7 @@ export async function shopFloorQueue(ctx: Ctx, filter: QueueFilter) {
           dueDate: job.dueDate,
           late: isLate(job, ctx.timeZone),
           customer: job.customer.name,
-          part: job.part,
+          part: itemOf(job),
         },
       });
     }

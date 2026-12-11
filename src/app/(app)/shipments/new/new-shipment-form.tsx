@@ -57,7 +57,7 @@ export function NewShipmentForm({
               {jobs.map((j) => (
                 <tr key={j.id} className="border-t border-slate-100 align-top" data-testid="ship-line">
                   <td className="px-3 py-2 font-medium">{label(j)}{j.status !== "COMPLETE" && <span className="ml-1 text-xs text-amber-700">(not complete)</span>}</td>
-                  <td className="px-3 py-2">{j.part.partNumber}{j.part.revision ? ` Rev ${j.part.revision}` : ""} — {j.part.description}</td>
+                  <td className="px-3 py-2">{j.part.partNumber || "No part no."}{j.part.revision ? ` Rev ${j.part.revision}` : ""} — {j.part.description}</td>
                   <td className="px-3 py-2">{j.customerPo ?? "—"}</td>
                   <td className="px-3 py-2">{j.dueDate}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{j.quantity}</td>

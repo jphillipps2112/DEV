@@ -53,7 +53,7 @@ test("turn a won quote into a job, adjust its routing and print the traveler", a
 
   // The quote links to its job; the job list shows it
   await page.getByRole("link", { name: "Q-1001" }).click();
-  await expect(page.getByTestId("quote-jobs")).toContainText("J-1001 (VB-1 × 10)");
+  await expect(page.getByTestId("quote-jobs")).toContainText("J-1001 (VB-1 Rev A × 10)");
   await page.getByRole("link", { name: "Jobs", exact: true }).click();
   await expect(page.getByTestId("job-row")).toHaveCount(1);
   await expect(page.getByTestId("job-row")).toContainText("Feb 1, 2099");

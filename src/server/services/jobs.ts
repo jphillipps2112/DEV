@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { itemOf } from "@/lib/items";
 import { JobOperationKind, JobStatus, Prisma } from "@/generated/prisma/client";
 import { tenantDb } from "../db/tenant";
 import { hasRole, requireRole } from "../auth/permissions";
@@ -73,7 +74,8 @@ function jobView(ctx: Ctx, j: JobRow) {
     status: j.status,
     late: isLate(j, ctx.timeZone),
     customer: j.customer,
-    part: j.part,
+    part: itemOf(j),
+    freeform: j.partId === null,
     quote: j.quote,
     quantity: j.quantity,
     unitPrice: showPrices ? j.unitPrice.toFixed(2) : null,
@@ -143,6 +145,8 @@ export async function listJobs(
                   },
                 },
               },
+              { freeformNumber: { contains: search, mode: "insensitive" as const } },
+              { freeformDescription: { contains: search, mode: "insensitive" as const } },
               {
                 customerPo: { contains: search, mode: "insensitive" as const },
               },
@@ -177,7 +181,9 @@ export async function jobsForQuote(ctx: Ctx, quoteId: string) {
       number: true,
       quantity: true,
       status: true,
-      part: { select: { partNumber: true, revision: true } },
+      freeformNumber: true,
+      freeformDescription: true,
+      part: { select: { partNumber: true, revision: true, description: true } },
     },
     orderBy: { number: "asc" },
   });
@@ -275,7 +281,7 @@ export async function createJobsFromQuote(
         include: {
           part: true,
           operations: { orderBy: { sequence: "asc" } },
-          outside: { orderBy: { createdAt: "asc" } },
+          outside: { orderBy: [{ sequence: "asc" }, { createdAt: "asc" }] },
           quantities: true,
         },
       },
@@ -295,27 +301,30 @@ export async function createJobsFromQuote(
       chosen.quantity,
       brk?.unitPriceOverride ?? null,
     ).unitPrice;
-    let seq = 0;
-    const ops: NewOp[] = [
+    // In-house steps and outside services, in step order, renumbered 10, 20, 30...
+    const steps = [
       ...line.operations.map((o) => ({
-        sequence: (seq = o.sequence),
-        kind: JobOperationKind.WORK_CENTER,
-        workCenterId: o.workCenterId,
-        description: o.description,
-        setupHours: o.setupHours,
-        runMinutesPerPiece: o.runMinutesPerPiece,
+        order: o.sequence,
+        op: {
+          kind: JobOperationKind.WORK_CENTER,
+          workCenterId: o.workCenterId,
+          description: o.description,
+          setupHours: o.setupHours,
+          runMinutesPerPiece: o.runMinutesPerPiece,
+        },
       })),
       ...line.outside.map((o) => ({
-        sequence: (seq += 10),
-        kind: JobOperationKind.OUTSIDE,
-        description: o.description,
-        vendor: o.vendor,
+        order: o.sequence,
+        op: { kind: JobOperationKind.OUTSIDE, description: o.description, vendor: o.vendor },
       })),
-    ];
+    ].sort((a, b) => a.order - b.order);
+    const ops: NewOp[] = steps.map((st, i) => ({ ...st.op, sequence: (i + 1) * 10 }));
     return {
       data: {
         customerId: quote.customerId,
         partId: line.partId,
+        freeformNumber: line.partId ? null : line.freeformNumber,
+        freeformDescription: line.partId ? null : line.freeformDescription,
         quoteId: quote.id,
         quantity: chosen.quantity,
         unitPrice,
@@ -328,29 +337,76 @@ export async function createJobsFromQuote(
   return createJobsWithOps(ctx, jobs);
 }
 
-export const newJobSchema = z.object({
-  customerId: z.string().min(1, { error: "Choose a customer." }),
-  partId: z.string().min(1, { error: "Choose a part." }),
-  quantity: quantityField,
-  unitPrice: decimalField("unit price", { places: 2, max: 99_999_999 }),
-  dueDate: dateField("due date"),
-  customerPo: optionalText(100),
-  notes: optionalText(4000),
-});
+export const newJobSchema = z
+  .object({
+    customerId: z.string().min(1, { error: "Choose a customer." }),
+    partId: optionalText(100),
+    freeformNumber: optionalText(60),
+    freeformDescription: optionalText(500),
+    quantity: quantityField,
+    unitPrice: decimalField("unit price", { places: 2, max: 99_999_999 }),
+    dueDate: dateField("due date"),
+    customerPo: optionalText(100),
+    notes: optionalText(4000),
+  })
+  .superRefine((j, ctx) => {
+    if (!j.partId && !j.freeformDescription) {
+      ctx.addIssue({ code: "custom", path: ["partId"], message: "Choose a part, or describe what is being made." });
+    }
+  });
 
-/** A job without a quote, e.g. a repeat order. Steps are added afterwards. */
+/**
+ * A job without a quote, e.g. a repeat order. For a part record, its standard routing is copied
+ * in as the job's steps; a freeform job starts with no steps.
+ */
 export async function createJob(ctx: Ctx, input: z.input<typeof newJobSchema>) {
   requireRole(ctx, ...CAN_MANAGE);
   const data = newJobSchema.parse(input);
   const db = tenantDb(ctx.companyId);
   const customer = await db.customer.findFirst({ where: { id: data.customerId } });
   if (!customer) throw new UserFacingError("Customer not found.");
-  const part = await db.part.findFirst({ where: { id: data.partId } });
-  if (!part || !partFitsCustomer(part, data.customerId))
-    throw new UserFacingError("Choose a manufactured part of this customer's, or a shop part.");
-  if (!part.active) throw new UserFacingError("That part is archived.");
-  const [job] = await createJobsWithOps(ctx, [{ data, ops: [] }]);
+  let ops: NewOp[] = [];
+  if (data.partId) {
+    const part = await db.part.findFirst({ where: { id: data.partId } });
+    if (!part || !partFitsCustomer(part, data.customerId))
+      throw new UserFacingError("Choose a manufactured part of this customer's, or a shop part.");
+    if (!part.active) throw new UserFacingError("That part is archived.");
+    const routing = await db.partOperation.findMany({ where: { partId: part.id }, orderBy: { sequence: "asc" } });
+    ops = routing.map((o, i) => ({
+      sequence: (i + 1) * 10,
+      kind: o.kind,
+      workCenterId: o.workCenterId,
+      vendor: o.vendor,
+      description: o.description,
+      setupHours: o.setupHours,
+      runMinutesPerPiece: o.runMinutesPerPiece,
+    }));
+  }
+  const { partId, freeformNumber, freeformDescription, ...rest } = data;
+  const [job] = await createJobsWithOps(ctx, [
+    {
+      data: {
+        ...rest,
+        partId,
+        freeformNumber: partId ? null : freeformNumber,
+        freeformDescription: partId ? null : freeformDescription,
+      },
+      ops,
+    },
+  ]);
   return job;
+}
+
+export async function updateFreeformJob(ctx: Ctx, jobId: string, input: { freeformNumber?: string; freeformDescription?: string }) {
+  const data = z
+    .object({
+      freeformNumber: optionalText(60),
+      freeformDescription: z.string().trim().min(1, { error: "Describe what is being made." }).max(500),
+    })
+    .parse(input);
+  const job = await getOpenJob(ctx, jobId);
+  if (job.partId) throw new UserFacingError("This job is for a part record.");
+  await tenantDb(ctx.companyId).job.update({ where: { id: jobId }, data });
 }
 
 // ---------- changing ----------

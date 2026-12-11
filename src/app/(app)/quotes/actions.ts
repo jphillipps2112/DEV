@@ -6,6 +6,7 @@ import type { QuoteStatus } from "@/generated/prisma/client";
 import { requireAuth } from "@/server/auth/current";
 import { ForbiddenError } from "@/server/auth/permissions";
 import * as quotes from "@/server/services/quotes";
+import { saveQuoteLineAsPart } from "@/server/services/save-as-part";
 import { UserFacingError } from "@/server/services/errors";
 import { fieldErrors } from "@/server/services/validation";
 import type { FormState } from "@/components/form";
@@ -57,7 +58,27 @@ export async function setStatusAction(quoteId: string, to: QuoteStatus, _p: Form
 export async function addLineAction(quoteId: string, _p: FormState, fd: FormData) {
   const partId = String(fd.get("partId") ?? "");
   if (!partId) return { fields: { partId: "Choose a part." } };
-  return change(quoteId, (a) => quotes.addLine(a, quoteId, partId));
+  const copyStructure = fd.get("copyStructure") === "on";
+  return change(quoteId, (a) => quotes.addLine(a, quoteId, partId, { copyStructure }), "Part added.");
+}
+
+export async function addFreeformLineAction(quoteId: string, _p: FormState, fd: FormData) {
+  return change(quoteId, (a) => quotes.addFreeformLine(a, quoteId, form(fd)), "Line added.");
+}
+
+export async function updateFreeformLineAction(quoteId: string, lineId: string, _p: FormState, fd: FormData) {
+  return change(quoteId, (a) => quotes.updateFreeformLine(a, lineId, form(fd)), "Saved.");
+}
+
+export async function saveLineAsPartAction(quoteId: string, lineId: string, _p: FormState, fd: FormData) {
+  return change(quoteId, (a) => saveQuoteLineAsPart(a, lineId, form(fd)), "Saved as a part.");
+}
+
+/** From a part page: add the part (with its routing and material cost) to the quote and go back to it. */
+export async function addPartToQuoteAction(quoteId: string, partId: string, _p: FormState, _fd: FormData): Promise<FormState> {
+  const result = await change(quoteId, (a) => quotes.addLine(a, quoteId, partId));
+  if (result?.error || result?.fields) return result;
+  redirect(`/quotes/${quoteId}`);
 }
 
 export async function updateLineCostsAction(quoteId: string, lineId: string, _p: FormState, fd: FormData) {

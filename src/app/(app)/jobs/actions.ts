@@ -6,6 +6,7 @@ import { ZodError } from "zod";
 import { requireAuth } from "@/server/auth/current";
 import { ForbiddenError } from "@/server/auth/permissions";
 import * as jobs from "@/server/services/jobs";
+import { saveJobAsPart } from "@/server/services/save-as-part";
 import { UserFacingError } from "@/server/services/errors";
 import { fieldErrors } from "@/server/services/validation";
 import type { FormState } from "@/components/form";
@@ -74,6 +75,26 @@ export async function createJobAction(_p: FormState, fd: FormData): Promise<Form
   }
   revalidatePath("/jobs");
   redirect(`/jobs/${id}`);
+}
+
+export async function updateFreeformJobAction(jobId: string, _p: FormState, fd: FormData) {
+  return change(jobId, (a) => jobs.updateFreeformJob(a, jobId, form(fd)), "Saved.");
+}
+
+export async function saveJobAsPartAction(jobId: string, _p: FormState, fd: FormData) {
+  const auth = await requireAuth();
+  let partId: string;
+  try {
+    partId = (await saveJobAsPart(auth, jobId, form(fd))).id;
+  } catch (e) {
+    const k = known(e);
+    if (k) return k;
+    throw e;
+  }
+  revalidatePath(`/jobs/${jobId}`);
+  revalidatePath("/jobs");
+  revalidatePath("/parts");
+  redirect(`/parts/${partId}`);
 }
 
 export async function updateJobDetailsAction(jobId: string, _p: FormState, fd: FormData) {

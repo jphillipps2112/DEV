@@ -325,7 +325,9 @@ model QuoteLine {
   id                   String   @id @default(cuid())
   companyId            String
   quoteId              String
-  partId               String
+  partId               String? // a part record; null for a freeform line
+  freeformNumber       String? // freeform line: the customer's part number, if any
+  freeformDescription  String? // freeform line: what is being made
   sortOrder            Int
   materialCostPerPiece Decimal  @default(0) @db.Decimal(12, 4)
   markupPercent        Decimal  @default(25) @db.Decimal(6, 2)
@@ -334,7 +336,7 @@ model QuoteLine {
 
   company    Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
   quote      Quote                 @relation(fields: [companyId, quoteId], references: [companyId, id], onDelete: Cascade)
-  part       Part                  @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
+  part       Part?                 @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
   operations QuoteOperation[]
   outside    QuoteOutsideService[]
   quantities QuoteQuantity[]
@@ -369,6 +371,7 @@ model QuoteOutsideService {
   id           String   @id @default(cuid())
   companyId    String
   quoteLineId  String
+  sequence     Int      @default(0) // order among the line's steps (shared numbering with QuoteOperation)
   description  String
   vendor       String?
   costPerPiece Decimal  @db.Decimal(12, 4)
@@ -409,24 +412,26 @@ enum JobStatus {
 /// An order to make one part in one quantity. Usually created from a won quote,
 /// or directly for repeat orders.
 model Job {
-  id         String    @id @default(cuid())
-  companyId  String
-  number     Int // per-company sequence: J-1001, ...
-  customerId String
-  partId     String
-  quoteId    String? // the quote it came from, if any
-  quantity   Int
-  unitPrice  Decimal   @db.Decimal(12, 2) // agreed price, copied from the quote
-  dueDate    DateTime  @db.Date
-  customerPo String?
-  notes      String?
-  status     JobStatus @default(OPEN)
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  id                  String    @id @default(cuid())
+  companyId           String
+  number              Int // per-company sequence: J-1001, ...
+  customerId          String
+  partId              String? // a part record; null for a freeform job
+  freeformNumber      String? // freeform job: the customer's part number, if any
+  freeformDescription String? // freeform job: what is being made
+  quoteId             String? // the quote it came from, if any
+  quantity            Int
+  unitPrice           Decimal   @db.Decimal(12, 2) // agreed price, copied from the quote
+  dueDate             DateTime  @db.Date
+  customerPo          String?
+  notes               String?
+  status              JobStatus @default(OPEN)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
   customer      Customer       @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
-  part          Part           @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
+  part          Part?          @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
   quote         Quote?         @relation(fields: [companyId, quoteId], references: [companyId, id], onDelete: NoAction)
   operations    JobOperation[]
   shipmentLines ShipmentLine[]

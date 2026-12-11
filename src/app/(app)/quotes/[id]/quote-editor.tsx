@@ -6,8 +6,10 @@ import type { QuoteStatus } from "@/generated/prisma/client";
 import { Field, FormError, FormSuccess, SelectField, SubmitButton, TextAreaField } from "@/components/form";
 import { formatMoney } from "@/lib/money";
 import type { QuoteLineView } from "@/server/services/quotes";
+import Link from "next/link";
+import { FreeformLineTools } from "./add-line";
 import {
-  addLineAction, addOperationAction, addOutsideAction, addQuantityAction, removeLineAction,
+  addOperationAction, addOutsideAction, addQuantityAction, removeLineAction,
   removeOperationAction, removeOutsideAction, removeQuantityAction, setOverrideAction,
   setStatusAction, updateHeaderAction, updateLineCostsAction,
 } from "../actions";
@@ -46,44 +48,37 @@ export function HeaderForm({
   );
 }
 
-export function AddLineForm({ quoteId, parts }: { quoteId: string; parts: Option[] }) {
-  const [state, action, pending] = useActionState(addLineAction.bind(null, quoteId), undefined);
-  return (
-    <form action={action} className="flex flex-wrap items-end gap-3 rounded-lg border border-dashed border-slate-300 bg-white p-4">
-      <div className="min-w-72 flex-1">
-        <SelectField
-          label="Add a part to this quote"
-          name="partId"
-          defaultValue=""
-          error={state?.fields?.partId ?? state?.error}
-          options={[{ value: "", label: "Choose a part…" }, ...parts]}
-        />
-      </div>
-      <div className="w-40"><SubmitButton pending={pending}>Add part</SubmitButton></div>
-    </form>
-  );
-}
-
 // ---------- one line ----------
 
 export function LineCard({
   quoteId, line, workCenters, editable,
 }: { quoteId: string; line: QuoteLineView; workCenters: Option[]; editable: boolean }) {
-  const label = line.part.revision ? `${line.part.partNumber} Rev ${line.part.revision}` : line.part.partNumber;
+  const number = line.part.partNumber || "No part no.";
+  const label = line.part.revision ? `${number} Rev ${line.part.revision}` : number;
   return (
     <article className="space-y-5 rounded-lg border border-slate-200 bg-white p-5" data-testid="quote-line">
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="text-lg font-semibold">{label}</h3>
+          <h3 className="flex items-center gap-2 text-lg font-semibold">
+            {line.part.id ? (
+              <Link href={`/parts/${line.part.id}`} className="underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{label}</Link>
+            ) : (
+              label
+            )}
+            {line.freeform && <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">Quick line</span>}
+          </h3>
           <p className="text-sm text-slate-600">{line.part.description}{line.part.material ? ` · ${line.part.material}` : ""}</p>
         </div>
         {editable && (
           <ActionButton action={removeLineAction.bind(null, quoteId, line.id)} tone="danger" confirmText={`Remove ${label} from this quote?`}>
-            Remove part
+            {line.freeform ? "Remove line" : "Remove part"}
           </ActionButton>
         )}
       </header>
 
+      {editable && line.freeform && (
+        <FreeformLineTools quoteId={quoteId} lineId={line.id} number={line.freeformNumber} description={line.freeformDescription} />
+      )}
       <LineCosts quoteId={quoteId} line={line} editable={editable} />
       <Operations quoteId={quoteId} line={line} workCenters={workCenters} editable={editable} />
       <OutsideServices quoteId={quoteId} line={line} editable={editable} />
@@ -293,6 +288,15 @@ function Pricing({ quoteId, line, editable }: { quoteId: string; line: QuoteLine
         <form action={action} key={line.quantities.length} className="flex flex-wrap items-end gap-3">
           <div className="w-36">
             <Field label="Add quantity" name="quantity" inputMode="numeric" placeholder="e.g. 25" error={state?.fields?.quantity} />
+          </div>
+          <div className="w-44">
+            <Field
+              label="Unit price ($)"
+              name="unitPriceOverride"
+              inputMode="decimal"
+              placeholder={line.freeform ? "type the price" : "auto (from costs)"}
+              error={state?.fields?.unitPriceOverride}
+            />
           </div>
           <div className="w-40"><SubmitButton pending={pending}>Add quantity</SubmitButton></div>
           {state?.error && !state.fields && <FormError message={state.error} />}

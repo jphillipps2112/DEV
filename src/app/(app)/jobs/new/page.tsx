@@ -10,9 +10,14 @@ export const metadata = { title: "New job — WorkingMan ERP" };
 
 const link = "text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal";
 
-export default async function NewJobPage() {
+export default async function NewJobPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ customer?: string; part?: string }>;
+}) {
   const auth = await requireAuth();
   if (!hasRole(auth, "ADMIN", "OFFICE")) return <NoAccess />;
+  const { customer, part } = await searchParams;
   const [customers, parts] = await Promise.all([listCustomers(auth), listParts(auth, { type: "MANUFACTURED" })]);
   return (
     <div className="max-w-xl space-y-5">
@@ -22,12 +27,17 @@ export default async function NewJobPage() {
       </p>
       {customers.length === 0 ? (
         <p><Link href="/customers/new" className={link}>Add a customer first.</Link></p>
-      ) : parts.length === 0 ? (
-        <p><Link href="/parts/new" className={link}>Add a manufactured part first.</Link></p>
       ) : (
         <NewJobForm
+          key={`${customer ?? ""}|${part ?? ""}`}
           customers={customers.map((c) => ({ id: c.id, name: c.name }))}
-          parts={parts.map((p) => ({ id: p.id, customerId: p.customerId, label: `${partLabel(p)} — ${p.description}` }))}
+          parts={parts.map((p) => ({
+            id: p.id,
+            customerId: p.customerId,
+            label: `${partLabel(p)} — ${p.description}`,
+            hasRouting: p._count.operations > 0,
+          }))}
+          initial={{ customerId: customer, partId: part }}
         />
       )}
     </div>

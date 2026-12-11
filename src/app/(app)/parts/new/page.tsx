@@ -10,11 +10,14 @@ export const metadata = { title: "New part — WorkingMan ERP" };
 export default async function NewPartPage({
   searchParams,
 }: {
-  searchParams: Promise<{ customer?: string; type?: string }>;
+  searchParams: Promise<{ customer?: string; type?: string; quote?: string; job?: string }>;
 }) {
   const auth = await requireAuth();
   if (!hasRole(auth, "ADMIN", "OFFICE")) return <NoAccess />;
-  const { customer, type } = await searchParams;
+  const { customer, type, quote, job } = await searchParams;
+  const hidden: Record<string, string> = {};
+  if (quote) hidden.quote = quote;
+  if (job) hidden.job = job;
   const customers = await listCustomers(auth);
   return (
     <div className="max-w-2xl space-y-5">
@@ -25,6 +28,7 @@ export default async function NewPartPage({
             customers={customers.map((c) => ({ id: c.id, name: c.name }))}
             values={{ customerId: customer, type: type === "PURCHASED" ? "PURCHASED" : "MANUFACTURED" }}
             submitLabel="Create part"
+            hidden={hidden}
           />
         </section>
     </div>

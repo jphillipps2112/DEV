@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { itemOf } from "@/lib/items";
 import { Prisma, QuoteStatus } from "@/generated/prisma/client";
 import { tenantDb } from "../db/tenant";
 import { requireRole } from "../auth/permissions";
@@ -8,7 +9,8 @@ import { decimalField, optionalDateField, optionalText } from "./validation";
 import { priceQuantity, type QuantityPrice } from "./quote-pricing";
 import { withNextNumber } from "./numbering";
 import { defaultMarkupPercent } from "./company";
-import { partFitsCustomer } from "./parts";
+import { partFitsCustomer, partLabel } from "./parts";
+import { explodePart } from "./bom";
 
 type Ctx = Pick<AuthContext, "companyId" | "userId" | "role">;
 
@@ -44,7 +46,7 @@ const lineInclude = {
     orderBy: { sequence: "asc" as const },
     include: { workCenter: { select: { id: true, name: true } } },
   },
-  outside: { orderBy: { createdAt: "asc" as const } },
+  outside: { orderBy: [{ sequence: "asc" as const }, { createdAt: "asc" as const }] },
   quantities: { orderBy: { quantity: "asc" as const } },
 } satisfies Prisma.QuoteLineInclude;
 
@@ -59,7 +61,8 @@ function lineView(line: LineRow) {
   const prices = priceLine(line);
   return {
     id: line.id,
-    part: line.part,
+    part: itemOf(line),
+    freeform: line.partId === null,
     materialCostPerPiece: line.materialCostPerPiece.toString(),
     markupPercent: line.markupPercent.toString(),
     operations: line.operations.map((o) => ({
@@ -71,6 +74,8 @@ function lineView(line: LineRow) {
       runMinutesPerPiece: o.runMinutesPerPiece.toString(),
       hourlyRate: o.hourlyRate.toFixed(2),
     })),
+    freeformNumber: line.freeformNumber ?? "",
+    freeformDescription: line.freeformDescription ?? "",
     outside: line.outside.map((o) => ({
       id: o.id,
       description: o.description,
@@ -196,7 +201,7 @@ export async function setQuoteStatus(ctx: Ctx, quoteId: string, to: QuoteStatus)
     if (quote.lines.length === 0) throw new UserFacingError("Add at least one part before sending.");
     const missing = quote.lines.find((l) => l.quantities.length === 0);
     if (missing) {
-      throw new UserFacingError(`Add a quantity for ${missing.part.partNumber} before sending.`);
+      throw new UserFacingError(`Add a quantity for ${partLabel(missing.part)} before sending.`);
     }
   }
   const now = new Date();
@@ -215,7 +220,7 @@ export async function setQuoteStatus(ctx: Ctx, quoteId: string, to: QuoteStatus)
 // ---------- lines ----------
 
 /** Loads a line and checks its quote is a draft in this company. */
-async function getDraftLine(ctx: Ctx, lineId: string) {
+export async function getDraftLine(ctx: Ctx, lineId: string) {
   requireRole(ctx, ...CAN_USE);
   const line = await tenantDb(ctx.companyId).quoteLine.findFirst({
     where: { id: lineId },
@@ -228,7 +233,21 @@ async function getDraftLine(ctx: Ctx, lineId: string) {
   return line;
 }
 
-export async function addLine(ctx: Ctx, quoteId: string, partId: string) {
+async function nextSortOrder(db: ReturnType<typeof tenantDb>, quoteId: string) {
+  const last = await db.quoteLine.findFirst({
+    where: { quoteId },
+    orderBy: { sortOrder: "desc" },
+    select: { sortOrder: true },
+  });
+  return (last?.sortOrder ?? 0) + 1;
+}
+
+/**
+ * Adds a part to a draft quote. Unless `copyStructure` is false, the part's standard routing is
+ * copied in (in-house steps at today's work-center rates; outside services at their usual cost)
+ * and the material cost per piece is set from its bill of materials (purchased parts, all levels).
+ */
+export async function addLine(ctx: Ctx, quoteId: string, partId: string, opts: { copyStructure?: boolean } = {}) {
   const quote = await getDraftQuote(ctx, quoteId);
   const db = tenantDb(ctx.companyId);
   const part = await db.part.findFirst({ where: { id: partId } });
@@ -236,20 +255,91 @@ export async function addLine(ctx: Ctx, quoteId: string, partId: string) {
   if (part.type !== "MANUFACTURED") throw new UserFacingError("Only manufactured parts can be quoted.");
   if (!partFitsCustomer(part, quote.customerId)) throw new UserFacingError("That part belongs to a different customer.");
   if (!part.active) throw new UserFacingError("That part is archived.");
-  const last = await db.quoteLine.findFirst({
-    where: { quoteId },
-    orderBy: { sortOrder: "desc" },
-    select: { sortOrder: true },
+  const copy = opts.copyStructure !== false;
+  const routing = copy
+    ? await db.partOperation.findMany({ where: { partId }, include: { workCenter: true }, orderBy: { sequence: "asc" } })
+    : [];
+  const material = copy ? (await explodePart(ctx, partId)).materialCost.toDecimalPlaces(4) : new Prisma.Decimal(0);
+  const sortOrder = await nextSortOrder(db, quoteId);
+  const markupPercent = await defaultMarkupPercent(ctx.companyId); // from Company settings
+  return db.$transaction(async (tx) => {
+    const line = await tx.quoteLine.create({
+      data: { companyId: ctx.companyId, quoteId, partId, sortOrder, markupPercent, materialCostPerPiece: material },
+    });
+    for (const [i, o] of routing.entries()) {
+      const sequence = (i + 1) * 10;
+      if (o.kind === "WORK_CENTER" && o.workCenter) {
+        await tx.quoteOperation.create({
+          data: {
+            companyId: ctx.companyId,
+            quoteLineId: line.id,
+            workCenterId: o.workCenter.id,
+            sequence,
+            description: o.description,
+            setupHours: o.setupHours,
+            runMinutesPerPiece: o.runMinutesPerPiece,
+            hourlyRate: o.workCenter.hourlyRate, // today's rate
+          },
+        });
+      } else if (o.kind === "OUTSIDE") {
+        await tx.quoteOutsideService.create({
+          data: {
+            companyId: ctx.companyId,
+            quoteLineId: line.id,
+            sequence,
+            description: o.description ?? "Outside service",
+            vendor: o.vendor,
+            costPerPiece: o.costPerPiece,
+            lotCharge: o.lotCharge,
+          },
+        });
+      }
+    }
+    return line;
   });
+}
+
+export const freeformSchema = z.object({
+  freeformNumber: optionalText(60),
+  freeformDescription: z
+    .string({ error: "Describe what is being made." })
+    .trim()
+    .min(1, { error: "Describe what is being made." })
+    .max(500, { error: "Description is too long." }),
+});
+
+/** A quick line with no part record: just a part number (optional) and a description. */
+export async function addFreeformLine(ctx: Ctx, quoteId: string, input: z.input<typeof freeformSchema>) {
+  const data = freeformSchema.parse(input);
+  await getDraftQuote(ctx, quoteId);
+  const db = tenantDb(ctx.companyId);
   return db.quoteLine.create({
     data: {
       companyId: ctx.companyId,
       quoteId,
-      partId,
-      sortOrder: (last?.sortOrder ?? 0) + 1,
-      markupPercent: await defaultMarkupPercent(ctx.companyId), // from Company settings
+      partId: null,
+      freeformNumber: data.freeformNumber,
+      freeformDescription: data.freeformDescription,
+      sortOrder: await nextSortOrder(db, quoteId),
+      markupPercent: await defaultMarkupPercent(ctx.companyId),
     },
   });
+}
+
+export async function updateFreeformLine(ctx: Ctx, lineId: string, input: z.input<typeof freeformSchema>) {
+  const data = freeformSchema.parse(input);
+  const line = await getDraftLine(ctx, lineId);
+  if (line.partId) throw new UserFacingError("This line is a part record; change the part instead.");
+  await tenantDb(ctx.companyId).quoteLine.update({ where: { id: lineId }, data });
+}
+
+/** Next step number on a line: in-house steps and outside services share one numbering. */
+async function nextStepSequence(db: ReturnType<typeof tenantDb>, lineId: string) {
+  const [op, out] = await Promise.all([
+    db.quoteOperation.findFirst({ where: { quoteLineId: lineId }, orderBy: { sequence: "desc" }, select: { sequence: true } }),
+    db.quoteOutsideService.findFirst({ where: { quoteLineId: lineId }, orderBy: { sequence: "desc" }, select: { sequence: true } }),
+  ]);
+  return Math.max(op?.sequence ?? 0, out?.sequence ?? 0) + 10;
 }
 
 export const lineCostsSchema = z.object({
@@ -284,17 +374,12 @@ export async function addOperation(ctx: Ctx, lineId: string, input: z.input<type
   const wc = await db.workCenter.findFirst({ where: { id: data.workCenterId } });
   if (!wc) throw new UserFacingError("Work center not found.");
   if (!wc.active) throw new UserFacingError("That work center is inactive.");
-  const last = await db.quoteOperation.findFirst({
-    where: { quoteLineId: lineId },
-    orderBy: { sequence: "desc" },
-    select: { sequence: true },
-  });
   return db.quoteOperation.create({
     data: {
       ...data,
       companyId: ctx.companyId,
       quoteLineId: lineId,
-      sequence: (last?.sequence ?? 0) + 10,
+      sequence: await nextStepSequence(db, lineId),
       hourlyRate: wc.hourlyRate, // snapshot
     },
   });
@@ -320,8 +405,9 @@ export const outsideSchema = z.object({
 export async function addOutsideService(ctx: Ctx, lineId: string, input: z.input<typeof outsideSchema>) {
   const data = outsideSchema.parse(input);
   await getDraftLine(ctx, lineId);
-  return tenantDb(ctx.companyId).quoteOutsideService.create({
-    data: { ...data, companyId: ctx.companyId, quoteLineId: lineId },
+  const db = tenantDb(ctx.companyId);
+  return db.quoteOutsideService.create({
+    data: { ...data, companyId: ctx.companyId, quoteLineId: lineId, sequence: await nextStepSequence(db, lineId) },
   });
 }
 

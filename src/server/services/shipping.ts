@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { itemOf } from "@/lib/items";
 import type { JobStatus } from "@/generated/prisma/client";
 import { tenantDb } from "../db/tenant";
 import { requireRole } from "../auth/permissions";
@@ -86,7 +87,7 @@ export async function shippingCandidates(ctx: Ctx, customerId: string) {
         id: j.id,
         number: j.number,
         status: j.status,
-        part: j.part,
+        part: itemOf(j),
         customerPo: j.customerPo,
         dueDate: j.dueDate,
         quantity: j.quantity,
@@ -337,7 +338,7 @@ export async function getShipment(ctx: Ctx, id: string) {
           id: l.job.id,
           number: l.job.number,
           customerPo: l.job.customerPo,
-          part: l.job.part,
+          part: itemOf(l.job),
         },
         ordered: l.job.quantity,
         shippedBefore: prev,
