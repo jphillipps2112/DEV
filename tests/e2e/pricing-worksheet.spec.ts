@@ -12,6 +12,8 @@ test("pricing worksheet: what-ifs on a quote line, Cost + markup with a standard
   await wc.getByLabel("Machine and overhead rate ($/h)").fill("40");
   await wc.getByLabel("Standard labor cost ($/h)").fill("30");
   await wc.getByRole("button", { name: "Save changes" }).click();
+  await expect(wc.getByRole("status")).toContainText("Saved.");
+  await page.goto("/work-centers");
   await expect(page.getByTestId("work-center-row").filter({ hasText: "Mill" })).toContainText("$30.00");
 
   // Same line as the quote test: 10 pieces price at $58.56 with the Billing rate method, 25% on everything

@@ -40,7 +40,6 @@ test("admin fills in company settings; letterhead and WorkingMan footer appear o
   await page.reload();
   await expect(page.getByTestId("shop-preferences").getByLabel("Time zone")).toHaveValue("America/Chicago");
   await expect(page.getByTestId("pricing-defaults").getByLabel("Markup on Material (%)")).toHaveValue("30");
-  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/company.png`, fullPage: true });
   await expect(page.getByTestId("company-name")).toHaveText("Dayton Precision Machining");
 
   // Logo upload
@@ -51,6 +50,10 @@ test("admin fills in company settings; letterhead and WorkingMan footer appear o
   await logo.locator('input[type="file"]').setInputFiles(file);
   await logo.getByRole("button", { name: "Upload logo" }).click();
   await expect(page.getByTestId("logo-preview").filter({ visible: true })).toBeVisible();
+  if (process.env.SHOT) {
+    await page.waitForLoadState("networkidle");
+    await page.screenshot({ path: `${process.env.SHOT}/company.png`, fullPage: true });
+  }
 
   // A quote printout shows the letterhead, logo and footer
   await page.goto("/customers");

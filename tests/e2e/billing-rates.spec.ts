@@ -20,7 +20,7 @@ test("billing rates: names, a price per work center, a quote at Rush and one lin
   const rush = page.getByTestId("wc-billing-rates").getByLabel("Rush price ($/h)");
   await rush.fill("140");
   await rush.press("Enter");
-  await expect(page.getByTestId("wc-rate-row").filter({ has: rush }).getByRole("status")).toHaveText("Saved.");
+  await expect(page.getByTestId("wc-rate-row").filter({ hasText: "Rush" }).getByRole("status")).toHaveText("Saved.");
   await goMenu(page, "Setup", "Billing rates");
   await expect(page.getByTestId("billing-grid-row").filter({ hasText: "Mill" })).toContainText("$140.00");
   await expect(page.getByTestId("billing-grid-row").filter({ hasText: "Deburr" })).toContainText("same");
