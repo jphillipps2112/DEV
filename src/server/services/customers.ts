@@ -161,10 +161,12 @@ export async function addContact(ctx: Ctx, customerId: string, input: ContactInp
     (await db.customerLocation.findFirst({ where: { customerId, isDefault: true }, select: { id: true } }))?.id ??
     null;
   return db.$transaction(async (tx) => {
-    if (data.isPrimary) {
+    // The first contact is the primary one.
+    const isPrimary = data.isPrimary || (await tx.contact.count({ where: { customerId } })) === 0;
+    if (isPrimary) {
       await tx.contact.updateMany({ where: { customerId }, data: { isPrimary: false } });
     }
-    return tx.contact.create({ data: { ...data, locationId, customerId, companyId: ctx.companyId } });
+    return tx.contact.create({ data: { ...data, isPrimary, locationId, customerId, companyId: ctx.companyId } });
   });
 }
 
@@ -183,6 +185,18 @@ export async function updateContact(ctx: Ctx, contactId: string, input: ContactI
       });
     }
     return tx.contact.update({ where: { id: contactId }, data });
+  });
+}
+
+/** Makes this the customer's primary contact (the one new quotes start with). */
+export async function setPrimaryContact(ctx: Ctx, contactId: string) {
+  requireRole(ctx, ...CAN_USE);
+  const db = tenantDb(ctx.companyId);
+  const existing = await db.contact.findFirst({ where: { id: contactId } });
+  if (!existing) throw new UserFacingError("Contact not found.");
+  await db.$transaction(async (tx) => {
+    await tx.contact.updateMany({ where: { customerId: existing.customerId }, data: { isPrimary: false } });
+    await tx.contact.update({ where: { id: contactId }, data: { isPrimary: true } });
   });
 }
 

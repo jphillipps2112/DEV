@@ -31,18 +31,20 @@ test("customer locations, contacts at a location, and the quote's contact and ad
   await plant2.getByLabel("ZIP for Plant 2").press("Enter");
   await expect(plant2.getByRole("status")).toHaveText("Saved");
 
-  // Contacts: Ann at Main (primary), Sam at Plant 2
-  await page.getByRole("button", { name: "Add contact" }).click();
-  let contact = formWith(page, "Save contact");
-  await contact.getByLabel("Contact name").fill("Ann Buyer");
-  await contact.getByLabel("Primary contact").check();
-  await contact.getByRole("button", { name: "Save contact" }).click();
-  await expect(page.getByTestId("contact-row").filter({ hasText: "Ann Buyer" })).toContainText("at Main");
-  contact = formWith(page, "Save contact");
-  await contact.getByLabel("Contact name").fill("Sam Receiving");
-  await contact.getByLabel("Location").selectOption({ label: "Plant 2 — 50 River Rd, Miamisburg, OH 45342" });
-  await contact.getByRole("button", { name: "Save contact" }).click();
-  await expect(page.getByTestId("contact-row").filter({ hasText: "Sam Receiving" })).toContainText("at Plant 2");
+  // Contacts: Ann at Main (primary, the first one), Sam at Plant 2
+  const addContact = page.getByTestId("add-contact");
+  await addContact.getByLabel("New contact name").fill("Ann Buyer");
+  await addContact.getByRole("button", { name: "Add contact" }).click();
+  const ann = page.getByTestId("contact-row").filter({ has: page.locator('input[value="Ann Buyer"]') });
+  await expect(ann).toContainText("Primary");
+  await expect(ann.getByLabel("Location of Ann Buyer")).toHaveValue(/.+/);
+  await addContact.getByLabel("New contact name").fill("Sam Receiving");
+  await addContact.getByLabel("New contact location").selectOption({ label: "Plant 2 — 50 River Rd, Miamisburg, OH 45342" });
+  await addContact.getByRole("button", { name: "Add contact" }).click();
+  const sam = page.getByTestId("contact-row").filter({ has: page.locator('input[value="Sam Receiving"]') });
+  await expect(sam.getByLabel("Location of Sam Receiving").locator("option:checked")).toHaveText(/^Plant 2/);
+
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/customer.png`, fullPage: true });
 
   // A new quote starts with the primary contact and their location's address
   await page.getByRole("link", { name: "New quote" }).click();

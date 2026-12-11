@@ -6,7 +6,7 @@ import { requireAuth } from "@/server/auth/current";
 import { ForbiddenError } from "@/server/auth/permissions";
 import {
   addContact, contactSchema, createCustomer, customerSchema, deleteContact,
-  setCustomerActive, updateContact, updateCustomer,
+  setCustomerActive, setPrimaryContact, updateContact, updateCustomer,
 } from "@/server/services/customers";
 import { addLocation, removeLocation, setDefaultLocation, updateLocation } from "@/server/services/customer-locations";
 import { UserFacingError } from "@/server/services/errors";
@@ -98,10 +98,12 @@ export async function updateContactAction(
   return { ok: "Contact saved." };
 }
 
-export async function deleteContactAction(customerId: string, contactId: string) {
-  const auth = await requireAuth();
-  await deleteContact(auth, contactId);
-  revalidatePath(`/customers/${customerId}`);
+export async function deleteContactAction(customerId: string, contactId: string, _p: FormState, _fd: FormData) {
+  return locationChange(customerId, (a) => deleteContact(a, contactId));
+}
+
+export async function setPrimaryContactAction(customerId: string, contactId: string, _p: FormState, _fd: FormData) {
+  return locationChange(customerId, (a) => setPrimaryContact(a, contactId));
 }
 
 // ---- Locations (ship-to addresses) ----

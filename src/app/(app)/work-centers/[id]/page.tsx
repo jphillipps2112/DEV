@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { RecordHeaderCard, RecordSection } from "@/components/record-card";
 import { canEditImage, imageFor } from "@/server/services/images";
 import { RecordPicture } from "@/components/record-picture";
 import { requireAuth } from "@/server/auth/current";
@@ -42,15 +43,17 @@ export default async function EditWorkCenterPage({ params }: { params: Promise<{
   ]);
   const standardName = names.find((r) => r.isStandard)?.name ?? "Standard";
   return (
-    <div className="max-w-5xl space-y-5">
+    <div className="space-y-6">
       <Link href="/work-centers" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Work centers</Link>
-      <PageHeader title={`Edit ${w.name}`} picture={<RecordPicture image={picture} alt={`${w.name} photo`} edit={canEditImage(auth, "WORK_CENTER") ? { kind: "work-centers", recordId: id, path: `/work-centers/${id}` } : undefined} />} />
+      <RecordHeaderCard>
+      <PageHeader title={w.name} picture={<RecordPicture image={picture} alt={`${w.name} photo`} edit={canEditImage(auth, "WORK_CENTER") ? { kind: "work-centers", recordId: id, path: `/work-centers/${id}` } : undefined} />} />
       <div className="max-w-md">
         <WorkCenterForm action={updateWorkCenterAction.bind(null, id)} values={w} others={others} standardName={standardName} rates={rates} submitLabel="Save changes" />
       </div>
+      </RecordHeaderCard>
 
-      <section className="space-y-3" data-testid="wc-calendar">
-        <h2 className="text-lg font-semibold">Hours available</h2>
+      <RecordSection title="Hours available" testId="wc-calendar">
+        <div className="max-w-5xl space-y-3">
         {w.scheduling === "INFINITE" && (
           <p className="text-sm text-slate-600">This work center is infinite, so scheduling won&apos;t limit it to these hours.</p>
         )}
@@ -75,7 +78,8 @@ export default async function EditWorkCenterPage({ params }: { params: Promise<{
         <DayChangeForm action={setWorkCenterDaysAction.bind(null, id)} submitLabel="Add to this machine" notePlaceholder="e.g. Spindle rebuild" />
         <h3 className="font-semibold">Next 14 days</h3>
         <AvailabilityPreview days={next} />
-      </section>
+        </div>
+      </RecordSection>
     </div>
   );
 }

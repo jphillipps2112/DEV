@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { RecordHeaderCard, RecordSection } from "@/components/record-card";
+import { LineGrid } from "@/components/line-grid";
 import { canEditImage, imageFor } from "@/server/services/images";
 import { RecordPicture } from "@/components/record-picture";
 import { requireAuth } from "@/server/auth/current";
@@ -31,8 +33,9 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
   const picture = await imageFor(auth, "SUPPLIER", id);
   const v = (x: string | null) => x ?? "";
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <Link href="/suppliers" className={`text-sm ${link}`}>← Suppliers</Link>
+      <RecordHeaderCard>
       <PageHeader
         title={s.name}
         picture={<RecordPicture image={picture} alt={`${s.name} logo`} placeholder="No logo" edit={canEditImage(auth, "SUPPLIER") ? { kind: "suppliers", recordId: id, path: `/suppliers/${id}` } : undefined} />}
@@ -50,7 +53,7 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
           </div>
         }
       />
-      <section className="max-w-3xl rounded-lg border border-slate-200 bg-white p-5">
+      <div className="max-w-3xl">
         <SupplierForm
           action={updateSupplierAction.bind(null, id)}
           submitLabel="Save changes"
@@ -60,21 +63,25 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
             postalCode: v(s.postalCode), country: v(s.country), paymentTerms: s.paymentTerms, notes: v(s.notes),
           }}
         />
-      </section>
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Purchase orders</h2>
-        {orders.length === 0 ? (
-          <p className="text-slate-600">None yet.</p>
-        ) : (
-          <ul className="space-y-1 text-sm">
-            {orders.map((o) => (
-              <li key={o.id}>
-                <Link href={`/purchasing/${o.id}`} className={link}>{poNumberLabel(o.number)}</Link> · {PO_STATUS_LABELS[o.status]} · due {fmt(o.dueDate)} · {formatMoney(o.total)}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      </div>
+      </RecordHeaderCard>
+      <RecordSection title="Purchase orders">
+        <LineGrid columns={[{ label: "PO" }, { label: "Status" }, { label: "Due" }, { label: "Total", right: true }]} testId="supplier-pos">
+          {orders.map((o) => (
+            <tbody key={o.id} className="border-b border-slate-200 last:border-b-0" data-testid="supplier-po-row">
+              <tr className="hover:bg-offwhite/60">
+                <td className="px-2 py-1.5"><Link href={`/purchasing/${o.id}`} className={link}>{poNumberLabel(o.number)}</Link></td>
+                <td className="px-2 py-1.5">{PO_STATUS_LABELS[o.status]}</td>
+                <td className="px-2 py-1.5">{fmt(o.dueDate)}</td>
+                <td className="px-2 py-1.5 text-right tabular-nums">{formatMoney(o.total)}</td>
+              </tr>
+            </tbody>
+          ))}
+          {orders.length === 0 && (
+            <tbody><tr><td colSpan={4} className="px-3 py-2 text-sm text-slate-600">None yet.</td></tr></tbody>
+          )}
+        </LineGrid>
+      </RecordSection>
     </div>
   );
 }

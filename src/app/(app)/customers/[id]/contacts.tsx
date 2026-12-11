@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { CheckboxField, Field, FormError, FormSuccess, SelectField, SubmitButton } from "@/components/form";
-import { addContactAction, deleteContactAction, updateContactAction } from "../actions";
+import { ActionButton } from "@/components/action-button";
+import { AddInput, AddRow, AddSelect, CellHidden, CellInput, CellSelect, EditableRow, LineGrid } from "@/components/line-grid";
+import { addContactAction, deleteContactAction, setPrimaryContactAction, updateContactAction } from "../actions";
 
 type Contact = {
   id: string;
@@ -12,84 +12,78 @@ type Contact = {
   phone: string | null;
   isPrimary: boolean;
   locationId: string | null;
-  location: { id: string; name: string } | null;
 };
 
 export type LocationOption = { value: string; label: string };
 
-function ContactFields({ c, errors, locations }: { c?: Partial<Contact>; errors?: Record<string, string>; locations: LocationOption[] }) {
-  return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <Field label="Contact name" name="name" required defaultValue={c?.name ?? ""} error={errors?.name} />
-      <Field label="Title" name="title" defaultValue={c?.title ?? ""} error={errors?.title} />
-      <Field label="Contact email" name="email" type="email" defaultValue={c?.email ?? ""} error={errors?.email} />
-      <Field label="Contact phone" name="phone" type="tel" defaultValue={c?.phone ?? ""} error={errors?.phone} />
-      <SelectField label="Location" name="locationId" options={[{ value: "", label: "Not set (default location)" }, ...locations]}
-        defaultValue={c ? (c.locationId ?? "") : (locations[0]?.value ?? "")} error={errors?.locationId} />
-      <CheckboxField label="Primary contact" name="isPrimary" defaultChecked={c?.isPrimary ?? false} />
-    </div>
-  );
-}
+const COLUMNS = [
+  { label: "Name" }, { label: "Title" }, { label: "Email" }, { label: "Phone" }, { label: "Location" }, { label: "" },
+];
 
-export function AddContactForm({ customerId, locations }: { customerId: string; locations: LocationOption[] }) {
-  const [state, action, pending] = useActionState(addContactAction.bind(null, customerId), undefined);
-  const [open, setOpen] = useState(false);
-  if (!open) {
-    return (
-      <button onClick={() => setOpen(true)} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-100">
-        Add contact
-      </button>
-    );
-  }
+/**
+ * The customer's people, edited in place like every other record grid. The primary contact is the one a new
+ * quote starts with; each contact works at a location, whose address their quotes use.
+ */
+export function ContactsGrid({ customerId, contacts, locations }: { customerId: string; contacts: Contact[]; locations: LocationOption[] }) {
+  const locationOptions = [{ value: "", label: "Not set (default location)" }, ...locations];
   return (
-    <form action={action} className="space-y-3 rounded-lg border border-slate-200 bg-white p-4" key={state?.ok}>
-      <FormError message={state?.error} />
-      <FormSuccess message={state?.ok} />
-      <ContactFields errors={state?.fields} locations={locations} />
-      <div className="flex max-w-xs gap-2">
-        <SubmitButton pending={pending}>Save contact</SubmitButton>
-      </div>
-    </form>
-  );
-}
-
-export function ContactRow({ customerId, contact, locations }: { customerId: string; contact: Contact; locations: LocationOption[] }) {
-  const [editing, setEditing] = useState(false);
-  const [state, action, pending] = useActionState(updateContactAction.bind(null, customerId, contact.id), undefined);
-
-  if (editing && !state?.ok) {
-    return (
-      <li className="rounded-lg border border-slate-200 bg-white p-4">
-        <form action={action} className="space-y-3">
-          <FormError message={state?.error} />
-          <ContactFields c={contact} errors={state?.fields} locations={locations} />
-          <div className="flex items-center gap-2">
-            <div className="w-40"><SubmitButton pending={pending}>Save</SubmitButton></div>
-            <button type="button" onClick={() => setEditing(false)} className="px-3 py-2 text-sm">Cancel</button>
-          </div>
-        </form>
-      </li>
-    );
-  }
-  return (
-    <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-4 py-3" data-testid="contact-row">
-      <div className="text-sm">
-        <span className="font-medium">{contact.name}</span>
-        {contact.isPrimary && <span className="ml-2 rounded bg-blue-100 px-2 py-0.5 text-xs text-blue-900">Primary</span>}
-        <div className="text-slate-600">
-          {[contact.title, contact.email, contact.phone].filter(Boolean).join(" · ") || "No details"}
-          <span className="ml-2 text-steel" data-testid="contact-location">· {contact.location ? `at ${contact.location.name}` : "no location"}</span>
-        </div>
-      </div>
-      <div className="flex gap-2 text-sm">
-        <button onClick={() => setEditing(true)} className="rounded-md px-2 py-1 text-charcoal underline decoration-steel/50 underline-offset-2 hover:bg-safety/20">Edit</button>
-        <form
-          action={deleteContactAction.bind(null, customerId, contact.id)}
-          onSubmit={(e) => { if (!confirm(`Delete contact ${contact.name}?`)) e.preventDefault(); }}
-        >
-          <button className="rounded-md px-2 py-1 text-red-700 hover:bg-red-50">Delete</button>
-        </form>
-      </div>
-    </li>
+    <LineGrid columns={COLUMNS} testId="contacts">
+      {contacts.map((c) => (
+        <EditableRow
+          key={c.id}
+          testId="contact-row"
+          colSpan={COLUMNS.length}
+          action={updateContactAction.bind(null, customerId, c.id)}
+          actions={
+            <>
+              {c.isPrimary ? (
+                <span className="rounded bg-blue-100 px-2 py-0.5 text-xs text-blue-900">Primary</span>
+              ) : (
+                <ActionButton action={setPrimaryContactAction.bind(null, customerId, c.id)}>Make primary</ActionButton>
+              )}
+              <ActionButton action={deleteContactAction.bind(null, customerId, c.id)} tone="danger" confirmText={`Delete contact ${c.name}?`}>
+                Delete
+              </ActionButton>
+            </>
+          }
+          cells={
+            <>
+              <td className="px-2 py-1.5">
+                <CellInput label={`Name of ${c.name}`} name="name" defaultValue={c.name} />
+                <CellHidden name="isPrimary" value={c.isPrimary ? "on" : ""} />
+              </td>
+              <td className="px-2 py-1.5"><CellInput label={`Title of ${c.name}`} name="title" defaultValue={c.title ?? ""} /></td>
+              <td className="px-2 py-1.5"><CellInput label={`Email of ${c.name}`} name="email" type="email" defaultValue={c.email ?? ""} /></td>
+              <td className="px-2 py-1.5"><CellInput label={`Phone of ${c.name}`} name="phone" type="tel" defaultValue={c.phone ?? ""} className="w-36" /></td>
+              <td className="px-2 py-1.5" data-testid="contact-location">
+                <CellSelect label={`Location of ${c.name}`} name="locationId" defaultValue={c.locationId ?? ""} options={locationOptions} className="min-w-40" />
+              </td>
+            </>
+          }
+        />
+      ))}
+      {contacts.length === 0 && (
+        <tbody><tr><td colSpan={COLUMNS.length} className="px-3 py-2 text-sm text-slate-600">No contacts yet.</td></tr></tbody>
+      )}
+      <AddRow
+        action={addContactAction.bind(null, customerId)}
+        button="Add contact"
+        testId="add-contact"
+        note={contacts.length === 0 ? "The first contact becomes the primary one." : undefined}
+        cells={() => (
+          <>
+            <td className="px-2 py-1.5">
+              <AddInput label="New contact name" name="name" placeholder="Name" />
+            </td>
+            <td className="px-2 py-1.5"><AddInput label="New contact title" name="title" placeholder="e.g. Buyer" /></td>
+            <td className="px-2 py-1.5"><AddInput label="New contact email" name="email" type="email" /></td>
+            <td className="px-2 py-1.5"><AddInput label="New contact phone" name="phone" type="tel" className="w-36" /></td>
+            <td className="px-2 py-1.5">
+              <AddSelect label="New contact location" name="locationId" defaultValue={locations[0]?.value ?? ""} options={locationOptions} className="min-w-40" />
+            </td>
+          </>
+        )}
+      />
+    </LineGrid>
   );
 }
