@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { formWith, signUpCompany } from "./helpers";
+import { addQuickPart, formWith, signUpCompany } from "./helpers";
 
 test("PO one-off items: a one-time buy stays off the part master; ticking Add to part master makes a purchased part", async ({ browser }) => {
   const { page } = await signUpCompany(browser);
@@ -12,25 +12,17 @@ test("PO one-off items: a one-time buy stays off the part master; ticking Add to
   await formWith(page, "Start purchase order").getByRole("button", { name: "Start purchase order" }).click();
   await expect(page.getByRole("heading", { name: /PO-1001/ })).toBeVisible();
 
-  const add = page.getByTestId("add-po-line").filter({ visible: true });
   const lines = page.getByTestId("po-line").filter({ visible: true });
   // One-time buy
-  await add.getByLabel("What").fill("1/2 in end mill");
-  await add.getByLabel("Quantity").fill("2");
-  await add.getByLabel("Unit", { exact: true }).fill("ea");
-  await add.getByLabel("Price ($)").fill("38.50");
-  await add.getByRole("button", { name: "Add line" }).click();
+  await addQuickPart(page, { what: "1/2 in end mill", qty: "2", unit: "ea", price: "38.50" });
   await expect(lines).toHaveCount(1);
 
   // Into the part master: needs a part number
-  await add.getByLabel("What").fill("Special lock nut");
-  await add.getByLabel("Add to part master").check();
-  await add.getByLabel("Quantity").fill("10");
-  await add.getByLabel("Price ($)").fill("1.20");
-  await add.getByRole("button", { name: "Add line" }).click();
-  await expect(add).toContainText("Give it a part number");
-  await add.getByLabel("Part number").fill("NUT-9");
-  await add.getByRole("button", { name: "Add line" }).click();
+  await addQuickPart(page, { what: "Special lock nut", qty: "10", price: "1.20", partNumber: "" }, false);
+  await expect(page.getByTestId("quick-part")).toContainText("Give it a part number");
+  await page.getByTestId("quick-part").getByLabel("Part number").fill("NUT-9");
+  await page.getByTestId("quick-part").getByRole("button", { name: "Add to PO" }).click();
+  await expect(page.getByTestId("quick-part")).toHaveCount(0);
   await expect(lines).toHaveCount(2);
   await expect(lines.nth(1)).toContainText("NUT-9 — Special lock nut");
 

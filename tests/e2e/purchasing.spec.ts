@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { formWith, signUpCompany, searchAndAdd } from "./helpers";
+import { addQuickPart, formWith, signUpCompany, searchAndAdd } from "./helpers";
 
 test("new supplier from a new PO, order bar stock and tooling, receive in two shipments with heat numbers, print", async ({ browser }) => {
   const { page } = await signUpCompany(browser);
@@ -33,11 +33,7 @@ test("new supplier from a new PO, order bar stock and tooling, receive in two sh
   // Lines, typed straight into the grid: 3 bars at the part's cost; 2 end mills typed in
   await searchAndAdd(page, "BAR-1", { within: page.getByTestId("po-add"), qty: "3" });
   await expect(page.getByTestId("po-line").filter({ visible: true })).toHaveCount(1);
-  const add = page.getByTestId("add-po-line").filter({ visible: true });
-  await add.getByLabel("What").fill("1/2 in end mill");
-  await add.getByLabel("Quantity").fill("2");
-  await add.getByLabel("Price ($)").fill("38.50");
-  await add.getByLabel("Price ($)").press("Enter");
+  await addQuickPart(page, { what: "1/2 in end mill", qty: "2", price: "38.50" });
   const lines = page.getByTestId("po-line").filter({ visible: true });
   await expect(lines).toHaveCount(2);
   await expect(page.getByText("total $336.20")).toBeVisible(); // 3 × 86.40 + 2 × 38.50

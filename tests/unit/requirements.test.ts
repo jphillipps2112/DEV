@@ -153,6 +153,31 @@ describe("job requirements and PO lines split between jobs and stock", () => {
     expect((await getJob(ctx, job.id)).actualMaterial).toBe("32.00");
   });
 
+  it("SEARCH JOB REQUIREMENTS onto a draft that already buys the part: the jobs join that line, which grows only as needed", async () => {
+    const { ctx, customer, shaft, supplier } = await shop();
+    const rod = await createPart(ctx, {
+      type: "PURCHASED", partNumber: "ROD", description: "Rod", stockUnit: "ft", buyUnit: "bar", buyToStockFactor: "12", unitCost: "24",
+    });
+    const po = await createPurchaseOrder(ctx, { supplierId: supplier.id });
+    await addPoLine(ctx, po.id, { partId: rod.id, quantity: "4" }); // 4 bars (48 ft) for stock, from PART SEARCH
+    const reqs = [];
+    for (const due of ["2027-01-01", "2027-02-01"]) {
+      const j = await createJob(ctx, { customerId: customer.id, partId: shaft.id, quantity: "10", unitPrice: "50", dueDate: due });
+      await addJobMaterial(ctx, j.id, { partId: rod.id, quantityPer: "2.5" }); // 25 ft each
+      reqs.push(await autoReq(ctx, "ROD", `J-${j.number}`));
+    }
+    await createPoFromRequirements(ctx, { supplierId: supplier.id, poId: po.id, requirementIds: [reqs[0].id] });
+    let view = await getPurchaseOrder(ctx, po.id);
+    // 25 ft fits in the 48 ft already on the line: still 4 bars, one line.
+    expect(view.lines.map((l) => [l.quantity, l.forStock])).toEqual([["4", "1.9167"]]);
+    await createPoFromRequirements(ctx, { supplierId: supplier.id, poId: po.id, requirementIds: [reqs[1].id] });
+    view = await getPurchaseOrder(ctx, po.id);
+    // 50 ft for the jobs → 5 bars; 10 ft extra for stock.
+    expect(view.lines.map((l) => [l.quantity, l.forStock])).toEqual([["5", "0.8333"]]);
+    expect(view.lines[0].forJobs.map((j) => [j.label, j.quantity])).toEqual([["J-1002", "2.0833"], ["J-1003", "2.0833"]]);
+    expect((await listRequirements(ctx)).map((r) => r.description.slice(0, 3))).not.toContain("ROD");
+  });
+
   it("adding to an existing draft; removing a requirement or the material withdraws it", async () => {
     const { ctx, job, supplier } = await shop();
     const [barLine, screwLine] = (await getJob(ctx, job.id)).materials;

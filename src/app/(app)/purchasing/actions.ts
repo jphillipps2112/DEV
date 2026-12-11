@@ -6,6 +6,7 @@ import { ZodError } from "zod";
 import { requireAuth } from "@/server/auth/current";
 import { ForbiddenError } from "@/server/auth/permissions";
 import * as po from "@/server/services/purchasing";
+import { createPoFromRequirements } from "@/server/services/requirements";
 import { UserFacingError } from "@/server/services/errors";
 import { fieldErrors } from "@/server/services/validation";
 import type { FormState } from "@/components/form";
@@ -97,4 +98,9 @@ export async function setPoStatusAction(
   return change(id, (a) =>
     to === "ORDERED" ? po.markOrdered(a, id) : to === "DRAFT" ? po.reopenAsDraft(a, id) : to === "CANCELLED" ? po.cancelPurchaseOrder(a, id) : po.closeShort(a, id),
   );
+}
+
+/** SEARCH JOB REQUIREMENTS on a draft PO: the ticked requirements join this PO (one line per part). */
+export async function addRequirementsToPoAction(id: string, supplierId: string, requirementIds: string[]): Promise<FormState> {
+  return change(id, (a) => createPoFromRequirements(a, { supplierId, poId: id, requirementIds }), "Added.");
 }
