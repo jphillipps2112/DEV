@@ -73,6 +73,10 @@ model Company {
   requirements         JobRequirement[]
   timeEntries          TimeEntry[]
   workCenterAlternates WorkCenterAlternate[]
+  shopCalendar         ShopCalendar?
+  shopDays             ShopDay[]
+  workCenterWeeks      WorkCenterWeek[]
+  workCenterDays       WorkCenterDay[]
 }
 
 /// A person who can sign in. A user reaches company data only through a Membership.
@@ -201,18 +205,20 @@ model Contact {
 /// A machine or department that work is routed through, with the hourly rate
 /// used for quoting (labor + machine + overhead, i.e. the "shop rate").
 model WorkCenter {
-  id           String       @id @default(cuid())
+  id           String         @id @default(cuid())
   companyId    String
   name         String
   description  String?
-  hourlyRate   Decimal      @db.Decimal(10, 2) // all-in shop rate, used for quoting
-  machineRate  Decimal?     @db.Decimal(10, 2) // machine + overhead per hour, without operator wages (actual cost)
+  hourlyRate   Decimal        @db.Decimal(10, 2) // all-in shop rate, used for quoting
+  machineRate  Decimal?       @db.Decimal(10, 2) // machine + overhead per hour, without operator wages (actual cost)
   groupId      String? // NO LONGER USED (replaced by WorkCenterAlternate 2026-12-11); drop in a later release
   /// Whether this machine's work may move to its alternates on its own (scheduler) or only by hand.
-  reassignMode ReassignMode @default(MANUAL)
-  active       Boolean      @default(true)
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  reassignMode ReassignMode   @default(MANUAL)
+  /// Finite: the scheduler fills only the hours this machine has. Infinite: no limit (e.g. a department).
+  scheduling   SchedulingMode @default(FINITE)
+  active       Boolean        @default(true)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
 
   company     Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
   group       WorkCenterGroup?      @relation(fields: [companyId, groupId], references: [companyId, id])
@@ -221,12 +227,85 @@ model WorkCenter {
   partOps     PartOperation[]
   operators   EmployeeWorkCenter[]
   timeEntries TimeEntry[]
+  ownWeek     WorkCenterWeek?
+  ownDays     WorkCenterDay[]
   alternates  WorkCenterAlternate[] @relation("AlternateOf")
   alternateTo WorkCenterAlternate[] @relation("AlternateIs")
 
   @@unique([companyId, name])
   @@unique([companyId, id])
   @@index([companyId, groupId])
+}
+
+enum SchedulingMode {
+  FINITE
+  INFINITE
+}
+
+/// The shop's usual hours available on each day of the week (one row per company; made on first save).
+model ShopCalendar {
+  id        String   @id @default(cuid())
+  companyId String   @unique
+  sun       Decimal  @default(0) @db.Decimal(4, 2)
+  mon       Decimal  @default(8) @db.Decimal(4, 2)
+  tue       Decimal  @default(8) @db.Decimal(4, 2)
+  wed       Decimal  @default(8) @db.Decimal(4, 2)
+  thu       Decimal  @default(8) @db.Decimal(4, 2)
+  fri       Decimal  @default(8) @db.Decimal(4, 2)
+  sat       Decimal  @default(0) @db.Decimal(4, 2)
+  updatedAt DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+}
+
+/// A shop-wide day that differs from the usual week: holiday or shutdown (0 hours), or a short/long day.
+model ShopDay {
+  id        String   @id @default(cuid())
+  companyId String
+  date      DateTime @db.Date
+  hours     Decimal  @db.Decimal(4, 2)
+  note      String?
+  createdAt DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, date])
+}
+
+/// A work center's own usual weekly hours, when they differ from the shop calendar (no row = uses the shop's).
+model WorkCenterWeek {
+  id           String   @id @default(cuid())
+  companyId    String
+  workCenterId String
+  sun          Decimal  @db.Decimal(4, 2)
+  mon          Decimal  @db.Decimal(4, 2)
+  tue          Decimal  @db.Decimal(4, 2)
+  wed          Decimal  @db.Decimal(4, 2)
+  thu          Decimal  @db.Decimal(4, 2)
+  fri          Decimal  @db.Decimal(4, 2)
+  sat          Decimal  @db.Decimal(4, 2)
+  updatedAt    DateTime @updatedAt
+
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  workCenter WorkCenter @relation(fields: [companyId, workCenterId], references: [companyId, id], onDelete: Cascade)
+
+  @@unique([companyId, workCenterId])
+}
+
+/// One date on one work center that differs from everything else (maintenance, an extra Saturday).
+model WorkCenterDay {
+  id           String   @id @default(cuid())
+  companyId    String
+  workCenterId String
+  date         DateTime @db.Date
+  hours        Decimal  @db.Decimal(4, 2)
+  note         String?
+  createdAt    DateTime @default(now())
+
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  workCenter WorkCenter @relation(fields: [companyId, workCenterId], references: [companyId, id], onDelete: Cascade)
+
+  @@unique([companyId, workCenterId, date])
 }
 
 enum ReassignMode {
