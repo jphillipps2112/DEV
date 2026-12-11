@@ -266,12 +266,10 @@ export async function getJob(ctx: Ctx, id: string) {
   const [moves, bought] = showPrices
     ? await Promise.all([
         db.stockMove.aggregate({ where: { jobId: j.id }, _sum: { value: true } }),
-        db.poReceipt.findMany({ where: { line: { jobId: j.id, partId: null } }, select: { quantity: true, unitPrice: true } }),
+        db.poLineAllocation.aggregate({ where: { jobId: j.id, line: { partId: null } }, _sum: { valueReceived: true } }),
       ])
-    : [null, []];
-  const actualMaterial = (moves?._sum.value ?? new Prisma.Decimal(0))
-    .neg()
-    .add(bought.reduce((s, r) => s.add(r.quantity.mul(r.unitPrice)), new Prisma.Decimal(0)));
+    : [null, null];
+  const actualMaterial = (moves?._sum.value ?? new Prisma.Decimal(0)).neg().add(bought?._sum.valueReceived ?? 0);
   const own = jobPlannedCost(j);
   const subCosts = subs.map((s) => jobPlannedCost(s));
   const rollUp = subCosts.reduce((sum, c) => sum.add(c.total), own.total);
@@ -917,6 +915,12 @@ export async function removeJobMaterial(ctx: Ctx, materialId: string) {
   if (await db.stockMove.count({ where: { jobMaterialId: materialId } })) {
     throw new UserFacingError("Stock has been issued against this material; return it first or keep the line.");
   }
-  await db.jobMaterial.delete({ where: { id: materialId } });
+  // Purchases for it stay with the job; its open requests to buy are withdrawn.
+  await db.$transaction([
+    db.poLineAllocation.updateMany({ where: { jobMaterialId: materialId }, data: { jobMaterialId: null } }),
+    db.jobRequirement.updateMany({ where: { jobMaterialId: materialId, status: "OPEN" }, data: { status: "CANCELLED" } }),
+    db.jobRequirement.updateMany({ where: { jobMaterialId: materialId }, data: { jobMaterialId: null } }),
+    db.jobMaterial.delete({ where: { id: materialId } }),
+  ]);
   return m.jobId;
 }

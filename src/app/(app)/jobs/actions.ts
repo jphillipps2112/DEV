@@ -8,6 +8,7 @@ import { ForbiddenError } from "@/server/auth/permissions";
 import * as jobs from "@/server/services/jobs";
 import { saveJobAsPart } from "@/server/services/save-as-part";
 import { issueToJob, returnFromJob } from "@/server/services/job-stock";
+import { createRequirement } from "@/server/services/requirements";
 import { UserFacingError } from "@/server/services/errors";
 import { fieldErrors } from "@/server/services/validation";
 import type { FormState } from "@/components/form";
@@ -115,5 +116,11 @@ export async function issueMaterialAction(jobId: string, materialId: string, _p:
 export async function returnMaterialAction(jobId: string, materialId: string, _p: FormState, fd: FormData) {
   const r = await change(jobId, (a) => returnFromJob(a, materialId, form(fd)), "Returned.");
   revalidatePath("/inventory");
+  return r;
+}
+
+export async function buyForJobAction(jobId: string, materialId: string, _p: FormState, fd: FormData) {
+  const r = await change(jobId, (a) => createRequirement(a, materialId, form(fd)), "Sent to purchasing.");
+  revalidatePath("/purchasing/requirements");
   return r;
 }

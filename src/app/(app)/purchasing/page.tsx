@@ -20,7 +20,7 @@ export default async function PurchasingPage({ searchParams }: { searchParams: P
   return (
     <div className="space-y-5">
       <PageHeader title="Purchasing" actions={<ButtonLink href="/purchasing/new">New purchase order</ButtonLink>} />
-      <p className="text-sm"><Link href="/suppliers" className={link}>Suppliers</Link></p>
+      <p className="flex gap-4 text-sm"><Link href="/purchasing/requirements" className={link}>Job requirements to buy</Link><Link href="/suppliers" className={link}>Suppliers</Link></p>
       <form className="flex flex-wrap items-center gap-3" role="search">
         <input name="q" defaultValue={q} placeholder="PO number, supplier or item" aria-label="Search purchase orders" className="w-72 rounded-md border border-slate-300 bg-white px-3 py-2" />
         <select name="status" defaultValue={status} aria-label="Status" className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm">

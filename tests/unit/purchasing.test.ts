@@ -109,7 +109,7 @@ describe("purchase orders", () => {
     const job = await createJob(ctx, { customerId: customer.id, freeformDescription: "Weldment", quantity: "1", unitPrice: "500", dueDate: "2027-03-01" });
     const po = await createPurchaseOrder(ctx, { supplierId: supplier.id });
     await addPoLine(ctx, po.id, { description: "Laser-cut blanks", quantity: "4", unit: "ea", unitPrice: "12", jobId: job.id });
-    expect((await getPurchaseOrder(ctx, po.id)).lines[0].job?.label).toBe("J-1001");
+    expect((await getPurchaseOrder(ctx, po.id)).lines[0].forJobs.map((j) => [j.label, j.quantity])).toEqual([["J-1001", "4"]]);
     await cancelJob(ctx, job.id);
     await expect(addPoLine(ctx, po.id, { description: "x", quantity: "1", unitPrice: "1", jobId: job.id })).rejects.toThrow("closed");
   });
