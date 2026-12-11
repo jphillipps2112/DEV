@@ -85,6 +85,24 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
         <FreeformJobTools jobId={job.id} number={job.part.partNumber} description={job.part.description} canEdit={changeable} />
       )}
 
+      {job.salesOrder && (
+        <dl className="grid gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm sm:grid-cols-5" data-testid="job-sales-order">
+          <div>
+            <dt className="text-slate-500">Sales order</dt>
+            <dd className="font-semibold">
+              {canManage ? (
+                <Link href={`/sales-orders/${job.salesOrder.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{job.salesOrder.label}</Link>
+              ) : job.salesOrder.label}
+              <span className="font-normal text-slate-600"> · line {job.salesOrder.lineNumber}</span>
+            </dd>
+          </div>
+          <div><dt className="text-slate-500">Customer PO</dt><dd className="font-semibold">{job.salesOrder.customerPo ?? "—"}</dd></div>
+          <div><dt className="text-slate-500">Entered</dt><dd>{fmtDue(job.salesOrder.enteredAt)}</dd></div>
+          <div><dt className="text-slate-500">Need by</dt><dd>{job.salesOrder.needBy ? fmtDue(job.salesOrder.needBy) : "—"}</dd></div>
+          <div><dt className="text-slate-500">Promised</dt><dd>{job.salesOrder.promiseDate ? fmtDue(job.salesOrder.promiseDate) : "—"}</dd></div>
+        </dl>
+      )}
+
       <dl className="grid gap-4 rounded-lg border border-slate-200 bg-white p-5 sm:grid-cols-4">
         <div><dt className="text-sm text-slate-500">Quantity</dt><dd className="text-lg font-semibold">{job.quantity.toLocaleString("en-US")}</dd></div>
         <div><dt className="text-sm text-slate-500">Due</dt><dd className={`text-lg font-semibold ${job.late ? "text-red-700" : ""}`}>{fmtDue(job.dueDate)}</dd></div>

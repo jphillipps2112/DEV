@@ -66,6 +66,8 @@ model Company {
   employeeWcs    EmployeeWorkCenter[]
   rateClasses    RateClass[]
   wcGroups       WorkCenterGroup[]
+  salesOrders    SalesOrder[]
+  soLines        SalesOrderLine[]
 }
 
 /// A person who can sign in. A user reaches company data only through a Membership.
@@ -159,12 +161,13 @@ model Customer {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  contacts  Contact[]
-  parts     Part[]
-  quotes    Quote[]
-  jobs      Job[]
-  shipments Shipment[]
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contacts    Contact[]
+  parts       Part[]
+  quotes      Quote[]
+  jobs        Job[]
+  shipments   Shipment[]
+  salesOrders SalesOrder[]
 
   @@unique([companyId, name])
   @@unique([companyId, id]) // lets child rows prove they belong to the same company
@@ -338,9 +341,10 @@ model Part {
   usedIn       BomLine[]       @relation("BomComponent") // assemblies it goes into
   jobMaterials JobMaterial[]
 
-  poLines       PurchaseOrderLine[]
-  inventoryLots InventoryLot[]
-  stockMoves    StockMove[]
+  poLines         PurchaseOrderLine[]
+  inventoryLots   InventoryLot[]
+  stockMoves      StockMove[]
+  salesOrderLines SalesOrderLine[]
 
   @@unique([companyId, customerId, partNumber, revision])
   @@unique([companyId, id])
@@ -423,10 +427,11 @@ model Quote {
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
-  company  Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  customer Customer    @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
-  lines    QuoteLine[]
-  jobs     Job[]
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer    Customer     @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
+  lines       QuoteLine[]
+  jobs        Job[]
+  salesOrders SalesOrder[]
 
   @@unique([companyId, number])
   @@unique([companyId, id])
@@ -447,12 +452,13 @@ model QuoteLine {
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
-  company    Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  quote      Quote                 @relation(fields: [companyId, quoteId], references: [companyId, id], onDelete: Cascade)
-  part       Part?                 @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
-  operations QuoteOperation[]
-  outside    QuoteOutsideService[]
-  quantities QuoteQuantity[]
+  company         Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  quote           Quote                 @relation(fields: [companyId, quoteId], references: [companyId, id], onDelete: Cascade)
+  part            Part?                 @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
+  operations      QuoteOperation[]
+  outside         QuoteOutsideService[]
+  quantities      QuoteQuantity[]
+  salesOrderLines SalesOrderLine[]
 
   @@unique([companyId, id])
   @@index([companyId, quoteId])
@@ -536,29 +542,101 @@ model Job {
   quantity            Int
   unitPrice           Decimal   @db.Decimal(12, 2) // agreed price, copied from the quote
   dueDate             DateTime  @db.Date
-  customerPo          String?
+  customerPo          String? // copied from the sales order header and kept in step with it
   notes               String?
   status              JobStatus @default(OPEN)
+  salesOrderLineId    String? // the order line this job makes (null on sub-jobs: their main job has it)
   parentJobId         String? // set on a sub-job: the assembly job it makes a component for
   subNumber           Int       @default(0) // 0 = a main job (J-1001); 1, 2, ... = its sub-jobs (J-1001-01, J-1001-02)
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
-  company       Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  customer      Customer            @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
-  part          Part?               @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
-  quote         Quote?              @relation(fields: [companyId, quoteId], references: [companyId, id], onDelete: NoAction)
-  operations    JobOperation[]
-  shipmentLines ShipmentLine[]
-  stockMoves    StockMove[]
-  poLines       PurchaseOrderLine[]
-  materials     JobMaterial[]
-  parentJob     Job?                @relation("SubJobs", fields: [companyId, parentJobId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
-  subJobs       Job[]               @relation("SubJobs")
+  company        Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer       Customer            @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
+  part           Part?               @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
+  quote          Quote?              @relation(fields: [companyId, quoteId], references: [companyId, id], onDelete: NoAction)
+  operations     JobOperation[]
+  shipmentLines  ShipmentLine[]
+  stockMoves     StockMove[]
+  poLines        PurchaseOrderLine[]
+  materials      JobMaterial[]
+  salesOrderLine SalesOrderLine?     @relation(fields: [companyId, salesOrderLineId], references: [companyId, id], onDelete: NoAction)
+  parentJob      Job?                @relation("SubJobs", fields: [companyId, parentJobId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  subJobs        Job[]               @relation("SubJobs")
 
   @@unique([companyId, number, subNumber])
   @@unique([companyId, id])
   @@index([companyId, status, dueDate])
+  @@index([companyId, salesOrderLineId])
+}
+
+enum SalesOrderStatus {
+  OPEN
+  CANCELLED
+}
+
+/// A customer's order (their PO): what they ordered, at what price, by when. Lines become jobs.
+model SalesOrder {
+  id            String           @id @default(cuid())
+  companyId     String
+  number        Int // per-company sequence: SO-1001, ...
+  customerId    String
+  quoteId       String? // the won quote it came from, if any
+  customerPo    String?
+  enteredAt     DateTime         @default(now())
+  needBy        DateTime?        @db.Date // when the customer wants it
+  promiseDate   DateTime?        @db.Date // when we committed to deliver
+  // Ship-to copied from the customer when the order is entered; can be changed per order
+  shipToName    String
+  shipToLine1   String?
+  shipToLine2   String?
+  shipToCity    String?
+  shipToState   String?
+  shipToPostal  String?
+  shipToCountry String?
+  paymentTerms  PaymentTerms     @default(NET_30)
+  notes         String?
+  status        SalesOrderStatus @default(OPEN)
+  enteredByName String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  company  Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer Customer         @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
+  quote    Quote?           @relation(fields: [companyId, quoteId], references: [companyId, id], onDelete: NoAction)
+  lines    SalesOrderLine[]
+
+  @@unique([companyId, number])
+  @@unique([companyId, id])
+  @@index([companyId, customerId])
+  @@index([companyId, status])
+}
+
+model SalesOrderLine {
+  id                  String    @id @default(cuid())
+  companyId           String
+  salesOrderId        String
+  lineNumber          Int // 1, 2, 3 ... on the order
+  partId              String? // a part record; null for a freeform line
+  freeformNumber      String?
+  freeformDescription String?
+  quoteLineId         String? // the quote line it came from: its steps go onto the job
+  quantity            Int
+  unitPrice           Decimal   @db.Decimal(12, 2)
+  needBy              DateTime? @db.Date
+  promiseDate         DateTime? @db.Date
+  notes               String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  salesOrder SalesOrder @relation(fields: [companyId, salesOrderId], references: [companyId, id], onDelete: Cascade)
+  part       Part?      @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
+  quoteLine  QuoteLine? @relation(fields: [companyId, quoteLineId], references: [companyId, id], onDelete: NoAction)
+  jobs       Job[]
+
+  @@unique([companyId, salesOrderId, lineNumber])
+  @@unique([companyId, id])
 }
 
 enum JobOperationKind {

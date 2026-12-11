@@ -307,6 +307,26 @@ Online customers, invoices and items later.
   `RateClass`, `WorkCenterGroup`; logic in `services/employees.ts` (includes `identifyEmployee`,
   `isQualified`, `alternatesFor` for step 2 and the scheduler). Nothing uses time or pay yet.
   185 logic + 37 browser tests.
+- **Sales orders** (branch `sales-orders`, on the test site; owner asked for them before time tracking).
+  **Sales order** SO-1001… per company (menu "Sales orders"; Admin + Office): customer, customer PO,
+  entered date (+ who), need-by date (customer's request), promise date (our commitment), ship-to and
+  payment terms copied from the customer (editable), notes; lines = part or quick item, quantity, unit
+  price, own need-by/promise dates (blank = the order's). Lines are **released to jobs** ("Make job":
+  quantity defaults to what's not yet released, due date to the promise date, assembly choice), one or
+  more jobs per line; jobs keep their own quantity/price/due date. Progress per line: Not released /
+  Partly released / Released / Shipped (from shipments); order status Open / In work / Shipped /
+  Cancelled; Late = a line past its promise date and not shipped. A **won quote** now has "Create
+  sales order" (customer PO, need-by, per line quantity + promise date, "Make the jobs now" ticked by
+  default) instead of "Create jobs"; lines keep the quote line, so their jobs get the quoted steps.
+  **New job** still works as a shortcut and writes a one-line sales order behind the job. Customer page:
+  New sales order; new customer round trip `?then=so`. Job page shows the order box (SO, line,
+  customer PO, entered, need by, promised). The customer PO belongs to the order: changing it on the
+  order or on a job changes the order and all its jobs. Orders are cancelled only with no live jobs.
+  Printable **order acknowledgment**. **Migration** gives every existing main job a sales order: one
+  per customer + PO (jobs without a PO get one each), a line per job at its quantity, price and due
+  date (tested on a scratch database). Tables `SalesOrder`, `SalesOrderLine`, `Job.salesOrderLineId`;
+  logic in `services/sales-orders.ts` (+ `sales-order-core.ts`). Shipping still ships jobs (shipping by
+  order line is the next step). 194 logic + 38 browser tests.
 - **Piece 5 plan (owner answers 2026-12-11)**, each to the test site when done: (5a) the
   customer shortcuts above; (5b) BOM lines linked to the routing step that uses them, and a
   per-part choice: issue by hand or backflush (use up automatically when that step completes);
@@ -388,4 +408,5 @@ Online customers, invoices and items later.
 | 2026-12-11 | Inventory: valuation method is the shop's choice (average, FIFO or standard); lot/heat numbers tracked; per part, material is issued by hand or backflushed at the routing step its BOM line is linked to. |
 | 2026-12-11 | Material bought on a PO for a job is charged to the job at the price paid (not the average). Backflush takes what's on hand and shows any shortfall instead of stopping the operator. Anyone in the company can issue/return material. |
 | 2026-12-11 | Labor costing: employees are separate from logins and sign in at a shared shop tablet with badge number + PIN; only Admins see pay rates; work centers keep the all-in rate for quotes and gain a machine + overhead rate for actual cost (actual = hours × pay × pay-class multiplier × (1 + burden) + hours × machine rate). Pay classes are multipliers (Regular ×1, Overtime ×1.5, Double time ×2 to start). Alternates are work center groups, not machine-to-machine pairs. Employees list which work centers they may run. |
+| 2026-12-11 | Sales orders sit above jobs: a customer's PO is a sales order with lines; lines are released to one or more jobs. Won quotes become sales orders (jobs optional at the same time); New job is a shortcut that writes a one-line order. Late is measured against the promise date. Existing jobs get orders by customer + PO. Shipping by order line comes next; then time tracking. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

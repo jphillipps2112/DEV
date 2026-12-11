@@ -1,27 +1,28 @@
 "use client";
 
 import { useActionState } from "react";
-import { Field, FormError, SubmitButton } from "@/components/form";
-import { createJobsFromQuoteAction } from "../../jobs/actions";
+import { CheckboxField, Field, FormError, SubmitButton } from "@/components/form";
+import { createSalesOrderFromQuoteAction } from "../../sales-orders/actions";
 import { AssemblyChoice } from "../../jobs/assembly-choice";
 
 type Line = { id: string; label: string; isAssembly: boolean; quantities: { quantity: number; unitPrice: string }[] };
 
 export function ConvertQuoteForm({ quoteId, lines }: { quoteId: string; lines: Line[] }) {
   const [state, action, pending] = useActionState(
-    createJobsFromQuoteAction.bind(null, quoteId, lines.map((l) => l.id)),
+    createSalesOrderFromQuoteAction.bind(null, quoteId, lines.map((l) => l.id)),
     undefined,
   );
   const err = (k: string) => state?.fields?.[k];
   return (
     <form action={action} className="space-y-4">
       <p className="text-sm text-slate-600">
-        Tick the parts the customer ordered and enter the quantity they ordered. A quoted quantity uses its quoted
-        price; any other quantity is priced with the same costs and markup.
+        Enter the customer&apos;s PO and tick the parts they ordered, with the quantity and the date you promise. A quoted
+        quantity uses its quoted price; any other quantity is priced with the same costs and markup.
       </p>
       <FormError message={state?.error} />
-      <div className="max-w-xs">
+      <div className="grid max-w-2xl gap-3 sm:grid-cols-2">
         <Field label="Customer PO" name="customerPo" error={err("customerPo")} />
+        <Field label="Need-by date (customer's request)" name="needBy" type="date" error={err("needBy")} />
       </div>
       <div className="space-y-3">
         {lines.map((l) => (
@@ -43,14 +44,15 @@ export function ConvertQuoteForm({ quoteId, lines }: { quoteId: string; lines: L
                 {l.quantities.map((q) => <option key={q.quantity} value={q.quantity} />)}
               </datalist>
             </div>
-            <Field label={`Due date for ${l.label}`} name={`dueDate_${l.id}`} type="date" error={err(`dueDate_${l.id}`)} />
+            <Field label={`Promise date for ${l.label}`} name={`dueDate_${l.id}`} type="date" error={err(`dueDate_${l.id}`)} />
             {l.isAssembly && (
               <div className="sm:col-span-3"><AssemblyChoice name={`assemblyMode_${l.id}`} /></div>
             )}
           </fieldset>
         ))}
       </div>
-      <div className="w-48"><SubmitButton pending={pending}>Create jobs</SubmitButton></div>
+      <CheckboxField name="makeJobs" defaultChecked label="Make the jobs now (untick to release them from the sales order later)" />
+      <div className="w-56"><SubmitButton pending={pending}>Create sales order</SubmitButton></div>
     </form>
   );
 }

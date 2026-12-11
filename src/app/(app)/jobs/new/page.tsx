@@ -25,7 +25,8 @@ export default async function NewJobPage({
     <div className="max-w-xl space-y-5">
       <PageHeader title="New job" />
       <p className="text-slate-600">
-        For a repeat order or work without a quote. To make a job from a quote, open the won quote and use “Create jobs”.
+        A quick way to start a job for a repeat order: it also writes a one-line sales order for it. For an order with several lines, use a 
+        <Link href="/sales-orders/new" className={link}>sales order</Link>; for a quote, open the won quote and use “Create sales order”.
       </p>
       {customers.length === 0 ? (
         <p><Link href="/customers/new?then=job" className={link}>Add a customer first.</Link></p>
