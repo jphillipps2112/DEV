@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { itemOf } from "@/lib/items";
 import { formatQty } from "@/lib/quantity";
-import { plannedCost, toCents, type PlannedCost } from "./job-cost";
+import { plannedCost, shortBy, toCents, type PlannedCost } from "./job-cost";
 import { JobOperationKind, JobStatus, Prisma } from "@/generated/prisma/client";
 import { tenantDb } from "../db/tenant";
 import { hasRole, requireRole } from "../auth/permissions";
@@ -145,6 +145,8 @@ function jobView(ctx: Ctx, j: JobRow) {
     notes: j.notes,
     createdAt: j.createdAt,
     stepsDone: j.operations.filter((o) => o.status === "DONE").length,
+    /** Owner's rule 4: pieces short of the order, from the fewest good off a finished step. */
+    short: shortBy(j.quantity, j.operations),
     operations: j.operations.map((o) => ({
       id: o.id,
       sequence: o.sequence,
@@ -160,6 +162,8 @@ function jobView(ctx: Ctx, j: JobRow) {
       outsideLotCharge: showPrices ? o.outsideLotCharge.toFixed(2) : null,
       status: o.status,
       quantityDone: o.quantityDone,
+      scrapQuantity: o.scrapQuantity,
+      setupDone: o.setupDone,
       startedAt: o.startedAt,
       completedAt: o.completedAt,
       completedByName: o.completedByName,

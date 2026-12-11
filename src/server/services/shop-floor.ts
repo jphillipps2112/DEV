@@ -6,16 +6,19 @@ import type {
   Prisma,
 } from "@/generated/prisma/client";
 import { tenantDb } from "../db/tenant";
-import { requireRole } from "../auth/permissions";
+import { hasRole, requireRole } from "../auth/permissions";
 import type { AuthContext } from "../auth/sessions";
 import { UserFacingError } from "./errors";
 import { isLate, jobNumberLabel, syncJobStatus } from "./jobs";
 import { syncBackflushInTx } from "./job-stock";
+import { shortBy } from "./job-cost";
 
 type Ctx = Pick<AuthContext, "companyId" | "userId" | "userName" | "role"> & { timeZone?: string };
 
 /** Everyone in the company works the shop floor: Admin, Office and Shop Floor. */
 const CAN_WORK = ["ADMIN", "OFFICE", "SHOP_FLOOR"] as const;
+/** Undo a finished step, and mark in-house steps without time entries (owner's rule 5). */
+const MANAGERS = ["ADMIN", "OFFICE"] as const;
 /** Jobs whose steps can be worked on. Shipped and cancelled jobs are closed. */
 const WORKABLE: JobStatus[] = ["OPEN", "IN_PROGRESS", "COMPLETE"];
 
@@ -34,14 +37,28 @@ export const quantityDoneField = z
     z.number().int().max(10_000_000, { error: "That quantity is too large." }),
   );
 
-/** Loads a step and checks that its job can still be worked on. */
+/**
+ * Loads a step and checks that its job can still be worked on. These buttons (start / count /
+ * complete) are for outside services; in-house steps are worked by clocking time on and off at
+ * the shop floor screen (time-tracking.ts). Admin and Office may still use them on an in-house step
+ * that has no time entries (a shop not tracking that step).
+ */
 async function workableStep(ctx: Ctx, operationId: string) {
   requireRole(ctx, ...CAN_WORK);
   const op = await tenantDb(ctx.companyId).jobOperation.findFirst({
     where: { id: operationId },
-    include: { job: { select: { id: true, status: true } } },
+    include: {
+      job: { select: { id: true, status: true, quantity: true, operations: { select: { id: true, sequence: true, quantityDone: true }, orderBy: { sequence: "asc" } } } },
+      _count: { select: { timeEntries: true } },
+    },
   });
   if (!op) throw new UserFacingError("Step not found.");
+  if (op.kind === "WORK_CENTER") {
+    if (!hasRole(ctx, ...MANAGERS))
+      throw new UserFacingError("Clock on with your badge to work this step; its pieces come from your time entries.");
+    if (op._count.timeEntries > 0)
+      throw new UserFacingError("This step's pieces come from its time entries. Use Finish step, or correct the entries.");
+  }
   if (!WORKABLE.includes(op.job.status)) {
     throw new UserFacingError(
       `This job is ${op.job.status === "SHIPPED" ? "shipped" : "cancelled"}; its steps can't be changed.`,
@@ -75,6 +92,27 @@ async function changeStep(
   });
 }
 
+/**
+ * Owner's rule 3: the first step may go over the job quantity only when confirmed; a later step
+ * can't report more good pieces than the step before passed on.
+ */
+function checkGoodPieces(
+  op: { id: string; job: { quantity: number; operations: { id: string; sequence: number; quantityDone: number }[] } },
+  qty: number,
+  confirmOver: boolean,
+) {
+  const i = op.job.operations.findIndex((o) => o.id === op.id);
+  const prev = i > 0 ? op.job.operations[i - 1] : undefined;
+  if (prev && qty > prev.quantityDone)
+    throw new UserFacingError(
+      `Step ${prev.sequence} has passed on ${prev.quantityDone} good pieces, so this step can't report more than that.`,
+    );
+  if (!prev && qty > op.job.quantity && !confirmOver)
+    throw new UserFacingError(
+      `You're over the job quantity (${op.job.quantity}) by ${qty - op.job.quantity}. Tick "Yes, more than the job quantity" to confirm.`,
+    );
+}
+
 export async function startStep(ctx: Ctx, operationId: string) {
   const op = await workableStep(ctx, operationId);
   if (op.status !== "PENDING")
@@ -87,6 +125,7 @@ export async function recordQuantity(
   ctx: Ctx,
   operationId: string,
   quantity: string,
+  confirmOver = false,
 ) {
   const qty = quantityDoneField.parse(quantity);
   const op = await workableStep(ctx, operationId);
@@ -94,6 +133,7 @@ export async function recordQuantity(
     throw new UserFacingError(
       "This step is done. Undo it first to change the quantity.",
     );
+  checkGoodPieces(op, qty, confirmOver);
   await changeStep(ctx, op, {
     quantityDone: qty,
     ...(op.status === "PENDING"
@@ -107,11 +147,13 @@ export async function completeStep(
   ctx: Ctx,
   operationId: string,
   quantity: string,
+  confirmOver = false,
 ) {
   const qty = quantityDoneField.parse(quantity);
   const op = await workableStep(ctx, operationId);
   if (op.status === "DONE")
     throw new UserFacingError("This step is already done.");
+  checkGoodPieces(op, qty, confirmOver);
   const now = new Date();
   await changeStep(ctx, op, {
     status: "DONE",
@@ -122,9 +164,16 @@ export async function completeStep(
   });
 }
 
-/** Undo "complete" (e.g. tapped by mistake): the step goes back to in progress. */
+/** Undo "complete" (e.g. tapped by mistake): the step goes back to in progress. Admin and Office only (rule 5). */
 export async function reopenStep(ctx: Ctx, operationId: string) {
-  const op = await workableStep(ctx, operationId);
+  requireRole(ctx, ...MANAGERS);
+  const op = await tenantDb(ctx.companyId).jobOperation.findFirst({
+    where: { id: operationId },
+    include: { job: { select: { status: true } } },
+  });
+  if (!op) throw new UserFacingError("Step not found.");
+  if (op.job.status === "SHIPPED" || op.job.status === "CANCELLED")
+    throw new UserFacingError(`This job is ${op.job.status === "SHIPPED" ? "shipped" : "cancelled"}; its steps can't be changed.`);
   if (op.status !== "DONE")
     throw new UserFacingError("Only finished steps can be reopened.");
   await changeStep(ctx, op, {
@@ -196,6 +245,13 @@ export async function shopFloorQueue(ctx: Ctx, filter: QueueFilter) {
         runMinutesPerPiece: op.runMinutesPerPiece.toString(),
         status: op.status,
         quantityDone: op.quantityDone,
+        scrapQuantity: op.scrapQuantity,
+        setupDone: op.setupDone,
+        /** Rule 1: production waits until setup is marked complete (steps with planned setup only). */
+        needsSetup: op.kind === "WORK_CENTER" && op.setupHours.gt(0) && !op.setupDone,
+        /** Rule 3: the first step may go over the job quantity (with a check); later ones are capped. */
+        isFirst: i === 0,
+        previousGood: i > 0 ? job.operations[i - 1].quantityDone : null,
         forPart: op.forPart,
         startedAt: op.startedAt,
         /** Suggested count when finishing: what came off the previous step, else the order quantity. */
@@ -217,6 +273,7 @@ export async function shopFloorQueue(ctx: Ctx, filter: QueueFilter) {
           customer: job.customer.name,
           part: itemOf(job),
           partId: job.partId,
+          short: shortBy(job.quantity, job.operations),
         },
       });
     }

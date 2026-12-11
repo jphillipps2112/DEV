@@ -71,6 +71,7 @@ model Company {
   images         RecordImage[]
   poAllocations  PoLineAllocation[]
   requirements   JobRequirement[]
+  timeEntries    TimeEntry[]
 }
 
 /// A person who can sign in. A user reaches company data only through a Membership.
@@ -210,12 +211,13 @@ model WorkCenter {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  company   Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  group     WorkCenterGroup?     @relation(fields: [companyId, groupId], references: [companyId, id])
-  quoteOps  QuoteOperation[]
-  jobOps    JobOperation[]
-  partOps   PartOperation[]
-  operators EmployeeWorkCenter[]
+  company     Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  group       WorkCenterGroup?     @relation(fields: [companyId, groupId], references: [companyId, id])
+  quoteOps    QuoteOperation[]
+  jobOps      JobOperation[]
+  partOps     PartOperation[]
+  operators   EmployeeWorkCenter[]
+  timeEntries TimeEntry[]
 
   @@unique([companyId, name])
   @@unique([companyId, id])
@@ -255,6 +257,7 @@ model Employee {
   company     Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
   membership  Membership?          @relation(fields: [companyId, membershipId], references: [companyId, id], onDelete: NoAction)
   workCenters EmployeeWorkCenter[]
+  timeEntries TimeEntry[]
 
   @@unique([companyId, number])
   @@unique([companyId, id])
@@ -568,6 +571,7 @@ model Job {
   subJobs           Job[]              @relation("SubJobs")
   poLineAllocations PoLineAllocation[]
   jobRequirements   JobRequirement[]
+  timeEntries       TimeEntry[]
 
   @@unique([companyId, number, subNumber])
   @@unique([companyId, id])
@@ -676,6 +680,8 @@ model JobOperation {
   startedAt           DateTime?
   completedAt         DateTime?
   completedByName     String? // who marked it done (name copied, so it stays if the user is removed)
+  setupDone           Boolean            @default(false) // operator ticked "Setup 100% complete"
+  scrapQuantity       Int                @default(0) // pieces scrapped on this step (sum of its time entries)
   createdAt           DateTime           @default(now())
   updatedAt           DateTime           @updatedAt
 
@@ -683,7 +689,8 @@ model JobOperation {
   job        Job         @relation(fields: [companyId, jobId], references: [companyId, id], onDelete: Cascade)
   workCenter WorkCenter? @relation(fields: [companyId, workCenterId], references: [companyId, id], onDelete: NoAction)
 
-  materials JobMaterial[] // materials used at this step
+  materials   JobMaterial[] // materials used at this step
+  timeEntries TimeEntry[]
 
   @@unique([companyId, id])
   @@index([companyId, jobId])
@@ -1030,4 +1037,62 @@ model RecordImage {
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@unique([companyId, kind, recordId])
+}
+
+enum TimeEntryKind {
+  SETUP
+  PRODUCTION
+}
+
+enum ScrapReason {
+  SETUP_PIECE
+  MACHINING_ERROR
+  MATERIAL_DEFECT
+  OTHER
+}
+
+/// Time an employee spent on a job step at the shop tablet: setup or production, with the good and
+/// scrapped pieces made. Rates are copied when the entry is stopped, so later pay changes don't
+/// change a finished job's cost.
+model TimeEntry {
+  id              String        @id @default(cuid())
+  companyId       String
+  jobId           String
+  jobOperationId  String
+  employeeId      String
+  employeeName    String // copied, so it stays if the employee is renamed
+  workCenterId    String?
+  kind            TimeEntryKind
+  startedAt       DateTime
+  endedAt         DateTime?
+  hours           Decimal?      @db.Decimal(10, 4)
+  goodQuantity    Int           @default(0)
+  scrapQuantity   Int           @default(0)
+  scrapReason     ScrapReason?
+  scrapNote       String?
+  setupComplete   Boolean       @default(false) // a setup entry that finished the setup
+  rateClassId     String?
+  rateClassName   String?
+  payRate         Decimal?      @db.Decimal(10, 2) // base wage per hour when stopped
+  multiplier      Decimal?      @db.Decimal(6, 4)
+  burdenPercent   Decimal?      @db.Decimal(6, 2)
+  machineRate     Decimal?      @db.Decimal(10, 2)
+  laborCost       Decimal?      @db.Decimal(12, 2)
+  machineCost     Decimal?      @db.Decimal(12, 2)
+  startedByName   String?
+  correctedByName String?
+  correctedAt     DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  company      Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  job          Job          @relation(fields: [companyId, jobId], references: [companyId, id], onDelete: Cascade)
+  jobOperation JobOperation @relation(fields: [companyId, jobOperationId], references: [companyId, id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [companyId, employeeId], references: [companyId, id], onDelete: NoAction)
+  workCenter   WorkCenter?  @relation(fields: [companyId, workCenterId], references: [companyId, id], onDelete: NoAction)
+
+  @@unique([companyId, id])
+  @@index([companyId, jobId])
+  @@index([companyId, jobOperationId])
+  @@index([companyId, employeeId, endedAt])
 }

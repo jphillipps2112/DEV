@@ -387,9 +387,31 @@ Online customers, invoices and items later.
   component `src/components/record-picture.tsx`. Browser tests now reopen a top menu if a click lands while the
   page is still loading. 216 logic + 43 browser tests. Known: in about one full browser run in seven during
   development the company-settings test failed once locally; it passed when rerun (CI retries once).
-- **Next, in this order (owner 2026-12-11):** **revisions** (one active revision per part, see decision log);
-  **shop floor labor** (labor step 2 with the shop floor rules below; step controls leave the job page); then the
-  rest of the receiving/issuing request; then the alternates change.
+- **Labor step 2 — time on the shop floor + job cost summary** (branch `shop-floor-labor`, on the test site; built
+  overnight 2026-12-11 so the owner's end-to-end test could report time). **Shop floor** cards for in-house steps:
+  **Clock on** with badge number + PIN, choosing **Setup** or **Production**; the running entry shows "Pat · Setup ·
+  since 8:05 AM"; **Stop** asks for the PIN, good pieces, scrap pieces + reason (setup piece, machining error, material
+  defect, other + note), "Setup 100% complete" (setup entries), "This step is finished", and on the first step "Yes,
+  more than the job quantity". **Finish step** when nobody is clocked on. Owner's rules 1–5 are enforced in the
+  server: production waits for setup on steps with planned setup; scrap needs a reason; the first step may go over only
+  when confirmed, later steps can't report more than the step before passed on; steps can finish short and the job
+  shows a red **Short X pcs** flag (job page and shop floor); only Admin and Office **Undo** a finished step or
+  **Correct / Delete** a time entry (times, kind, pieces, pay class). People must be on the machine's list; Admin/Office
+  can tick "Allow anyway". Several people can be on one step; one person can't clock on twice to the same step.
+  Stopping copies the rates: labor = hours × pay × pay class (Regular unless corrected) × (1 + burden), machine =
+  hours × machine rate; missing rates are flagged. Outside steps keep Start / Save count / Complete. The **job page** no
+  longer has Start/Count/Complete: it shows progress (good, scrap, setup ✓), a **Time on this job** table (cost per
+  entry for Admins only), "Labor and machine so far" in the cost box, and a **Job cost summary** link: a printable
+  page (Admin + Office) with revenue, estimate → actual, estimated and actual profit and margin, cost rows (in-house,
+  outside, material, sub-jobs) with over/under, and per-step planned vs actual hours. Estimate = planned hours × the
+  all-in rate copied onto the step; outside actual = planned (vendor bills aren't linked to jobs yet); revenue = price ×
+  shipped (order quantity until something ships). Times show in the company's time zone. Admin/Office can still
+  finish an in-house step with no time entries (shops not timing every step). Table `TimeEntry`; `JobOperation` gains
+  `setupDone`, `scrapQuantity`. Logic in `services/time-tracking.ts`, `services/job-cost-report.ts`, maths in
+  `services/job-cost.ts`. 230 logic + 43 browser tests.
+- **Next, in this order (owner 2026-12-11):** **revisions** (one active revision per part, see decision log); then the
+  rest of the receiving/issuing request; then the alternates change. (Shop floor labor moved ahead of revisions so the
+  owner's overnight end-to-end test could report time.)
 - **Still to build from the same request:** (3) "Receiving" and "Issue Material" menu screens, with per-user
   permission so chosen Shop Floor users can use them. Then: **alternates change** (owner 2026-12-11, see
   decision log): replace work center groups with per-machine alternate lists (one direction) plus a
@@ -401,7 +423,8 @@ Online customers, invoices and items later.
   lot/heat numbers with cert notes on every receipt; (5d) suppliers + purchase orders with
   partial receiving; (5e) issuing to jobs (by hand or backflush, recording the lot) and actual
   material cost on jobs.
-- Not yet: actual labor cost (needs time tracking); Shop Floor can't receive POs; POs can't be
+- Not yet: overtime is not decided automatically (entries use the first pay class, Regular; Admin/Office correct
+  it); no clock-in/out for the whole shift (time is per job step); Shop Floor can't receive POs; POs can't be
   voided after receiving; outside-service vendors are still text, not suppliers;
   editing a job material in place (service exists, screen is remove + re-add); quotes still copy
   only the part's own top-level routing (sub-assembly labor is added by hand on the quote).
@@ -484,4 +507,5 @@ Online customers, invoices and items later.
 | 2026-12-11 | Pictures on customers, suppliers, parts, employees and work centers: small on screen, click to enlarge, click to shrink; stored in the database (no paid file service yet), resized on upload. A new part revision copies the picture. |
 | 2026-12-11 | Part revisions: **one active revision at a time** per part number. Each revision keeps its own BOM and routing; old revisions stay viewable but read-only. Only the active revision goes on new quotes, sales orders and jobs; the BOM and routing follow the part onto them. |
 | 2026-12-11 | Labor is recorded only on the shop floor screen (not the job page). Operators choose Setup or Production. Owner said yes to five shop floor rules: (1) on stopping setup the operator ticks "Setup 100% complete" or leaves it to finish later; production can't start until setup is done, unless the step has no planned setup; (2) each entry records good and scrap pieces; scrap needs a reason (setup piece, machining error, material defect, other + note); a quality non-conformance / corrective action section comes later; (3) the first step may go over the job quantity after a "you're over by X" confirmation; later steps can't report more good pieces than came out of the step before; (4) a step can be completed short; the next step then expects the lower count and the job shows a red "Short X pcs" flag; (5) only Admin and Office can undo a finished step or correct a time entry. |
+| 2026-12-11 | Time tracking (built while the owner slept, from the rules already approved): time entries are per job step and per employee, identified by badge + PIN at the tablet; managers can stop someone's entry without the PIN. Entries use the first pay class (Regular) until corrected. Job cost summary compares the planned cost (all-in rates) with actual labor + machine, material and outside cost; outside actual = planned until vendor bills are linked. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

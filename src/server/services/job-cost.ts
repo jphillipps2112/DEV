@@ -69,3 +69,43 @@ export function plannedCost(quantity: number, steps: CostStep[], materials: Cost
 
 /** "123.456" -> "123.46" (half up), for display. */
 export const toCents = (d: Prisma.Decimal) => d.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).toFixed(2);
+
+/**
+ * Actual cost of one time entry (hand-checked in tests):
+ *   labor   = hours × base pay × pay-class multiplier × (1 + burden % ÷ 100)
+ *   machine = hours × machine + overhead rate
+ * Each rounded half-up to the cent. A missing rate gives null (shown as "missing").
+ */
+export function entryCost(
+  hours: Dec,
+  rates: { payRate: Dec | null; multiplier: Dec | null; burdenPercent: Dec | null; machineRate: Dec | null },
+) {
+  const h = D(hours);
+  const labor =
+    rates.payRate === null
+      ? null
+      : h
+          .mul(D(rates.payRate))
+          .mul(D(rates.multiplier ?? 1))
+          .mul(D(1).add(D(rates.burdenPercent ?? 0).div(100)))
+          .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+  const machine = rates.machineRate === null ? null : h.mul(D(rates.machineRate)).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+  return { labor, machine };
+}
+
+/** Hours between two times, to 4 decimal places (0.0001 h ≈ a third of a second). */
+export function hoursBetween(start: Date, end: Date) {
+  const ms = Math.max(0, end.getTime() - start.getTime());
+  return D(ms).div(3_600_000).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
+}
+
+/**
+ * How many pieces a job is short: the order quantity less the fewest good pieces that came off any
+ * finished step (each later step can only work what the one before passed on). 0 = not short.
+ */
+export function shortBy(orderQuantity: number, steps: { status: string; quantityDone: number }[]) {
+  const done = steps.filter((s) => s.status === "DONE");
+  if (done.length === 0) return 0;
+  const fewest = Math.min(...done.map((s) => s.quantityDone));
+  return Math.max(0, orderQuantity - fewest);
+}

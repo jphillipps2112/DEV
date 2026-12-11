@@ -1,4 +1,4 @@
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 
 export const unique = () => `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 
@@ -127,4 +127,50 @@ export async function goMenu(page: Page, group: string, item: string) {
     await expect(link).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: 10_000 });
   await link.click();
+}
+
+/** Admin: adds a shop employee who may run the given work centers. */
+export async function addEmployee(
+  page: Page,
+  e: { badge: string; name: string; pay?: string; pin?: string; workCenters: string[] },
+) {
+  await page.goto("/employees/new");
+  const f = formWith(page, "Add employee");
+  await f.getByLabel("Badge number").fill(e.badge);
+  await f.getByLabel("Name").fill(e.name);
+  if (e.pay) await f.getByLabel("Pay rate ($/hour)").fill(e.pay);
+  if (e.pin) await f.getByLabel("PIN (4–8 digits)").fill(e.pin);
+  for (const wc of e.workCenters) await f.getByLabel(wc, { exact: true }).check();
+  await f.getByRole("button", { name: "Add employee" }).click();
+  await expect(page).toHaveURL(/\/employees$/);
+  await expect(page.getByTestId("employee-row").filter({ hasText: e.name })).toHaveCount(1);
+}
+
+/** On a shop floor card: clock on with badge + PIN as Setup or Production. */
+export async function clockOn(card: Locator, badge: string, pin: string, kind: "Setup" | "Production") {
+  const f = card.getByTestId("clock-on-form");
+  await f.getByLabel("Badge number").fill(badge);
+  if (pin) await f.getByLabel("PIN").fill(pin);
+  await f.getByLabel(new RegExp(`^${kind}`)).check();
+  await f.getByRole("button", { name: "Clock on" }).click();
+  await expect(card.getByTestId("running-entry")).toContainText(kind);
+}
+
+/** On a shop floor card: stop the (first) running entry with the pieces made. Expects success unless `expectError`. */
+export async function stopTime(
+  card: Locator,
+  o: { pin?: string; good?: string; scrap?: string; reason?: string; note?: string; setupComplete?: boolean; finish?: boolean; over?: boolean; expectError?: RegExp },
+) {
+  const entry = card.getByTestId("running-entry").first();
+  if (await entry.getByRole("button", { name: "Stop", exact: true }).isVisible()) await entry.getByRole("button", { name: "Stop", exact: true }).click();
+  if (o.pin !== undefined && (await entry.getByLabel("PIN").count())) await entry.getByLabel("PIN").fill(o.pin);
+  if (o.good !== undefined) await entry.getByLabel("Good pieces").fill(o.good);
+  if (o.scrap !== undefined) await entry.getByLabel("Scrap pieces").fill(o.scrap);
+  if (o.reason) await entry.getByLabel("Scrap reason").selectOption({ label: o.reason });
+  if (o.note) await entry.getByLabel("What happened").fill(o.note);
+  if (o.setupComplete) await entry.getByLabel("Setup 100% complete").check();
+  if (o.finish) await entry.getByLabel("This step is finished").check();
+  if (o.over) await entry.getByLabel("Yes, more than the job quantity").check();
+  await entry.getByRole("button", { name: "Stop time" }).click();
+  if (o.expectError) await expect(entry.getByRole("alert")).toContainText(o.expectError);
 }
