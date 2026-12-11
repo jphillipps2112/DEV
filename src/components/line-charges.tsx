@@ -1,17 +1,19 @@
 "use client";
 
-import { useActionState } from "react";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, priceText } from "@/lib/money";
 import { ActionButton } from "@/components/action-button";
-import { FormError, SelectField, SubmitButton, Field, type FormState } from "@/components/form";
+import type { FormState } from "@/components/form";
+import { AddInput, AddRow, AddSelect, CellInput, EditableRow, GridSection, LineGrid } from "@/components/line-grid";
 
 type Action = (prev: FormState, fd: FormData) => Promise<FormState>;
 
 export type ChargeRow = { id: string; description: string; amount: string; update: Action; remove: Action };
 
+const COLUMNS = [{ label: "Charge" }, { label: "Amount ($)", right: true }, { label: "" }];
+
 /**
- * Flat charges on a quote or sales order line (tooling, handling…): change or remove each one, and add more from the
- * company's list or typed in.
+ * Flat charges on a quote or sales order line (tooling, handling…), as a collapsible section with a grid:
+ * change a charge in its row, add more from the company's list or typed in on the last row.
  */
 export function LineCharges({
   charges, total, options, add, editable,
@@ -22,61 +24,61 @@ export function LineCharges({
   add: Action;
   editable: boolean;
 }) {
-  if (!editable) {
-    if (charges.length === 0) return null;
-    return (
-      <section className="space-y-1" data-testid="line-charges">
-        <h4 className="font-semibold">Charges</h4>
-        <ul className="text-sm">
-          {charges.map((c) => (
-            <li key={c.id} data-testid="charge-row">{c.description}: <strong>{formatMoney(c.amount)}</strong></li>
-          ))}
-        </ul>
-      </section>
-    );
-  }
+  if (!editable && charges.length === 0) return null;
+  const summary = charges.length === 0 ? "none · a flat amount each, whatever the quantity" : `${charges.length} · ${formatMoney(total)}`;
   return (
-    <section className="space-y-2" data-testid="line-charges">
-      <h4 className="font-semibold">
-        Charges <span className="text-sm font-normal text-slate-600">· a flat amount each, whatever the quantity</span>
-      </h4>
-      {charges.map((c) => <ChargeEditRow key={c.id} charge={c} />)}
-      {charges.length > 1 && <p className="text-sm" data-testid="charges-total">Charges total <strong>{formatMoney(total)}</strong></p>}
-      <AddChargeForm add={add} options={options} />
-    </section>
-  );
-}
-
-function ChargeEditRow({ charge }: { charge: ChargeRow }) {
-  const [state, action, pending] = useActionState(charge.update, undefined);
-  return (
-    <div className="flex flex-wrap items-center gap-2" data-testid="charge-row">
-      <form action={action} className="flex flex-wrap items-center gap-2">
-        <input name="description" aria-label="Charge" defaultValue={charge.description} className="w-56 rounded-md border border-slate-300 px-2 py-1 text-sm" />
-        <span className="text-sm text-slate-500">$</span>
-        <input name="amount" aria-label={`Amount for ${charge.description}`} defaultValue={charge.amount} inputMode="decimal"
-          className="w-28 rounded-md border border-slate-300 px-2 py-1 text-right text-sm tabular-nums" />
-        <button disabled={pending} className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm hover:bg-slate-100">Save</button>
-        {state?.ok && <span role="status" className="text-sm text-green-800">{state.ok}</span>}
-        {(state?.error || state?.fields) && <span role="alert" className="text-sm text-red-700">{state.fields ? Object.values(state.fields)[0] : state.error}</span>}
-      </form>
-      <ActionButton action={charge.remove} tone="danger">Remove</ActionButton>
-    </div>
-  );
-}
-
-function AddChargeForm({ add, options }: { add: Action; options: { id: string; name: string; defaultAmount: string }[] }) {
-  const [state, action, pending] = useActionState(add, undefined);
-  return (
-    <form action={action} key={state?.ok ? JSON.stringify(state) : "add"} className="flex flex-wrap items-end gap-3" data-testid="add-charge">
-      <div className="w-64">
-        <SelectField label="Add a charge" name="miscChargeId" defaultValue=""
-          options={[{ value: "", label: "Type one in…" }, ...options.map((o) => ({ value: o.id, label: `${o.name} (${formatMoney(o.defaultAmount)})` }))]} />
-      </div>
-      <div className="w-56"><Field label="Description" name="description" placeholder="Blank = the charge's name" /></div>
-      <div className="w-32"><Field label="Amount ($)" name="amount" inputMode="decimal" placeholder="Usual amount" /></div>
-      <div className="w-36"><SubmitButton pending={pending}>Add charge</SubmitButton></div>
-      <FormError message={state?.error} />
-    </form>
+    <GridSection title="Charges" summary={summary} testId="line-charges">
+      <LineGrid columns={COLUMNS}>
+        {charges.map((c) => (
+          <EditableRow
+            key={c.id}
+            testId="charge-row"
+            colSpan={COLUMNS.length}
+            action={editable ? c.update : undefined}
+            actions={editable ? <ActionButton action={c.remove} tone="danger">Remove</ActionButton> : undefined}
+            cells={
+              <>
+                <td className="px-2 py-1.5">
+                  {editable ? <CellInput label="Charge" name="description" defaultValue={c.description} /> : c.description}
+                </td>
+                <td className="px-2 py-1.5 text-right tabular-nums">
+                  {editable
+                    ? <CellInput label={`Amount for ${c.description}`} name="amount" defaultValue={priceText(c.amount)} inputMode="decimal" className="w-28 text-right" />
+                    : formatMoney(c.amount)}
+                </td>
+              </>
+            }
+          />
+        ))}
+        {charges.length > 1 && (
+          <tbody>
+            <tr className="bg-slate-50 font-semibold" data-testid="charges-total">
+              <td className="px-2 py-1.5">Charges total</td>
+              <td className="px-2 py-1.5 text-right tabular-nums">{formatMoney(total)}</td>
+              <td />
+            </tr>
+          </tbody>
+        )}
+        {editable && (
+          <AddRow
+            action={add}
+            button="Add charge"
+            testId="add-charge"
+            cells={() => (
+              <>
+                <td className="px-2 py-1.5">
+                  <div className="grid gap-1 sm:grid-cols-2">
+                    <AddSelect label="Add a charge" name="miscChargeId" defaultValue=""
+                      options={[{ value: "", label: "Type one in…" }, ...options.map((o) => ({ value: o.id, label: `${o.name} (${formatMoney(o.defaultAmount)})` }))]} />
+                    <AddInput label="Description" name="description" placeholder="Blank = the charge's name" />
+                  </div>
+                </td>
+                <td className="px-2 py-1.5"><AddInput label="Amount ($)" name="amount" inputMode="decimal" placeholder="Usual amount" className="w-28 text-right" /></td>
+              </>
+            )}
+          />
+        )}
+      </LineGrid>
+    </GridSection>
   );
 }

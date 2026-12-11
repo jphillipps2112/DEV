@@ -10,7 +10,7 @@ import { formatMoney } from "@/lib/money";
 import { NoAccess } from "@/components/ui";
 import { QuoteStatusBadge } from "../status-badge";
 import { QUOTE_LINE_COLUMNS, QuoteAddRow, QuoteLineRow, StatusButtons } from "./quote-editor";
-import { AutoSaveForm, CellInput, CellSelect, CellTextArea, HeaderField, LineGrid } from "@/components/line-grid";
+import { AutoSaveForm, CellInput, CellSelect, CellTextArea, HeaderField, LineGrid, SectionsProvider, SectionsToggle } from "@/components/line-grid";
 import { setQuoteRateAction, updateHeaderAction } from "../actions";
 import { billingRateGrid, listBillingRates } from "@/server/services/billing-rates";
 import { listMiscCharges } from "@/server/services/misc-charges";
@@ -173,10 +173,14 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
       )}
 
       {/* Lines */}
+      <SectionsProvider>
       <section className="space-y-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-semibold">Lines</h2>
-          {editable && <p className="text-sm text-steel">Type in a cell and press Enter or Tab to save. Each line’s steps, services and quantities are under it.</p>}
+          <div className="flex flex-wrap items-baseline gap-3">
+            {editable && <p className="text-sm text-steel">Type in a cell and press Enter or Tab to save. Click a section’s bar to open or close it.</p>}
+            {quote.lines.length > 0 && <SectionsToggle />}
+          </div>
         </div>
         <LineGrid columns={QUOTE_LINE_COLUMNS} testId="quote-lines">
           {quote.lines.length === 0 && !editable && (
@@ -205,6 +209,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
           )}
         </LineGrid>
       </section>
+      </SectionsProvider>
     </div>
   );
 }

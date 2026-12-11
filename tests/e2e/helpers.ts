@@ -174,11 +174,11 @@ export async function goMenu(page: Page, group: string, item: string) {
   const link = nav.getByRole("link", { name });
   // A click that lands while the page is still loading, or just as an earlier navigation finishes
   // (which closes menus), doesn't leave the menu open, so open it again until the item shows.
+  // The click itself is retried too: the menu can close between finding the item and clicking it.
   await expect(async () => {
     if (!(await link.isVisible())) await nav.getByRole("button", { name: group }).click();
-    await expect(link).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 10_000 });
-  await link.click();
+    await link.click({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
 }
 
 /** Admin: adds a shop employee who may run the given work centers. */

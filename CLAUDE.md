@@ -583,6 +583,23 @@ Online customers, invoices and items later.
   them), so there is no add row. New service `updateShipmentDetails`. **The record screen redesign is finished** (POs,
   sales orders, quotes, jobs, parts, shipments). Known: one browser run had a single misc-charges test failure that passed
   on four reruns (not related to the change). 273 logic + 51 browser tests.
+- **Quote plan (owner request 2026-12-11, before outside-service POs)**: the part master stays the source of defaults;
+  on a quote everything copied from it (routing, outside services, materials) is editable per line, priced with the
+  worksheet. In this order: (1) **quote screen cleanup** (done, below); (2) **customer locations**: customers get several
+  locations (ship-to addresses); each contact belongs to a location; a quote picks a contact, which fills in its
+  location's address on the quote (editable there, printed); existing customers get one location from their shipping
+  address (billing if none) with their contacts on it; (3) **quote materials list** per line, copied from the part's bill
+  of materials at **all levels** (quantities multiplied through sub-assemblies) and editable; material cost per piece =
+  its sum; a won quote's job takes its **materials from the quote** (as it already takes the steps; sub-jobs of
+  assemblies keep using the part master); (4) the **pricing worksheet**. Then outside-service POs.
+- **Quote screen cleanup** (branch `quote-screen-cleanup`): each quote line has a "Line 1" tag, a shaded row and a heavy
+  border below it, and its details sit indented with a yellow edge. **Routing, Outside services, Quantities & pricing and
+  Charges are collapsible sections**: a bar with the title and a summary ("2 steps", "10 @ $58.56 · 100 @ $34.09",
+  "2 · $290.00"); click the bar to open or close; "Open all sections" / "Close all sections" above the lines.
+  **Charges** (quotes and sales orders) are now a grid like the other sections: description and amount typed in place,
+  last row adds one from the list or typed in. Shared pieces `GridSection`, `SectionsProvider`, `SectionsToggle` in
+  `line-grid.tsx`. Browser-test helper `goMenu` now retries the click itself (fixes the occasional company-settings and
+  misc-charges failures: the menu closed between finding the item and clicking it). 273 logic + 51 browser tests.
 - **Work center and estimating plan (owner 2026-12-11, "go with your recommendations on all four")**, in this order,
   each to the test site when done: (1) alternates per machine (done, above); (2) **availability calendar** (done, above): a company
   calendar (hours per weekday + holidays/shutdowns), each work center uses it unless its own weekly hours or specific
@@ -736,4 +753,5 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | Billing rates: a rate's price can be pushed to every work center at once (owner request), then changed per machine. |
 | 2026-12-11 | Build to stock: over-run pieces go into stock automatically; finished pieces are valued at the job's actual cost per good piece. |
 | 2026-12-11 | Record screens (owner request): header information on top, then a grid of line items edited in place, with an add-line row where adding lines makes sense. Done before the pricing worksheet so new screens use it from the start; purchase orders first, for the owner to try. Cells save when you leave them (no Save button). |
+| 2026-12-11 | Quotes (owner): part master holds defaults; routing, outside services and materials are copied onto a quote line and edited there; materials copied at all levels; jobs from a won quote take the quote's materials; quote screen: collapsible sections, clear line boundaries, charges styled like the other sections. Customers get several locations (ship-to addresses); each contact belongs to a location; a quote's contact fills in its address, editable on the quote. Order: screen cleanup → locations/contact → quote materials → worksheet → outside-service POs. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

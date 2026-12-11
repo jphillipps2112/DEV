@@ -37,6 +37,7 @@ test("one quote with several lines: each priced on its own, printed together, an
   await expect(lines.nth(0).getByTestId("price-row").nth(1)).toContainText("$625.00");
   await expect(lines.nth(1).getByTestId("price-row")).toContainText("$100.00");
   await expect(lines.nth(2).getByTestId("price-row")).toContainText("$625.00");
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/quote-multi.png`, fullPage: true });
 
   // Send; the printout shows every quantity of every line
   await page.getByRole("button", { name: "Mark as sent" }).click();
