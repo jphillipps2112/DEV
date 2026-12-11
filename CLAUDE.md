@@ -235,6 +235,17 @@ Online customers, invoices and items later.
   with sub-jobs. Saving a quick job as a part also turns its part materials into the BOM. Maths in
   `services/job-cost.ts`, plan in `services/job-plan.ts` (hand-checked tests in
   `tests/unit/assembly.test.ts`). 147 logic + 30 browser tests.
+- **Start at tables or at transactions** (branch `customers-quick-add`, on the test site): New
+  quote and New job have a "New customer" link; the full customer form saves the customer and
+  returns to the quote/job with it chosen. Customer pages have New quote and New job buttons.
+  (Parts already worked both ways from piece 3.) 147 logic + 31 browser tests.
+- **Piece 5 plan (owner answers 2026-12-11)**, each to the test site when done: (5a) the
+  customer shortcuts above; (5b) BOM lines linked to the routing step that uses them, and a
+  per-part choice: issue by hand or backflush (use up automatically when that step completes);
+  (5c) inventory with a company choice of valuation (average, FIFO or standard cost) and
+  lot/heat numbers with cert notes on every receipt; (5d) suppliers + purchase orders with
+  partial receiving; (5e) issuing to jobs (by hand or backflush, recording the lot) and actual
+  material cost on jobs.
 - Not yet: actual cost (time clocked, material issued) — needs time tracking and inventory;
   editing a job material in place (service exists, screen is remove + re-add); quotes still copy
   only the part's own top-level routing (sub-assembly labor is added by hand on the quote).
@@ -304,4 +315,6 @@ Online customers, invoices and items later.
 | 2026-12-11 | Adding a part to a quote copies its routing (today's work-center rates) and BOM material cost by default; a job for a part copies its routing as steps. Later routing/BOM changes never alter existing quotes or jobs. |
 | 2026-12-11 | Assembly jobs: choice per job/quote line (default one job). Sub-jobs share the main job's number with -01, -02… in depth-first BOM order, have no price, ship only through the main job, and follow its cancel/reopen. Planned job cost uses the rate copied onto each step. |
 | 2026-12-11 | On a one-job assembly, a component's run time and outside cost per piece are multiplied by how many go into one assembly (setup and lot charges stay once). |
+| 2026-12-11 | Owner: be able to start at tables (customers, parts) or at transactions (quotes, jobs) and create the other from there. |
+| 2026-12-11 | Inventory: valuation method is the shop's choice (average, FIFO or standard); lot/heat numbers tracked; per part, material is issued by hand or backflushed at the routing step its BOM line is linked to. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

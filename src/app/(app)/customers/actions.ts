@@ -17,7 +17,8 @@ function known(e: unknown): FormState | null {
   return null;
 }
 
-export async function createCustomerAction(_p: FormState, fd: FormData): Promise<FormState> {
+/** `then`: go on to start a quote or job for the new customer (the "start on a transaction" path). */
+export async function createCustomerAction(then: "quote" | "job" | undefined, _p: FormState, fd: FormData): Promise<FormState> {
   const auth = await requireAuth();
   const input = Object.fromEntries(fd);
   const parsed = customerSchema.safeParse(input);
@@ -31,6 +32,8 @@ export async function createCustomerAction(_p: FormState, fd: FormData): Promise
     throw e;
   }
   revalidatePath("/customers");
+  if (then === "quote") redirect(`/quotes/new?customer=${id}`);
+  if (then === "job") redirect(`/jobs/new?customer=${id}`);
   redirect(`/customers/${id}`);
 }
 

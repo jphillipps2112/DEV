@@ -17,10 +17,10 @@ export default async function NewQuotePage({ searchParams }: { searchParams: Pro
       <PageHeader title="New quote" />
       {customers.length === 0 ? (
         <p className="text-slate-600">
-          <Link href="/customers/new" className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">Add a customer first.</Link>
+          <Link href="/customers/new?then=quote" className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">Add a customer first.</Link>
         </p>
       ) : (
-        <NewQuoteForm customers={customers.map((c) => ({ value: c.id, label: c.name }))} defaultCustomer={customer} />
+        <NewQuoteForm key={customer ?? ""} customers={customers.map((c) => ({ value: c.id, label: c.name }))} defaultCustomer={customer} />
       )}
     </div>
   );

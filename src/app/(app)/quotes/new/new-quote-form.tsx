@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import { FormError, SelectField, SubmitButton } from "@/components/form";
 import { createQuoteAction } from "../actions";
@@ -22,6 +23,9 @@ export function NewQuoteForm({
         error={state?.fields?.customerId}
         options={[{ value: "", label: "Choose a customer…" }, ...customers]}
       />
+      <p className="-mt-2 text-sm">
+        <Link href="/customers/new?then=quote" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">New customer</Link>
+      </p>
       <SubmitButton pending={pending}>Start quote</SubmitButton>
     </form>
   );

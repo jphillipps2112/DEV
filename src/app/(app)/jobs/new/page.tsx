@@ -28,7 +28,7 @@ export default async function NewJobPage({
         For a repeat order or work without a quote. To make a job from a quote, open the won quote and use “Create jobs”.
       </p>
       {customers.length === 0 ? (
-        <p><Link href="/customers/new" className={link}>Add a customer first.</Link></p>
+        <p><Link href="/customers/new?then=job" className={link}>Add a customer first.</Link></p>
       ) : (
         <NewJobForm
           key={`${customer ?? ""}|${part ?? ""}`}

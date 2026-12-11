@@ -44,6 +44,9 @@ export function NewJobForm({
         error={err("customerId")}
         options={[{ value: "", label: "Choose a customer…" }, ...customers.map((c) => ({ value: c.id, label: c.name }))]}
       />
+      <p className="-mt-2 text-sm">
+        <Link href="/customers/new?then=job" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">New customer</Link>
+      </p>
       <fieldset className="flex flex-wrap gap-4 text-sm">
         <legend className="mb-1 font-medium">What is being made</legend>
         {(
