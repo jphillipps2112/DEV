@@ -31,7 +31,8 @@ function menuFor(role: "ADMIN" | "OFFICE" | "SHOP_FLOOR"): MenuGroup[] {
         label: "Purchasing",
         items: [
           { href: "/purchasing/requirements", label: "Job requirements", hint: "What jobs still need bought" },
-          { href: "/purchasing", label: "Purchase orders", hint: "Order and receive" },
+          { href: "/purchasing", label: "Purchase orders", hint: "Order from suppliers" },
+          { href: "/receiving", label: "Receiving", hint: "Book deliveries on receivers" },
           { href: "/suppliers", label: "Suppliers" },
         ],
       },

@@ -62,6 +62,9 @@ export default async function PurchaseOrderPage({ params, searchParams }: { para
             {po.label} <Badge tone={receiving ? "amber" : "slate"}>{PO_STATUS_LABELS[po.status]}</Badge>
           </h1>
           <div className="flex flex-wrap items-start gap-2">
+            {receiving && (
+              <Link href={`/receiving/new?po=${po.id}`} className="rounded-md bg-safety px-3 py-1.5 text-sm font-medium text-charcoal hover:bg-safety-dark">Create receiver</Link>
+            )}
             <Link href={`/purchasing/${po.id}/print`} target="_blank" className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">Print PO</Link>
             <PoStatusButtons id={po.id} status={po.status} />
           </div>
@@ -121,9 +124,12 @@ export default async function PurchaseOrderPage({ params, searchParams }: { para
                   <ul className="text-sm text-slate-700">
                     {l.receipts.map((r) => (
                       <li key={r.id}>
+                        {r.receiver && <><Link href={`/receiving/${r.receiver.id}`} className={link}>{r.receiver.label}</Link>{" · "}</>}
                         {fmt(r.receivedAt)}: {r.quantity} {l.unit} at ${priceText(r.unitPrice)}
                         {r.lotNumber && ` · lot/heat ${r.lotNumber}`}
+                        {r.location && ` · bin ${r.location}`}
                         {r.byName && ` · ${r.byName}`}
+                        {r.distribution && <span className="block text-steel">→ {r.distribution}</span>}
                       </li>
                     ))}
                   </ul>

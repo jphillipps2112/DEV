@@ -834,6 +834,21 @@ Online customers, invoices and items later.
   keeps what was typed. The Job requirements page's "Put on purchase order" works as before and now also joins an existing
   line. Logic in `createPoFromRequirements` (`services/requirements.ts`); screen `purchasing/[id]/po-add-buttons.tsx`.
   Browser-test helper `addQuickPart`. 341 logic + 67 browser tests.
+- **Receiving screen** (branch `receiving`, piece D of the purchasing and shop floor plan). **Purchasing → Receiving**
+  (Admin + Office): a search box (PO, supplier, item, job, receiver or packing slip; every word must match), **Waiting to
+  arrive** (ordered and partly received POs with something still to come, earliest due first: supplier, due, first job due,
+  which jobs, what is still to come, **Create receiver**) and **Receivers** (newest first). **Create receiver** (also on an
+  ordered PO's header) opens a form for one delivery: date received (today by default; not in the future; an earlier date
+  is kept on the lots), the supplier's **packing slip number**, notes, then every open line with ordered, still to come,
+  who it is for (jobs with due dates, stock), **Received now** (blank = didn't come; "Fill in everything still to come"),
+  lot/heat number, bin, cert note (stocked lines) and price if changed. **Save receiver** books everything on one numbered
+  receiver **RCV-1001…** or nothing if a line is wrong, and opens the receiver: header (PO, supplier, date and who,
+  packing slip, notes) and the lines with lot, bin, cert and **where each went** ("J-1002: 60 in · J-1001: 20 in", "Stock:
+  10 in"). **A partial delivery fills the job with the earliest due date first** (was: the order the jobs were added to the
+  line); the PO lists a line's jobs in that order. Receiving one line from the PO page or the supplier's Receive material
+  screen also makes a receiver; PO receipts link to their receiver and show the bin and where it went. Table `Receiver`,
+  `PoReceipt.receiverId` and `distribution` (no data conversion: receipts made before this have no receiver). Logic in
+  `receiveDelivery` (`services/purchasing.ts`) and `services/receiving.ts`. 345 logic + 68 browser tests.
 - **Jobs reserve stock and make requirements** (branch `job-reserve`, piece A of the purchasing plan; owner: "Reserve it").
   When a job is made (any way: New job, Create jobs, sales order release, stock job, sub-jobs) and when a material or an
   outside-service step is added to an open job, the job **checks stock**: each bought-in material still needed is
@@ -1042,6 +1057,7 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | Part search replaces every part drop-down; line grids keep their last row for typed-in items. A one-off PO item is added to the part master only when "Add to part master" is ticked (owner). |
 | 2026-12-11 | Jobs **reserve** free stock when made (not taken out until pulled); shortages, typed-in material and outside-service steps become job requirements for RFQs and POs. PO/RFQ line buttons: SEARCH JOB REQUIREMENTS, PART SEARCH, **QUICK PART**. Order: reserve → barcodes/shop floor → PO buttons → Receiving → RFQs (owner). |
 | 2026-12-11 | Barcodes (owner): Code 128 on travelers (job; each step = job + step + work center), part tags (part, lot, bin), badges and a printed work center list. Operators scan badge + PIN. Step 0 = unplanned work: a new step is added on the scanned work center. Scrap reasons are a company list. Drop-downs offered alongside scanning. |
+| 2026-12-11 | Receiving: every delivery is a numbered receiver for one PO; receipts made before receivers keep none (not converted). A receiver's lines start blank ("Fill in everything still to come" fills them) so nothing is received by mistake. Receiving stays Admin + Office for now. |
 | 2026-12-11 | PO buttons: a requirement for a part already on the draft PO joins that line (its stock extra is used first), so a PO has one line per part. |
 | 2026-12-11 | Issuing at the scan station only takes material that is on the job's materials list; the office adds anything else first. |
 | 2026-12-11 | Shop floor scanning: the station signs the person out after each start or stop (shared PC). Steps added on the floor (step 0) don't count toward planned piece-count rules or the Short flag. Scrap reasons are switched off, never deleted; the name is copied onto each time entry. |
