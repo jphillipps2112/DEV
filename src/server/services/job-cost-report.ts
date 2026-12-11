@@ -5,6 +5,7 @@ import { getJob } from "./jobs";
 import { shipmentsForJob } from "./shipping";
 import { jobActualLabor } from "./time-tracking";
 import { toCents } from "./job-cost";
+import { chargesForJob } from "./misc-charges";
 
 /**
  * Job cost summary: estimate (planned) against actual, and profit. Admin + Office.
@@ -16,7 +17,8 @@ import { toCents } from "./job-cost";
  *   Outside  = planned vendor cost (vendor bills aren't linked to jobs yet, so actual = planned).
  *   Material = planned from the job's materials; actual = issued from stock less returns, plus
  *            non-stock purchases received for the job.
- *   Revenue  = unit price × pieces shipped (order quantity until something ships).
+ *   Revenue  = unit price × pieces shipped (order quantity until something ships), plus the order line's
+ *            miscellaneous charges (tooling, handling…) when this is the line's first job.
  *   Profit   = revenue − cost; margin = profit ÷ revenue.
  */
 
@@ -134,9 +136,11 @@ export async function jobCostReport(ctx: Ctx, jobId: string) {
   const estimateTotal = estimate.add(subEstimate);
   const actualTotal = actual.add(subActual);
   const price = D(job.unitPrice ?? 0);
-  const orderValue = price.mul(qty);
+  const charges = await chargesForJob(ctx, jobId);
+  const chargesTotal = D(charges.chargesTotal);
+  const orderValue = price.mul(qty).add(chargesTotal);
   const shipped = shipping.shipped;
-  const revenue = shipped > 0 ? price.mul(shipped) : orderValue;
+  const revenue = shipped > 0 ? price.mul(shipped).add(chargesTotal) : orderValue;
   const plannedHours = hours.planned.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
   const actualHours = hours.actual.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
   const good = job.operations.length ? job.operations[job.operations.length - 1].quantityDone : 0;
@@ -175,6 +179,8 @@ export async function jobCostReport(ctx: Ctx, jobId: string) {
     },
     revenue: {
       orderValue: toCents(orderValue),
+      charges: charges.charges,
+      chargesTotal: charges.chargesTotal,
       shipped,
       revenue: toCents(revenue),
       basis: shipped > 0 ? ("shipped" as const) : ("ordered" as const),

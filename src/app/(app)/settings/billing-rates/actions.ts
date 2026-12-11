@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { requireAuth } from "@/server/auth/current";
 import { ForbiddenError } from "@/server/auth/permissions";
-import { billingRateSchema, createBillingRate, renameBillingRate, setBillingRateActive } from "@/server/services/billing-rates";
+import {
+  billingRateSchema, createBillingRate, renameBillingRate, setBillingRateActive, setRateOnAllWorkCenters,
+} from "@/server/services/billing-rates";
 import { UserFacingError } from "@/server/services/errors";
 import { fieldErrors } from "@/server/services/validation";
 import type { FormState } from "@/components/form";
@@ -26,7 +28,17 @@ export async function createBillingRateAction(_p: FormState, fd: FormData): Prom
   const auth = await requireAuth();
   const parsed = billingRateSchema.safeParse({ name: fd.get("name") ?? "" });
   if (!parsed.success) return { fields: fieldErrors(parsed.error) };
-  return run(() => createBillingRate(auth, parsed.data), `${parsed.data.name} added. Give it a price on each work center that charges differently.`);
+  const amount = String(fd.get("amount") ?? "").trim();
+  let count = 0;
+  const result = await run(async () => {
+    count = (await createBillingRate(auth, { ...parsed.data, amount })).count;
+  }, "");
+  if (result?.error) return result;
+  return {
+    ok: amount
+      ? `${parsed.data.name} added at $${amount}/h on ${count === 1 ? "1 work center" : `${count} work centers`}. Change single machines on their own pages.`
+      : `${parsed.data.name} added. Work centers charge their Standard price for it until you give it a price.`,
+  };
 }
 
 export async function renameBillingRateAction(id: string, _p: FormState, fd: FormData): Promise<FormState> {
@@ -39,4 +51,14 @@ export async function renameBillingRateAction(id: string, _p: FormState, fd: For
 export async function setBillingRateActiveAction(id: string, active: boolean, _p: FormState): Promise<FormState> {
   const auth = await requireAuth();
   return run(() => setBillingRateActive(auth, id, active), active ? "In use again." : "No longer offered on quotes.");
+}
+
+export async function setRateOnAllAction(id: string, _p: FormState, fd: FormData): Promise<FormState> {
+  const auth = await requireAuth();
+  let count = 0;
+  const result = await run(async () => {
+    count = await setRateOnAllWorkCenters(auth, id, String(fd.get("amount") ?? ""));
+  }, "");
+  if (result?.error) return result;
+  return { ok: `Set on ${count === 1 ? "1 work center" : `${count} work centers`}.` };
 }

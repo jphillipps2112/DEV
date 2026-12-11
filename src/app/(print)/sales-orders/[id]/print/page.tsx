@@ -66,17 +66,24 @@ export default async function PrintSalesOrderPage({ params }: { params: Promise<
           </tr>
         </thead>
         <tbody>
-          {o.lines.map((l) => (
-            <tr key={l.id} className="border-b border-slate-300" data-testid="print-so-row">
+          {o.lines.map((l) => [
+            <tr key={l.id} className={l.charges.length ? "" : "border-b border-slate-300"} data-testid="print-so-row">
               <td className="py-2 pr-2 align-top">{l.lineNumber}</td>
               <td className="py-2 pr-2 align-top">{partLabel(l.item)}<span className="block text-slate-600">{l.item.description}</span></td>
               <td className="py-2 pr-2 text-right align-top tabular-nums">{l.quantity}</td>
               <td className="py-2 pr-2 text-right align-top tabular-nums">{formatMoney(l.unitPrice)}</td>
               <td className="py-2 pr-2 align-top">{l.needBy ? fmtDate(l.needBy) : ""}</td>
               <td className="py-2 pr-2 align-top">{l.promiseDate ? fmtDate(l.promiseDate) : ""}</td>
-              <td className="py-2 text-right align-top tabular-nums">{formatMoney(l.total)}</td>
-            </tr>
-          ))}
+              <td className="py-2 text-right align-top tabular-nums">{formatMoney(l.partsTotal)}</td>
+            </tr>,
+            ...l.charges.map((c, i) => (
+              <tr key={c.id} className={i === l.charges.length - 1 ? "border-b border-slate-300" : ""} data-testid="print-charge-row">
+                <td />
+                <td colSpan={5} className="py-1 pr-2 align-top">{c.description}</td>
+                <td className="py-1 text-right align-top tabular-nums">{formatMoney(c.amount)}</td>
+              </tr>
+            )),
+          ])}
         </tbody>
         <tfoot>
           <tr>

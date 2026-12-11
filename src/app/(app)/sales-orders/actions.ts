@@ -7,7 +7,8 @@ import { requireAuth } from "@/server/auth/current";
 import { ForbiddenError } from "@/server/auth/permissions";
 import {
   addSalesOrderLine, cancelSalesOrder, createSalesOrder, createSalesOrderFromQuote, releaseLine, removeSalesOrderLine,
-  reopenSalesOrder, updateSalesOrder, updateSalesOrderLine,
+  reopenSalesOrder, updateSalesOrder, updateSalesOrderLine, addSalesOrderLineCharge, updateSalesOrderLineCharge,
+  removeSalesOrderLineCharge,
 } from "@/server/services/sales-orders";
 import { UserFacingError } from "@/server/services/errors";
 import { fieldErrors } from "@/server/services/validation";
@@ -146,4 +147,25 @@ export async function createSalesOrderFromQuoteAction(quoteId: string, lineIds: 
   revalidatePath("/sales-orders");
   revalidatePath("/jobs");
   redirect(`/sales-orders/${orderId}`);
+}
+
+async function chargeChange(id: string, fn: (a: Awaited<ReturnType<typeof requireAuth>>) => Promise<unknown>, ok?: string): Promise<FormState> {
+  const auth = await requireAuth();
+  const failed = await run(() => fn(auth));
+  if (failed) return failed;
+  revalidatePath(`/sales-orders/${id}`);
+  revalidatePath("/jobs/[id]", "page");
+  return ok ? { ok } : undefined;
+}
+
+export async function addOrderChargeAction(id: string, lineId: string, _p: FormState, fd: FormData): Promise<FormState> {
+  return chargeChange(id, (a) => addSalesOrderLineCharge(a, lineId, form(fd)), "Charge added.");
+}
+
+export async function updateOrderChargeAction(id: string, chargeId: string, _p: FormState, fd: FormData): Promise<FormState> {
+  return chargeChange(id, (a) => updateSalesOrderLineCharge(a, chargeId, form(fd)), "Saved.");
+}
+
+export async function removeOrderChargeAction(id: string, chargeId: string, _p: FormState): Promise<FormState> {
+  return chargeChange(id, (a) => removeSalesOrderLineCharge(a, chargeId));
 }

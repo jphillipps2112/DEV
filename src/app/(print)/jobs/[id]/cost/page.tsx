@@ -55,6 +55,11 @@ export default async function JobCostPage({ params }: { params: Promise<{ id: st
         <div className="rounded border border-slate-300 p-3">
           <p className="text-xs text-slate-600">Revenue ({r.revenue.basis === "shipped" ? `${r.revenue.shipped} shipped` : "order, nothing shipped yet"})</p>
           <p className="text-xl font-semibold tabular-nums" data-testid="cost-revenue">{formatMoney(r.revenue.revenue)}</p>
+          {r.revenue.charges.length > 0 && (
+            <p className="text-xs text-slate-600" data-testid="cost-charges">
+              incl. {r.revenue.charges.map((c) => `${c.description} ${formatMoney(c.amount)}`).join(", ")}
+            </p>
+          )}
         </div>
         <div className="rounded border border-slate-300 p-3">
           <p className="text-xs text-slate-600">Estimated cost → actual</p>

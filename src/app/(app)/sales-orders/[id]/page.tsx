@@ -11,6 +11,9 @@ import { quoteNumberLabel } from "@/server/services/quotes";
 import { UserFacingError } from "@/server/services/errors";
 import { formatMoney } from "@/lib/money";
 import { NoAccess } from "@/components/ui";
+import { LineCharges } from "@/components/line-charges";
+import { listMiscCharges } from "@/server/services/misc-charges";
+import { addOrderChargeAction, removeOrderChargeAction, updateOrderChargeAction } from "../actions";
 import { AddLineForm, CancelReopenButton, EditLineForm, HeaderForm, ReleaseForm, RemoveLineButton } from "../so-forms";
 
 export const metadata = { title: "Sales order — WorkingMan ERP" };
@@ -35,6 +38,7 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
     open ? listParts(auth, { customerId: o.customer.id, includeShopParts: true, type: "MANUFACTURED", usableOnly: true }) : Promise.resolve([]),
     assemblyPartIds(auth, o.lines.flatMap((l) => (l.partId ? [l.partId] : []))),
   ]);
+  const chargeOptions = open ? await listMiscCharges(auth) : [];
   const terms = Object.entries(PAYMENT_TERMS_LABELS).map(([value, label]) => ({ value, label }));
 
   return (
@@ -80,7 +84,8 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
                 </h3>
                 <NewerRevisionNote newer={l.partId ? newer.get(l.partId) : undefined} />
                 <p className="text-sm text-slate-600" data-testid="so-line-summary">
-                  {l.quantity} × {formatMoney(l.unitPrice)} = <span className="font-medium text-slate-900">{formatMoney(l.total)}</span>
+                  {l.quantity} × {formatMoney(l.unitPrice)} = <span className="font-medium text-slate-900">{formatMoney(l.partsTotal)}</span>
+                  {l.charges.length > 0 && <> + charges {formatMoney(l.chargesTotal)} = <span className="font-medium text-slate-900">{formatMoney(l.total)}</span></>}
                   {" · "}Need by {fmt(l.needBy)} · Promised {fmt(l.promiseDate)}
                   {l.late && <span className="ml-2 rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">Late</span>}
                 </p>
@@ -101,6 +106,17 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
                 ))}
               </ul>
             )}
+            <LineCharges
+              editable={open}
+              total={l.chargesTotal}
+              options={chargeOptions}
+              add={addOrderChargeAction.bind(null, o.id, l.id)}
+              charges={l.charges.map((c) => ({
+                ...c,
+                update: updateOrderChargeAction.bind(null, o.id, c.id),
+                remove: removeOrderChargeAction.bind(null, o.id, c.id),
+              }))}
+            />
             {open && (
               <div className="space-y-2 border-t border-slate-100 pt-3">
                 <ReleaseForm id={o.id} lineId={l.id} toRelease={l.toRelease} promiseDate={l.promiseDate}
