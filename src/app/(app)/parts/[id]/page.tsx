@@ -4,6 +4,7 @@ import { RecordPicture } from "@/components/record-picture";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { listCustomers } from "@/server/services/customers";
+import { listProductClasses } from "@/server/services/product-classes";
 import { getPart, partLabel, PART_TYPE_LABELS } from "@/server/services/parts";
 import { UserFacingError } from "@/server/services/errors";
 import { formatQty } from "@/lib/quantity";
@@ -113,6 +114,9 @@ export default async function PartPage({
     throw e;
   }
   const customers = await listCustomers(auth, { includeArchived: true });
+  const productClasses = (await listProductClasses(auth, { includeInactive: true })).filter(
+    (c) => c.active || c.id === part.productClassId,
+  );
   const { quote: quoteId, job: jobCustomerId } = await searchParams;
   const picture = await imageFor(auth, "PART", id);
   // A "manufactured" part with no routing or BOM that goes into other parts is usually bought in
@@ -149,6 +153,14 @@ export default async function PartPage({
             "Bought in"
           ) : (
             "Shop part (no customer)"
+          )}
+          {part.productClass && (
+            <>
+              {" · "}Product class:{" "}
+              <Link href={`/parts?class=${part.productClass.id}`} data-testid="part-class" className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">
+                {part.productClass.name}
+              </Link>
+            </>
           )}
         </p>
         {looksBought && (
@@ -188,13 +200,14 @@ export default async function PartPage({
         <PartForm
           action={updatePartAction.bind(null, id)}
           customers={customers.map((c) => ({ id: c.id, name: c.name }))}
+          productClasses={productClasses}
           values={{
             type: part.type,
             customerId: part.customerId,
             partNumber: part.partNumber,
             revision: part.revision,
             description: part.description,
-            material: part.material,
+            productClassId: part.productClassId,
             notes: part.notes,
             stockUnit: part.stockUnit,
             buyUnit: part.buyUnit,

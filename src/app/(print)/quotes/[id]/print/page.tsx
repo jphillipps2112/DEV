@@ -76,7 +76,7 @@ export default async function PrintQuotePage({ params }: { params: Promise<{ id:
               <tr key={qty.id} className={i === line.quantities.length - 1 && line.charges.length === 0 ? "border-b border-slate-300" : ""} data-testid="print-row">
                 <td className="py-2 pr-2 align-top font-medium">{i === 0 ? partLabel(line.part) : ""}</td>
                 <td className="py-2 pr-2 align-top">
-                  {i === 0 ? <>{line.part.description}{line.part.material && <span className="block text-slate-600">{line.part.material}</span>}</> : ""}
+                  {i === 0 ? <>{line.part.description}</> : ""}
                 </td>
                 <td className="py-2 pr-2 text-right align-top tabular-nums">{qty.quantity.toLocaleString("en-US")}</td>
                 <td className="py-2 pr-2 text-right align-top tabular-nums">{formatMoney(qty.price.unitPrice)}</td>

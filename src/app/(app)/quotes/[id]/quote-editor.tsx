@@ -102,7 +102,7 @@ export function QuoteLineRow({
               {line.part.id ? <Link href={`/parts/${line.part.id}`} className={link}>{label}</Link> : label}
               {line.freeform && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-700">Quick line</span>}
             </div>
-            <div className="text-xs text-slate-600">{line.part.description}{line.part.material ? ` · ${line.part.material}` : ""}</div>
+            <div className="text-xs text-slate-600">{line.part.description}{line.part.productClass ? ` · ${line.part.productClass}` : ""}</div>
             {note}
           </td>
           <td className="px-2 py-1.5" data-testid="line-rate">

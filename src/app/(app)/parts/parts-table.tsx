@@ -15,7 +15,7 @@ export function PartsTable({
     partNumber: string;
     revision: string;
     description: string;
-    material: string | null;
+    productClass: { id: string; name: string } | null;
     active: boolean;
     revisionStatus: "DRAFT" | "ACTIVE" | "INACTIVE";
     type: "MANUFACTURED" | "PURCHASED";
@@ -35,7 +35,7 @@ export function PartsTable({
         { key: "description", label: "Description" },
         { key: "type", label: "Type" },
         ...(showCustomer ? [{ key: "customer", label: "Customer" }] : []),
-        { key: "material", label: "Material" },
+        { key: "class", label: "Product class" },
         { key: "unit", label: "Unit" },
         { key: "state", label: "Status" },
       ]}
@@ -49,7 +49,7 @@ export function PartsTable({
           description: p.description,
           type: PART_TYPE_LABELS[p.type],
           customer: p.customer?.name ?? "Shop part",
-          material: p.material ?? null,
+          class: p.productClass?.name ?? null,
           unit: p.stockUnit,
           // The revision's status (Draft / Active / Inactive), or Archived.
           state: p.active ? REVISION_STATUS_LABELS[p.revisionStatus] : "Archived",

@@ -23,8 +23,8 @@ describe("parts", () => {
     const { a, cust } = await setup();
     const p = await createPart(a, {
       customerId: cust.id, partNumber: " 1001-A ", revision: "B",
-      description: "Valve body", material: "6061-T6 Aluminum",
-    });
+      description: "Valve body",
+    }, { material: "6061-T6 Aluminum" }); // old free-text material (no longer typed on the form)
     expect(p).toMatchObject({ partNumber: "1001-A", revision: "B", material: "6061-T6 Aluminum" });
     expect(partLabel(p)).toBe("1001-A Rev B");
     await createPart(a, { customerId: cust.id, partNumber: "2002", description: "Shaft" });
@@ -35,7 +35,8 @@ describe("parts", () => {
 
     await updatePart(a, p.id, { customerId: cust.id, partNumber: "1001-A", revision: "B", description: "Valve body, machined" });
     expect((await getPart(a, p.id)).description).toBe("Valve body, machined");
-    expect((await getPart(a, p.id)).material).toBeNull();
+    // Editing never wipes the old material text, which is no longer on the form
+    expect((await getPart(a, p.id)).material).toBe("6061-T6 Aluminum");
   });
 
   it("treats part number + revision as unique per customer, ignoring case", async () => {
@@ -52,7 +53,7 @@ describe("parts", () => {
 
   it("creates a new revision that copies details and links the revisions", async () => {
     const { a, cust } = await setup();
-    const revA = await createPart(a, { customerId: cust.id, partNumber: "300", revision: "A", description: "Bracket", material: "Steel" });
+    const revA = await createPart(a, { customerId: cust.id, partNumber: "300", revision: "A", description: "Bracket" }, { material: "Steel" });
     const revB = await createRevision(a, revA.id, "B");
     expect(revB).toMatchObject({ partNumber: "300", revision: "B", description: "Bracket", material: "Steel" });
     expect((await getPart(a, revA.id)).otherRevisions.map((r) => r.revision)).toEqual(["B"]);

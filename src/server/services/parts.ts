@@ -47,7 +47,8 @@ export const partSchema = z
       .trim()
       .min(1, { error: "Description is required." })
       .max(500, { error: "Description is too long." }),
-    material: optionalText(200),
+    /** A class from the company's list (Setup → Product classes); replaces the old free-text Material. */
+    productClassId: optionalText(100),
     notes: optionalText(2000),
     stockUnit: unitField("stock unit").default("ea"),
     buyUnit: optionalText(20),
@@ -99,6 +100,14 @@ export function partLabel(p: { partNumber: string; revision: string }) {
 
 const DUPLICATE = "That part number and revision already exists.";
 
+/** The class must be the company's; a switched-off class may stay on a part that already has it. */
+async function assertProductClass(ctx: Ctx, productClassId: string | null, currentId?: string | null) {
+  if (!productClassId) return;
+  const c = await tenantDb(ctx.companyId).productClass.findFirst({ where: { id: productClassId } });
+  if (!c) throw new UserFacingError("Product class not found.");
+  if (!c.active && c.id !== currentId) throw new UserFacingError(`${c.name} is no longer in use. Choose another product class.`);
+}
+
 async function assertCustomer(ctx: Ctx, customerId: string | null) {
   if (!customerId) return null;
   const c = await tenantDb(ctx.companyId).customer.findFirst({ where: { id: customerId } });
@@ -140,6 +149,7 @@ export async function listParts(
     /** With customerId: also include shop parts that have no customer. */
     includeShopParts?: boolean;
     type?: PartType;
+    productClassId?: string;
     includeArchived?: boolean;
     /** Only active revisions: the ones that can go on new quotes, orders, jobs, BOMs and POs. */
     usableOnly?: boolean;
@@ -152,6 +162,7 @@ export async function listParts(
       ...(opts.includeArchived ? {} : { active: true }),
       ...(opts.usableOnly ? { revisionStatus: "ACTIVE" as const } : {}),
       ...(opts.type ? { type: opts.type } : {}),
+      ...(opts.productClassId ? { productClassId: opts.productClassId } : {}),
       ...(opts.customerId
         ? opts.includeShopParts
           ? { OR: [{ customerId: opts.customerId }, { customerId: null }] }
@@ -167,7 +178,11 @@ export async function listParts(
           }
         : {}),
     },
-    include: { customer: { select: { id: true, name: true } }, _count: { select: { operations: true, bomLines: true } } },
+    include: {
+      customer: { select: { id: true, name: true } },
+      productClass: { select: { id: true, name: true } },
+      _count: { select: { operations: true, bomLines: true } },
+    },
     orderBy: [{ partNumber: "asc" }, { revision: "asc" }],
     take: 500,
   });
@@ -177,7 +192,7 @@ export async function getPart(ctx: Ctx, id: string) {
   requireRole(ctx, ...CAN_USE);
   const part = await tenantDb(ctx.companyId).part.findFirst({
     where: { id },
-    include: { customer: { select: { id: true, name: true } } },
+    include: { customer: { select: { id: true, name: true } }, productClass: { select: { id: true, name: true } } },
   });
   if (!part) throw new UserFacingError("Part not found.");
   const revisions = await tenantDb(ctx.companyId).part.findMany({
@@ -326,9 +341,15 @@ async function activationWarnings(
  * Adds a part. A new part number starts as the active revision; another revision of a number that
  * already exists starts as a draft, to be made active when it's ready.
  */
-export async function createPart(ctx: Ctx, input: PartInput, opts: { revisionNote?: string | null } = {}) {
+export async function createPart(
+  ctx: Ctx,
+  input: PartInput,
+  opts: { revisionNote?: string | null; /** old free-text material, carried onto a new revision */ material?: string | null;
+    /** a new revision may keep its source's product class even if that class is switched off */ keepClassId?: string | null } = {},
+) {
   requireRole(ctx, ...CAN_USE);
   const data = partSchema.parse(input);
+  await assertProductClass(ctx, data.productClassId, opts.keepClassId);
   const customer = await assertCustomer(ctx, data.customerId);
   if (customer && !customer.active) throw new UserFacingError("That customer is archived. Restore it first.");
   await assertUnique(ctx, data);
@@ -340,6 +361,7 @@ export async function createPart(ctx: Ctx, input: PartInput, opts: { revisionNot
       return tx.part.create({
         data: {
           ...data,
+          material: opts.material ?? null,
           companyId: ctx.companyId,
           revisionStatus: first ? "ACTIVE" : "DRAFT",
           revisionNote: opts.revisionNote?.trim() || null,
@@ -376,6 +398,7 @@ export async function updatePart(ctx: Ctx, id: string, input: PartInput) {
     if (ops || lines) throw new UserFacingError("Remove its routing steps and components before making it a purchased part.");
   }
   await assertCustomer(ctx, data.customerId);
+  await assertProductClass(ctx, data.productClassId, before.productClassId);
   await assertUnique(ctx, data, id);
   try {
     return await tenantDb(ctx.companyId).part.update({ where: { id }, data });
@@ -399,7 +422,7 @@ export async function createRevision(ctx: Ctx, id: string, revision: string, not
     partNumber: part.partNumber,
     revision,
     description: part.description,
-    material: part.material ?? undefined,
+    productClassId: part.productClassId ?? undefined,
     notes: part.notes ?? undefined,
     stockUnit: part.stockUnit,
     buyUnit: part.buyUnit ?? undefined,
@@ -409,7 +432,7 @@ export async function createRevision(ctx: Ctx, id: string, revision: string, not
     reorderPoint: s(part.reorderPoint),
     unitCost: s(part.unitCost),
     issueMethod: part.issueMethod,
-  }, { revisionNote: note });
+  }, { revisionNote: note, material: part.material, keepClassId: part.productClassId });
   await copyStructure(ctx, part.id, created.id);
   await copyPartImage(ctx, part.id, created.id);
   return created;

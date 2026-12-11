@@ -635,7 +635,7 @@ Online customers, invoices and items later.
   their own, costed at their average cost when they have one; sub-assemblies are opened up). The add-material picker
   offers any part. The part page warns when a "Manufactured" part with no routing or BOM is used in other parts ("change
   the part type to Purchased"). 286 logic tests. Still to come in piece 3: product class,
-  "differs from part master", "Update part master from this quote".
+  "differs from part master", "Update part master from this quote" (product class is done, below).
 - **Record screens made consistent** (branch `record-screens-consistency`, owner request: "contacts … same header
   formatting … consistency throughout all record screens"). Every record screen now has the same **header card** (shared
   `RecordHeaderCard` in `src/components/record-card.tsx`: name, picture, buttons, then the record's fields) and the same
@@ -697,9 +697,17 @@ Online customers, invoices and items later.
   the part's routing, outside services and materials; editing it never changes the part master. A changed line shows
   "differs from part master". After a quote is won, **"Update part master from this quote"** makes a new **draft
   revision** with the quote's routing and materials, for review and "Make active". Jobs are built from the quote.
-- **Product class (owner 2026-12-11, "Company list")**: Setup → Product classes, a company list; each part picks one;
-  parts list, quotes, jobs and later reports filter and group by it. Replaces the free-text Material field in the part
-  header (the old text is kept in the records, not shown in the header). To build with the quote pieces.
+- **Product class** (branch `product-class`, owner 2026-12-11, "Company list"; replaces Material on parts). **Setup →
+  Product classes** (Admin + Office): a grid of classes (name, description, how many parts use it, linked to the parts list),
+  typed in place, last row adds one, "Stop using" / "Use again" (names unique ignoring upper/lower case). Each **part** picks
+  one ("Product class" on the part form, where Material was; "No class" allowed); a switched-off class stays on the parts that
+  have it but isn't offered for others; a new revision keeps its class. The part page shows it next to the type and customer.
+  **Parts list**: Product class column (sort, filter, group by) and a "All product classes" filter next to the type filter
+  (`/parts?class=…`). **Jobs list**: Product class column; the job page and traveler show the class where Material was.
+  **Quotes list**: Product class column (the classes of the quote's parts). The quote screen shows the class under each part;
+  the printed quote no longer prints the old material text. The old Material text stays in the records (`Part.material`, not
+  shown or editable; not converted, since material isn't a class). Table `ProductClass`, `Part.productClassId` (no data
+  conversion). Logic in `services/product-classes.ts`. 308 logic + 56 browser tests.
 - **Work center and estimating plan (owner 2026-12-11, "go with your recommendations on all four")**, in this order,
   each to the test site when done: (1) alternates per machine (done, above); (2) **availability calendar** (done, above): a company
   calendar (hours per weekday + holidays/shutdowns), each work center uses it unless its own weekly hours or specific
@@ -869,4 +877,5 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | Pricing worksheet (owner: calculator button per quote line, save updates the line; "establish a field for standard labor cost on the work centers"): method per line (Billing rate or Cost + markup), markup or margin typed per row, what-if quantities, nothing saved until Save; standard labor cost per work center, burden from the company %; cost rates copied onto quote steps when added. Built before product class (owner). |
 | 2026-12-11 | Quotes open with every section closed; the typed price sits next to the quantity (owner). |
 | 2026-12-11 | No separate setup vs run billing rate for now (owner); an optional setup rate per work center can come if a pilot asks. Setup screens (company, work centers) follow the record-screen layout; suppliers get several contacts, the primary one printed on POs. Product class next (owner). |
+| 2026-12-11 | Product class: a company list kept by Admin + Office; switched off, never deleted; replaces Material on screens and printouts (old text kept, hidden). Quote add buttons QUICK QUOTE + PART SEARCH next (owner). |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

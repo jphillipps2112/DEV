@@ -44,7 +44,7 @@ export const quoteNumberLabel = (n: number) => `Q-${n}`;
 // ---------- reading ----------
 
 const lineInclude = {
-  part: { select: { id: true, partNumber: true, revision: true, description: true, material: true } },
+  part: { select: { id: true, partNumber: true, revision: true, description: true, productClass: { select: { id: true, name: true } } } },
   operations: {
     orderBy: { sequence: "asc" as const },
     include: { workCenter: { select: { id: true, name: true } } },
@@ -182,6 +182,8 @@ export async function listQuotes(ctx: Ctx, opts: { status?: QuoteStatus; search?
       sentAt: q.sentAt,
       validUntil: q.validUntil,
       lineCount: q.lines.length,
+      /** The product classes of the quote's parts, e.g. "Brackets, Fittings" (for filtering and grouping). */
+      productClasses: [...new Set(q.lines.map((l) => l.part?.productClass?.name).filter((n): n is string => !!n))].sort().join(", "),
       value: value.toFixed(2),
     };
   });

@@ -1,6 +1,7 @@
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { listCustomers } from "@/server/services/customers";
+import { listProductClasses } from "@/server/services/product-classes";
 import { NoAccess, PageHeader } from "@/components/ui";
 import { PartForm } from "../part-form";
 import { createPartAction } from "../actions";
@@ -18,7 +19,7 @@ export default async function NewPartPage({
   const hidden: Record<string, string> = {};
   if (quote) hidden.quote = quote;
   if (job) hidden.job = job;
-  const customers = await listCustomers(auth);
+  const [customers, productClasses] = await Promise.all([listCustomers(auth), listProductClasses(auth)]);
   return (
     <div className="max-w-2xl space-y-5">
       <PageHeader title="New part" />
@@ -26,6 +27,7 @@ export default async function NewPartPage({
           <PartForm
             action={createPartAction}
             customers={customers.map((c) => ({ id: c.id, name: c.name }))}
+            productClasses={productClasses}
             values={{ customerId: customer, type: type === "PURCHASED" ? "PURCHASED" : "MANUFACTURED" }}
             submitLabel="Create part"
             hidden={hidden}

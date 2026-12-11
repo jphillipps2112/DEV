@@ -8,12 +8,13 @@ export type Item = {
   partNumber: string;
   revision: string;
   description: string;
-  material: string | null;
+  /** The part's product class name, if it has one. */
+  productClass: string | null;
   freeform: boolean;
 };
 
 type Source = {
-  part: { id?: string; partNumber: string; revision: string; description: string; material?: string | null } | null;
+  part: { id?: string; partNumber: string; revision: string; description: string; productClass?: { name: string } | null } | null;
   freeformNumber: string | null;
   freeformDescription: string | null;
 };
@@ -25,7 +26,7 @@ export function itemOf(x: Source): Item {
       partNumber: x.part.partNumber,
       revision: x.part.revision,
       description: x.part.description,
-      material: x.part.material ?? null,
+      productClass: x.part.productClass?.name ?? null,
       freeform: false,
     };
   }
@@ -34,7 +35,7 @@ export function itemOf(x: Source): Item {
     partNumber: x.freeformNumber ?? "",
     revision: "",
     description: x.freeformDescription ?? "",
-    material: null,
+    productClass: null,
     freeform: true,
   };
 }
