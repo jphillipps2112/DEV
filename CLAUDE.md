@@ -600,6 +600,17 @@ Online customers, invoices and items later.
   last row adds one from the list or typed in. Shared pieces `GridSection`, `SectionsProvider`, `SectionsToggle` in
   `line-grid.tsx`. Browser-test helper `goMenu` now retries the click itself (fixes the occasional company-settings and
   misc-charges failures: the menu closed between finding the item and clicking it). 273 logic + 51 browser tests.
+  **Section order (owner)**: under each quote line, top down: **Quantities & pricing**, **Routing** (in-house steps and
+  outside services together in step order, like the part master; the add row picks "In-house work center" or "Outside
+  service"), **Miscellaneous charges**. Part master order: header, **revisions**, routing, bill of materials, all levels,
+  used in, stock.
+- **Quotes vs engineering (owner 2026-12-11, "Quote copy + send back")**: a quote line holds its **own editable copy** of
+  the part's routing, outside services and materials; editing it never changes the part master. A changed line shows
+  "differs from part master". After a quote is won, **"Update part master from this quote"** makes a new **draft
+  revision** with the quote's routing and materials, for review and "Make active". Jobs are built from the quote.
+- **Product class (owner 2026-12-11, "Company list")**: Setup → Product classes, a company list; each part picks one;
+  parts list, quotes, jobs and later reports filter and group by it. Replaces the free-text Material field in the part
+  header (the old text is kept in the records, not shown in the header). To build with the quote pieces.
 - **Work center and estimating plan (owner 2026-12-11, "go with your recommendations on all four")**, in this order,
   each to the test site when done: (1) alternates per machine (done, above); (2) **availability calendar** (done, above): a company
   calendar (hours per weekday + holidays/shutdowns), each work center uses it unless its own weekly hours or specific
@@ -754,4 +765,5 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | Build to stock: over-run pieces go into stock automatically; finished pieces are valued at the job's actual cost per good piece. |
 | 2026-12-11 | Record screens (owner request): header information on top, then a grid of line items edited in place, with an add-line row where adding lines makes sense. Done before the pricing worksheet so new screens use it from the start; purchase orders first, for the owner to try. Cells save when you leave them (no Save button). |
 | 2026-12-11 | Quotes (owner): part master holds defaults; routing, outside services and materials are copied onto a quote line and edited there; materials copied at all levels; jobs from a won quote take the quote's materials; quote screen: collapsible sections, clear line boundaries, charges styled like the other sections. Customers get several locations (ship-to addresses); each contact belongs to a location; a quote's contact fills in its address, editable on the quote. Order: screen cleanup → locations/contact → quote materials → worksheet → outside-service POs. |
+| 2026-12-11 | Quote lines keep their own editable routing/outside/materials copy; the part master changes only through "Update part master from this quote" (a draft revision) after winning. Product class is a company list on parts, replacing Material in the part header. Quote sections: Quantities & pricing → Routing (with outside services) → Miscellaneous charges; part master: revisions above routing. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

@@ -27,7 +27,7 @@ export function LineCharges({
   if (!editable && charges.length === 0) return null;
   const summary = charges.length === 0 ? "none · a flat amount each, whatever the quantity" : `${charges.length} · ${formatMoney(total)}`;
   return (
-    <GridSection title="Charges" summary={summary} testId="line-charges">
+    <GridSection title="Miscellaneous charges" summary={summary} testId="line-charges">
       <LineGrid columns={COLUMNS}>
         {charges.map((c) => (
           <EditableRow

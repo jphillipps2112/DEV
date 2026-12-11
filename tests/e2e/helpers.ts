@@ -120,7 +120,7 @@ export async function setQuoteLineCosts(line: Locator, { material, markup }: { m
 
 export async function addQuoteStep(line: Locator, workCenter: string, setup = "", run = "", description = "") {
   const add = line.getByTestId("add-step");
-  await add.getByLabel("Work center").selectOption({ label: workCenter });
+  await add.getByLabel("Work center", { exact: true }).selectOption({ label: workCenter });
   if (description) await add.getByLabel("Step description").fill(description);
   if (setup) await add.getByLabel("Setup hours").fill(setup);
   if (run) await add.getByLabel("Run min/pc").fill(run);
@@ -131,12 +131,14 @@ export async function addQuoteStep(line: Locator, workCenter: string, setup = ""
 }
 
 export async function addQuoteService(line: Locator, s: { service: string; vendor?: string; perPiece?: string; lot?: string }) {
-  const add = line.getByTestId("add-service");
-  await add.getByLabel("Service").fill(s.service);
+  // Outside services are added on the routing grid's add row, as "Outside service".
+  const add = line.getByTestId("add-step");
+  await add.getByLabel("Outside service").check();
+  await add.getByLabel("Service", { exact: true }).fill(s.service);
   if (s.vendor) await add.getByLabel("Vendor").fill(s.vendor);
-  if (s.perPiece) await add.getByLabel("Cost per piece ($)").fill(s.perPiece);
+  if (s.perPiece) await add.getByLabel("Cost/pc ($)").fill(s.perPiece);
   if (s.lot) await add.getByLabel("Lot charge ($)").fill(s.lot);
-  await add.getByRole("button", { name: "Add service" }).click();
+  await add.getByRole("button", { name: "Add step" }).click();
   // The service's name sits in an editable box, so match the box's value.
   await expect(line.getByTestId("outside-row").filter({ has: line.page().locator(`input[value="${s.service}"]`) })).toHaveCount(1);
 }
