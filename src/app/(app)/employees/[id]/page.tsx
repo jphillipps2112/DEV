@@ -1,0 +1,40 @@
+import Link from "next/link";
+import { requireAuth } from "@/server/auth/current";
+import { getEmployee, linkableLogins } from "@/server/services/employees";
+import { listWorkCenters } from "@/server/services/work-centers";
+import { UserFacingError } from "@/server/services/errors";
+import { NoAccess, PageHeader } from "@/components/ui";
+import { EmployeeForm } from "../employee-form";
+import { updateEmployeeAction } from "../actions";
+
+export const metadata = { title: "Edit employee — WorkingMan ERP" };
+
+export default async function EditEmployeePage({ params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAuth();
+  if (auth.role !== "ADMIN") return <NoAccess />;
+  const { id } = await params;
+  let e;
+  try {
+    e = await getEmployee(auth, id);
+  } catch (err) {
+    if (err instanceof UserFacingError) return <p>Employee not found.</p>;
+    throw err;
+  }
+  const [logins, wcs] = await Promise.all([linkableLogins(auth, id), listWorkCenters(auth, { includeInactive: true })]);
+  // Show inactive work centers only if this employee is already allowed on them.
+  const allowed = new Set(e.workCenters.map((w) => w.id));
+  const choices = wcs.filter((w) => w.active || allowed.has(w.id));
+  return (
+    <div className="max-w-3xl space-y-5">
+      <Link href="/employees" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Employees</Link>
+      <PageHeader title={`Edit ${e.name}`} />
+      <EmployeeForm
+        action={updateEmployeeAction.bind(null, id)}
+        values={{ ...e, workCenterIds: [...allowed] }}
+        logins={logins}
+        workCenters={choices.map((w) => ({ id: w.id, name: w.active ? w.name : `${w.name} (inactive)`, group: w.groupName }))}
+        submitLabel="Save changes"
+      />
+    </div>
+  );
+}

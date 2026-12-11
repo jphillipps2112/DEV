@@ -93,7 +93,12 @@ export async function removeMember(ctx: Ctx, membershipId: string) {
   if (m.role === "ADMIN" && (await adminCount(ctx.companyId)) <= 1) {
     throw new UserFacingError("Your company needs at least one Admin.");
   }
-  await tenantDb(ctx.companyId).membership.delete({ where: { id: m.id } });
+  const t = tenantDb(ctx.companyId);
+  // Their employee record (if any) stays; it just loses its login.
+  await t.$transaction(async (tx) => {
+    await tx.employee.updateMany({ where: { companyId: ctx.companyId, membershipId: m.id }, data: { membershipId: null } });
+    await tx.membership.delete({ where: { id: m.id, companyId: ctx.companyId } });
+  });
   // Sign the removed person out of this company.
   await db.session.deleteMany({ where: { userId: m.userId, companyId: ctx.companyId } });
 }

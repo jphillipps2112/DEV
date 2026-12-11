@@ -8,6 +8,7 @@ import {
   createWorkCenter, setWorkCenterActive, updateWorkCenter, workCenterSchema,
 } from "@/server/services/work-centers";
 import { UserFacingError } from "@/server/services/errors";
+import { createWorkCenterGroup, deleteWorkCenterGroup, groupSchema, updateWorkCenterGroup } from "@/server/services/employees";
 import { fieldErrors } from "@/server/services/validation";
 import type { FormState } from "@/components/form";
 
@@ -46,5 +47,33 @@ export async function updateWorkCenterAction(id: string, _p: FormState, fd: Form
 export async function setWorkCenterActiveAction(id: string, active: boolean) {
   const auth = await requireAuth();
   await setWorkCenterActive(auth, id, active);
+  revalidatePath("/work-centers");
+}
+
+export async function createGroupAction(_p: FormState, fd: FormData): Promise<FormState> {
+  const auth = await requireAuth();
+  const input = Object.fromEntries(fd) as Record<string, string>;
+  const parsed = groupSchema.safeParse(input);
+  if (!parsed.success) return { fields: fieldErrors(parsed.error) };
+  const failed = await save(() => createWorkCenterGroup(auth, input as never));
+  if (failed) return failed;
+  revalidatePath("/work-centers");
+  return { ok: `${parsed.data.name} added.` };
+}
+
+export async function renameGroupAction(id: string, _p: FormState, fd: FormData): Promise<FormState> {
+  const auth = await requireAuth();
+  const input = Object.fromEntries(fd) as Record<string, string>;
+  const parsed = groupSchema.safeParse(input);
+  if (!parsed.success) return { fields: fieldErrors(parsed.error) };
+  const failed = await save(() => updateWorkCenterGroup(auth, id, input as never));
+  if (failed) return failed;
+  revalidatePath("/work-centers");
+  return { ok: "Saved." };
+}
+
+export async function deleteGroupAction(id: string) {
+  const auth = await requireAuth();
+  await deleteWorkCenterGroup(auth, id);
   revalidatePath("/work-centers");
 }
