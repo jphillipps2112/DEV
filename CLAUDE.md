@@ -562,6 +562,15 @@ Online customers, invoices and items later.
   (all four fields edited in place; add row), **quantities & pricing** (price override typed in the row; add row) and
   charges. The last row adds a part (copy routing ticked by default), a quick line, or links to "New part". Browser-test
   helpers for quotes in `tests/e2e/helpers.ts` (`addPartToQuote`, `addQuoteStep`, …). Number boxes keep their width. 270 logic + 51 browser tests.
+  **Jobs** (branch `record-grid-jobs`): header card with the job number, status, part, buttons, then who it's for, quantity
+  (order + stock), material, price, the sales order box, and due date, customer PO, extra for stock and traveler notes
+  saving as you leave them. **Routing grid**: steps not yet done are edited in place (description, setup hours, run
+  minutes; outside steps: vendor, service, cost per piece, lot charge; costs shown to Admin + Office only); progress,
+  Undo, Move to… and Remove stay on the row; the last row adds an in-house step or outside service (back to in-house
+  after each). **Materials grid**: quantity per piece and unit cost edited in place (`updateJobMaterial`, already built);
+  issue/return and "Buy for this job" stay on the row; the last row adds a part or something typed in. New service
+  `updateJobOperation` (only the fields sent; only fields of the step's kind; done steps refused). Browser tests find grid
+  add rows with `formWith` like forms (`data-add-row`). 271 logic + 51 browser tests.
 - **Work center and estimating plan (owner 2026-12-11, "go with your recommendations on all four")**, in this order,
   each to the test site when done: (1) alternates per machine (done, above); (2) **availability calendar** (done, above): a company
   calendar (hours per weekday + holidays/shutdowns), each work center uses it unless its own weekly hours or specific
@@ -598,7 +607,7 @@ Online customers, invoices and items later.
 - Not yet: overtime is not decided automatically (entries use the first pay class, Regular; Admin/Office correct
   it); no clock-in/out for the whole shift (time is per job step); Shop Floor can't receive POs; POs can't be
   voided after receiving; outside-service vendors are still text, not suppliers;
-  editing a job material in place (service exists, screen is remove + re-add); quotes still copy
+  quotes still copy
   only the part's own top-level routing (sub-assembly labor is added by hand on the quote).
 - Shipping gaps to revisit: company address/logo on the packing slip (same company
   settings page as quotes); shipping can't be done by Shop Floor users; no shipping labels

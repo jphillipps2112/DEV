@@ -252,7 +252,7 @@ export function AddRow({
   const err = state?.fields ? Object.values(state.fields)[0] : state?.error;
   return (
     <FormIdContext.Provider value={id}>
-      <tbody ref={bodyRef} data-testid={testId} className="border-t-2 border-dashed border-slate-300 bg-safety/5" key={round}>
+      <tbody ref={bodyRef} data-testid={testId} data-add-row className="border-t-2 border-dashed border-slate-300 bg-safety/5" key={round}>
         <tr className="align-top">
           {cells(id)}
           <td className="px-2 py-1.5 text-right">

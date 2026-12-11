@@ -100,7 +100,7 @@ test("assembly jobs: main job with sub-jobs, or one job for everything", async (
 
   // Add a typed-in material, then remove it
   const m = formWith(page, "Add material");
-  await m.getByLabel("Type it in").check();
+  await m.getByLabel("Part", { exact: true }).selectOption({ label: "Something else (type it in)" });
   await m.getByLabel("Material", { exact: true }).fill("Loctite 242");
   await m.getByLabel("Qty per piece").fill("0.01");
   await m.getByLabel("Unit", { exact: true }).fill("bottle");
@@ -108,6 +108,11 @@ test("assembly jobs: main job with sub-jobs, or one job for everything", async (
   await m.getByRole("button", { name: "Add material" }).click();
   await expect(visible(page, "job-material-row")).toHaveCount(2);
   await expect(visible(page, "job-material-row").nth(1)).toContainText("0.1 bottle");
+  // Change it in the grid: 0.02 per piece → 0.2 for the job
+  const loc = visible(page, "job-material-row").nth(1);
+  await loc.getByLabel("Quantity per piece (bottle)").fill("0.02");
+  await loc.getByLabel("Quantity per piece (bottle)").press("Enter");
+  await expect(loc).toContainText("0.2 bottle");
   await visible(page, "job-material-row").nth(1).getByRole("button", { name: "Remove" }).click();
   await expect(visible(page, "job-material-row")).toHaveCount(1);
 

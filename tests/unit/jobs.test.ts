@@ -9,7 +9,7 @@ import {
 } from "@/server/services/quotes";
 import {
   addJobOperation, cancelJob, createJob, getJob, isLate, jobsForQuote, listJobs,
-  removeJobOperation, reopenJob, updateJobDetails,
+  removeJobOperation, reopenJob, updateJobDetails, updateJobOperation,
 } from "@/server/services/jobs";
 import { ForbiddenError } from "@/server/auth/permissions";
 import { UserFacingError } from "@/server/services/errors";
@@ -124,6 +124,25 @@ describe("jobs without a quote, and changes", () => {
       .rejects.toThrow(UserFacingError);
   });
 
+  it("edits steps in place (the routing grid): only the fields sent, only fields of that kind, not done steps", async () => {
+    const s = await wonQuote();
+    const [job] = await createJobsFromQuote(s.ctx, s.quote.id, { lines: [{ lineId: s.line.id, quantity: "10", dueDate: "2027-01-15" }] });
+    let j = await getJob(s.ctx, job.id);
+    const [mill, , outside] = j.operations;
+    await updateJobOperation(s.ctx, mill.id, { runMinutesPerPiece: "7.25" });
+    await updateJobOperation(s.ctx, outside.id, { vendor: "Anodize Inc", outsideCostPerPiece: "2.5", outsideLotCharge: "" });
+    // Fields that don't belong to the step's kind are ignored
+    await updateJobOperation(s.ctx, mill.id, { vendor: "Nope", outsideCostPerPiece: "9" });
+    await updateJobOperation(s.ctx, outside.id, { setupHours: "4" });
+    j = await getJob(s.ctx, job.id);
+    expect(j.operations[0]).toMatchObject({ description: "Mill complete", setupHours: "1.5", runMinutesPerPiece: "7.25", vendor: null });
+    expect(j.operations[2]).toMatchObject({ description: "Anodize", vendor: "Anodize Inc", outsideCostPerPiece: "2.5", outsideLotCharge: "0.00", setupHours: "0" });
+    await expect(updateJobOperation(s.ctx, outside.id, { description: "" })).rejects.toThrow("Describe the outside service.");
+    await expect(updateJobOperation(s.ctx, mill.id, { setupHours: "abc" })).rejects.toThrow();
+    await db.jobOperation.update({ where: { id: mill.id }, data: { status: "DONE" } });
+    await expect(updateJobOperation(s.ctx, mill.id, { setupHours: "2" })).rejects.toThrow("undo it first");
+  });
+
   it("started steps can't be removed", async () => {
     const s = await wonQuote();
     const [job] = await createJobsFromQuote(s.ctx, s.quote.id, { lines: [{ lineId: s.line.id, quantity: "10", dueDate: "2027-01-15" }] });
@@ -206,6 +225,7 @@ describe("job data isolation", () => {
     await expect(cancelJob(a.ctx, jobB.id)).rejects.toThrow(UserFacingError);
     await expect(addJobOperation(a.ctx, jobB.id, { kind: "OUTSIDE", description: "X", setupHours: "", runMinutesPerPiece: "" })).rejects.toThrow(UserFacingError);
     await expect(removeJobOperation(a.ctx, jb.operations[0].id)).rejects.toThrow(UserFacingError);
+    await expect(updateJobOperation(a.ctx, jb.operations[0].id, { description: "Mine now" })).rejects.toThrow(UserFacingError);
     await expect(createJobsFromQuote(a.ctx, b.quote.id, { lines: [{ lineId: b.line.id, quantity: "1", dueDate: "2027-01-01" }] })).rejects.toThrow(UserFacingError);
     // A's quote can't pull in B's quote line; A's job can't use B's part or work center
     await expect(createJobsFromQuote(a.ctx, a.quote.id, { lines: [{ lineId: b.line.id, quantity: "1", dueDate: "2027-01-01" }] })).rejects.toThrow(UserFacingError);

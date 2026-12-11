@@ -88,6 +88,10 @@ export async function addJobOperationAction(jobId: string, _p: FormState, fd: Fo
   return change(jobId, (a) => jobs.addJobOperation(a, jobId, form(fd)), "Step added.");
 }
 
+export async function updateJobOperationAction(jobId: string, opId: string, _p: FormState, fd: FormData) {
+  return change(jobId, (a) => jobs.updateJobOperation(a, opId, form(fd)), "Saved.");
+}
+
 export async function moveJobOperationAction(jobId: string, opId: string, _p: FormState, fd: FormData) {
   return change(jobId, (a) => jobs.moveJobOperation(a, opId, String(fd.get("workCenterId") ?? "")), "Moved.");
 }
