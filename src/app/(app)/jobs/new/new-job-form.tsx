@@ -19,13 +19,13 @@ export function NewJobForm({
 }: {
   customers: { id: string; name: string }[];
   parts: JobPartOption[];
-  initial?: { customerId?: string; partId?: string };
+  initial?: { customerId?: string; partId?: string; forStock?: boolean };
 }) {
   const [state, action, pending] = useActionState(createJobAction, undefined);
   const [customerId, setCustomerId] = useState(initial.customerId ?? "");
   const [mode, setMode] = useState<Mode>("part");
   const [partId, setPartId] = useState(initial.partId ?? "");
-  const [purpose, setPurpose] = useState<Purpose>("order");
+  const [purpose, setPurpose] = useState<Purpose>(initial.forStock ? "stock" : "order");
   const [quantity, setQuantity] = useState("");
   const [stock, setStock] = useState("");
   const [hint, setHint] = useState("");

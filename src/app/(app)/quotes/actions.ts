@@ -39,13 +39,17 @@ export async function createQuoteAction(_p: FormState, fd: FormData): Promise<Fo
   const auth = await requireAuth();
   const customerId = String(fd.get("customerId") ?? "");
   if (!customerId) return { fields: { customerId: "Choose a customer." } };
+  const partId = String(fd.get("partId") ?? "");
   let id: string;
   try {
+    if (partId) await quotes.assertQuotablePart(auth, partId, customerId);
     id = (await quotes.createQuote(auth, customerId)).id;
   } catch (e) {
     if (e instanceof UserFacingError || e instanceof ForbiddenError) return { error: e.message };
     throw e;
   }
+  // Started from a part's "Create quote": the part (checked above) is the first line.
+  if (partId) await quotes.addLine(auth, id, partId, { copyStructure: true });
   revalidatePath("/quotes");
   redirect(`/quotes/${id}`);
 }

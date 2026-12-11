@@ -10,6 +10,7 @@ import { UserFacingError } from "@/server/services/errors";
 import { NoAccess, PageHeader } from "@/components/ui";
 import { RecordSection } from "@/components/record-card";
 import { NewSalesOrderForm } from "../so-forms";
+import { customersFor, startingPart, StartingPartNote } from "../../parts/starting-part";
 import { ConvertQuoteForm } from "../../quotes/[id]/convert-form";
 import { QuoteStatusBadge } from "../../quotes/status-badge";
 
@@ -25,13 +26,29 @@ const fmt = (d: Date | null) => (d ? d.toLocaleDateString("en-US", { timeZone: "
 export default async function NewSalesOrderPage({
   searchParams,
 }: {
-  searchParams: Promise<{ customer?: string; q?: string; quote?: string }>;
+  searchParams: Promise<{ customer?: string; q?: string; quote?: string; part?: string }>;
 }) {
   const auth = await requireAuth();
   if (!hasRole(auth, "ADMIN", "OFFICE")) return <NoAccess />;
-  const { customer, q = "", quote: quoteId } = await searchParams;
+  const { customer, q = "", quote: quoteId, part: partId } = await searchParams;
 
   if (quoteId) return <FromQuote auth={auth} quoteId={quoteId} />;
+  const part = await startingPart(auth, partId);
+  if (part) {
+    // Started from a part's "Create sales order": a blank order for the part's customer (or a chosen one), the part
+    // picked in the order's add-line row on the next page.
+    const customers = customersFor(await listCustomers(auth), part);
+    return (
+      <div className="space-y-6">
+        <Link href={`/parts/${part.id}`} className={`text-sm ${link}`}>← Back to the part</Link>
+        <PageHeader title="New sales order" />
+        <StartingPartNote part={part} what="will be ready to add on the next page: type the quantity and price." />
+        <div className="max-w-xl">
+          <NewSalesOrderForm customers={customers.map((c) => ({ value: c.id, label: c.name }))} customerId={part.customerId ?? customer} partId={part.id} />
+        </div>
+      </div>
+    );
+  }
 
   const [customers, quotes] = await Promise.all([listCustomers(auth), quotesToOrder(auth, { q, customerId: customer })]);
   return (

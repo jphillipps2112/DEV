@@ -18,6 +18,7 @@ import { Badge, NoAccess, PageHeader } from "@/components/ui";
 import { PartForm, RevisionForm } from "../part-form";
 import { activateRevisionAction, createRevisionAction, setPartActiveAction, updatePartAction } from "../actions";
 import { MakeActiveButton } from "./revision-controls";
+import { PartCreateButtons } from "./part-create-buttons";
 import { REVISION_STATUS_LABELS } from "@/server/services/revision-rules";
 
 export const metadata = { title: "Part — WorkingMan ERP" };
@@ -163,6 +164,7 @@ export default async function PartPage({
             </>
           )}
         </p>
+        <PartCreateButtons part={part} />
         {looksBought && (
           <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="looks-bought">
             This part is set as <strong>Manufactured</strong> but has no routing or bill of materials of its own. If it is bought in

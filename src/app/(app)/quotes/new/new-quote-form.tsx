@@ -8,14 +8,17 @@ import { createQuoteAction } from "../actions";
 export function NewQuoteForm({
   customers,
   defaultCustomer,
+  partId,
 }: {
   customers: { value: string; label: string }[];
   defaultCustomer?: string;
+  partId?: string;
 }) {
   const [state, action, pending] = useActionState(createQuoteAction, undefined);
   return (
     <form action={action} className="space-y-4 rounded-lg border border-slate-200 bg-white p-5">
       <FormError message={state?.error} />
+      {partId && <input type="hidden" name="partId" value={partId} />}
       <SelectField
         label="Customer"
         name="customerId"

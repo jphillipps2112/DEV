@@ -41,7 +41,9 @@ export async function createSalesOrderAction(_p: FormState, fd: FormData): Promi
   });
   if (failed) return failed;
   revalidatePath("/sales-orders");
-  redirect(`/sales-orders/${id}`);
+  // From a part's "Create sales order": the part is picked in the add-line row.
+  const partId = String(fd.get("partId") ?? "");
+  redirect(partId ? `/sales-orders/${id}?part=${encodeURIComponent(partId)}` : `/sales-orders/${id}`);
 }
 
 export async function updateSalesOrderAction(id: string, _p: FormState, fd: FormData): Promise<FormState> {
