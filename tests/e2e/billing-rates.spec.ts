@@ -16,10 +16,11 @@ test("billing rates: names, a price per work center, a quote at Rush and one lin
 
   // Price Rush on the Mill only; Deburr charges its Standard price for Rush
   await page.getByTestId("billing-grid-row").filter({ hasText: "Mill" }).getByRole("link", { name: "Mill" }).click();
-  const wc = formWith(page, "Save changes");
-  await wc.getByTestId("wc-billing-rates").getByLabel("Rush").fill("140");
-  await wc.getByRole("button", { name: "Save changes" }).click();
-  await expect(page).toHaveURL(/\/work-centers$/);
+  // The work center's Billing rates grid: type the Rush price in place
+  const rush = page.getByTestId("wc-billing-rates").getByLabel("Rush price ($/h)");
+  await rush.fill("140");
+  await rush.press("Enter");
+  await expect(page.getByTestId("wc-rate-row").filter({ has: rush }).getByRole("status")).toHaveText("Saved.");
   await goMenu(page, "Setup", "Billing rates");
   await expect(page.getByTestId("billing-grid-row").filter({ hasText: "Mill" })).toContainText("$140.00");
   await expect(page.getByTestId("billing-grid-row").filter({ hasText: "Deburr" })).toContainText("same");

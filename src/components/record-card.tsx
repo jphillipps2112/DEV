@@ -12,15 +12,24 @@ export function RecordHeaderCard({ children }: { children: ReactNode }) {
   );
 }
 
-/** A section under the header card (lines, routing, contacts…): the same heading everywhere, with optional tools on the right. */
-export function RecordSection({ title, tools, children, testId }: { title: string; tools?: ReactNode; children: ReactNode; testId?: string }) {
+/**
+ * A section under the header card (lines, routing, contacts…): the same heading everywhere, with optional tools on the
+ * right. `card` puts the content in a white box, for sections that hold a form rather than a grid; `hint` is a line
+ * under the heading.
+ */
+export function RecordSection({
+  title, tools, children, testId, card = false, hint,
+}: { title: string; tools?: ReactNode; children: ReactNode; testId?: string; card?: boolean; hint?: ReactNode }) {
   return (
     <section className="space-y-2" data-testid={testId}>
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <h2 className="text-lg font-semibold">{title}</h2>
+        <div>
+          <h2 className="text-lg font-semibold">{title}</h2>
+          {hint && <p className="text-sm text-steel">{hint}</p>}
+        </div>
         {tools}
       </div>
-      {children}
+      {card ? <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-5 shadow-sm">{children}</div> : children}
     </section>
   );
 }

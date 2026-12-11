@@ -9,6 +9,7 @@ import { listBillingRates, workCenterRates } from "@/server/services/billing-rat
 import { formatMoney } from "@/lib/money";
 import { Badge, NoAccess, PageHeader } from "@/components/ui";
 import { WorkCenterForm } from "./work-center-form";
+import { RecordSection } from "@/components/record-card";
 import { createWorkCenterAction, setWorkCenterActiveAction } from "./actions";
 
 export const metadata = { title: "Work centers — WorkingMan ERP" };
@@ -75,10 +76,9 @@ export default async function WorkCentersPage() {
         />
       )}
       {isAdmin && (
-        <section className="max-w-md space-y-3">
-          <h2 className="text-lg font-semibold">Add a work center</h2>
-          <WorkCenterForm action={createWorkCenterAction} others={centers.filter((w) => w.active)} standardName={standardName} rates={newRates} submitLabel="Add work center" />
-        </section>
+        <RecordSection title="Add a work center" card>
+          <WorkCenterForm adding action={createWorkCenterAction} others={centers.filter((w) => w.active)} standardName={standardName} rates={newRates} submitLabel="Add work center" />
+        </RecordSection>
       )}
     </div>
   );

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { RecordSection } from "@/components/record-card";
 import { requireAuth } from "@/server/auth/current";
 import { getLaborBurden, listRateClasses } from "@/server/services/employees";
 import { NoAccess, PageHeader } from "@/components/ui";
@@ -15,8 +16,7 @@ export default async function PayPage() {
       <Link href="/employees" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Employees</Link>
       <PageHeader title="Pay classes and burden" />
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Pay classes</h2>
+      <RecordSection title="Pay classes">
         <p className="text-sm text-slate-600">
           Each class multiplies an employee&apos;s base pay rate: someone on $20/h earns $30/h on Overtime ×1.5. Time
           recorded on jobs will carry a class.
@@ -29,16 +29,15 @@ export default async function PayPage() {
           </table>
         </div>
         <AddRateClassForm />
-      </section>
+      </RecordSection>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Labor burden</h2>
+      <RecordSection title="Labor burden" card>
         <p className="text-sm text-slate-600">
           What each hour of labor costs on top of wages: payroll taxes, workers&apos; comp, insurance, benefits. Often
           25–40%. Actual job cost will count wages × (1 + burden).
         </p>
         <BurdenForm value={burden} />
-      </section>
+      </RecordSection>
     </div>
   );
 }

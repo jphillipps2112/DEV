@@ -67,6 +67,34 @@ export async function updateCompanySettings(ctx: Ctx, input: z.input<typeof comp
   await db.company.update({ where: { id: ctx.companyId }, data });
 }
 
+const detailsSchema = companySettingsSchema.pick({
+  name: true, addressLine1: true, addressLine2: true, city: true, state: true, postalCode: true, country: true,
+  phone: true, email: true, website: true,
+});
+const preferencesSchema = companySettingsSchema.pick({ timeZone: true, showWorkingManFooter: true });
+const pricingDefaultsSchema = companySettingsSchema.pick({
+  defaultPricingMethod: true, defaultMarkupInHouse: true, defaultMarkupLabor: true, defaultMarkupBurden: true,
+  defaultMarkupMachine: true, defaultMarkupMaterial: true, defaultMarkupOutside: true,
+});
+
+/** The header of Company settings: name, address and contact details (the letterhead). */
+export async function updateCompanyDetails(ctx: Ctx, input: z.input<typeof detailsSchema>) {
+  requireRole(ctx, "ADMIN");
+  await db.company.update({ where: { id: ctx.companyId }, data: detailsSchema.parse(input) });
+}
+
+/** Time zone and the WorkingMan Shop footer. */
+export async function updateShopPreferences(ctx: Ctx, input: z.input<typeof preferencesSchema>) {
+  requireRole(ctx, "ADMIN");
+  await db.company.update({ where: { id: ctx.companyId }, data: preferencesSchema.parse(input) });
+}
+
+/** The pricing method and markups new quote lines start with. */
+export async function updatePricingDefaults(ctx: Ctx, input: z.input<typeof pricingDefaultsSchema>) {
+  requireRole(ctx, "ADMIN");
+  await db.company.update({ where: { id: ctx.companyId }, data: pricingDefaultsSchema.parse(input) });
+}
+
 /** Checks the file really is the picture type it claims (by its first bytes). */
 export function sniffImageType(bytes: Uint8Array): LogoType | null {
   const starts = (...b: number[]) => b.every((v, i) => bytes[i] === v);

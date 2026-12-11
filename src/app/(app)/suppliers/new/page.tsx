@@ -16,6 +16,7 @@ export default async function NewSupplierPage({ searchParams }: { searchParams: 
       <PageHeader title="New supplier" />
       {toPo && <p className="text-slate-600">After saving you’ll go straight back to the new purchase order.</p>}
       <SupplierForm
+        adding
         action={createSupplierAction.bind(null, toPo ? "po" : undefined)}
         submitLabel={toPo ? "Create supplier and start PO" : "Create supplier"}
       />

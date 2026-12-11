@@ -1,4 +1,5 @@
 import { requireAuth } from "@/server/auth/current";
+import { RecordSection } from "@/components/record-card";
 import { DataTable } from "@/components/data-table";
 import { ROLE_LABELS } from "@/server/auth/permissions";
 import { listMembers } from "@/server/services/members";
@@ -32,13 +33,12 @@ export default async function UsersPage() {
           },
         }))}
       />
-      <section className="max-w-md space-y-3">
-        <h2 className="text-lg font-semibold">Add a user</h2>
+      <RecordSection title="Add a user" card>
         <p className="text-sm text-slate-600">
           Choose a starting password and share it with them. Email invitations will come later.
         </p>
         <AddMemberForm />
-      </section>
+      </RecordSection>
     </div>
   );
 }

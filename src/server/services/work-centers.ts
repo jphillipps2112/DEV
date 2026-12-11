@@ -208,3 +208,29 @@ export async function setWorkCenterActive(ctx: Ctx, id: string, active: boolean)
   await getWorkCenter(ctx, id);
   await tenantDb(ctx.companyId).workCenter.update({ where: { id }, data: { active } });
 }
+
+/** One billing rate's price on this work center ("" = charge the Standard price). */
+export async function setWorkCenterRate(ctx: Ctx, workCenterId: string, billingRateId: string, rate: string) {
+  requireRole(ctx, "ADMIN");
+  await getWorkCenter(ctx, workCenterId);
+  const rates = await parseWorkCenterRates(ctx, { [billingRateId]: rate });
+  await tenantDb(ctx.companyId).$transaction((tx) => saveWorkCenterRates(tx, ctx.companyId, workCenterId, rates));
+}
+
+/** Lets this work center's work move to another machine (one direction). */
+export async function addWorkCenterAlternate(ctx: Ctx, workCenterId: string, alternateId: string) {
+  requireRole(ctx, "ADMIN");
+  await getWorkCenter(ctx, workCenterId);
+  if (!alternateId) throw new UserFacingError("Choose a machine.");
+  const [checked] = (await checkAlternates(ctx, workCenterId, [alternateId])) ?? [];
+  await tenantDb(ctx.companyId).workCenterAlternate.createMany({
+    data: [{ companyId: ctx.companyId, workCenterId, alternateId: checked }],
+    skipDuplicates: true,
+  });
+}
+
+export async function removeWorkCenterAlternate(ctx: Ctx, workCenterId: string, alternateId: string) {
+  requireRole(ctx, "ADMIN");
+  await getWorkCenter(ctx, workCenterId);
+  await tenantDb(ctx.companyId).workCenterAlternate.deleteMany({ where: { workCenterId, alternateId } });
+}

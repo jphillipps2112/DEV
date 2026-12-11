@@ -11,6 +11,7 @@ import { UserFacingError } from "@/server/services/errors";
 import { formatMoney } from "@/lib/money";
 import { Badge, NoAccess, PageHeader } from "@/components/ui";
 import { SupplierForm } from "../supplier-form";
+import { SupplierContactsGrid } from "./contacts";
 import { setSupplierActiveAction, updateSupplierAction } from "../actions";
 
 export const metadata = { title: "Supplier — WorkingMan ERP" };
@@ -53,18 +54,24 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
           </div>
         }
       />
-      <div className="max-w-3xl">
+      <div>
         <SupplierForm
           action={updateSupplierAction.bind(null, id)}
           submitLabel="Save changes"
           values={{
-            name: s.name, contactName: v(s.contactName), phone: v(s.phone), email: v(s.email), website: v(s.website),
+            name: s.name, phone: v(s.phone), email: v(s.email), website: v(s.website),
             addressLine1: v(s.addressLine1), addressLine2: v(s.addressLine2), city: v(s.city), state: v(s.state),
             postalCode: v(s.postalCode), country: v(s.country), paymentTerms: s.paymentTerms, notes: v(s.notes),
           }}
         />
       </div>
       </RecordHeaderCard>
+      <RecordSection title="Contacts">
+        <SupplierContactsGrid
+          supplierId={id}
+          contacts={s.contacts.map((c) => ({ id: c.id, name: c.name, title: c.title, email: c.email, phone: c.phone, isPrimary: c.isPrimary }))}
+        />
+      </RecordSection>
       <RecordSection title="Purchase orders">
         <LineGrid columns={[{ label: "PO" }, { label: "Status" }, { label: "Due" }, { label: "Total", right: true }]} testId="supplier-pos">
           {orders.map((o) => (

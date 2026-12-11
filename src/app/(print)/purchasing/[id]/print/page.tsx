@@ -1,4 +1,5 @@
 import { requireAuth } from "@/server/auth/current";
+import { attentionOf } from "@/server/services/suppliers";
 import { hasRole } from "@/server/auth/permissions";
 import { getPurchaseOrder } from "@/server/services/purchasing";
 import { PAYMENT_TERMS_LABELS } from "@/server/services/customers";
@@ -44,7 +45,7 @@ export default async function PrintPoPage({ params }: { params: Promise<{ id: st
       <section>
         <p className="font-semibold uppercase text-slate-500">Supplier</p>
         <p className="font-semibold">{s.name}</p>
-        {s.contactName && <p>Attn: {s.contactName}</p>}
+        {attentionOf(s) && <p data-testid="print-attn">Attn: {attentionOf(s)}</p>}
         {address.map((l) => <p key={l}>{l}</p>)}
         <p className="mt-2">Payment terms: {PAYMENT_TERMS_LABELS[s.paymentTerms]}</p>
       </section>

@@ -1,4 +1,5 @@
 import { requireAuth } from "@/server/auth/current";
+import { RecordSection } from "@/components/record-card";
 import { hasRole } from "@/server/auth/permissions";
 import { availability, getShopCalendar } from "@/server/services/calendar";
 import { todayIn } from "@/lib/dates";
@@ -23,22 +24,19 @@ export default async function ShopCalendarPage() {
         different weekly hours or dates. Scheduling will use these hours.
       </p>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Usual week</h2>
+      <RecordSection title="Usual week" card>
         <p className="text-sm text-slate-600" data-testid="weekly-total">{cal.weeklyHours} hours a week.</p>
         <WeekForm action={setShopWeekAction} week={cal.week} submitLabel="Save weekly hours" readOnly={!isAdmin} />
-      </section>
+      </RecordSection>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Holidays and special days</h2>
+      <RecordSection title="Holidays and special days" card>
         <DayChangeList days={cal.days} remove={isAdmin ? (id) => removeShopDayAction.bind(null, id) : undefined} empty="None coming up." />
         {isAdmin && <DayChangeForm action={setShopDaysAction} submitLabel="Add to the calendar" notePlaceholder="e.g. Thanksgiving" />}
-      </section>
+      </RecordSection>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Next 14 days</h2>
+      <RecordSection title="Next 14 days">
         <AvailabilityPreview days={next} />
-      </section>
+      </RecordSection>
     </div>
   );
 }

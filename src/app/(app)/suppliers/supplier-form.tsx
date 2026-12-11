@@ -18,11 +18,13 @@ const TERMS = [
 ];
 
 export function SupplierForm({
-  action, values = {}, submitLabel,
+  action, values = {}, submitLabel, adding = false,
 }: {
   action: (prev: FormState, fd: FormData) => Promise<FormState>;
   values?: SupplierValues;
   submitLabel: string;
+  /** Adding a supplier: ask for a first contact (later people are kept in the contacts grid). */
+  adding?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, undefined);
   const err = (k: string) => state?.fields?.[k];
@@ -35,7 +37,7 @@ export function SupplierForm({
       <FormSuccess message={state?.ok} />
       <div className="grid gap-4 sm:grid-cols-2">
         {f("Supplier name", "name")}
-        {f("Contact", "contactName")}
+        {adding && f("Contact", "contactName")}
         {f("Phone", "phone")}
         {f("Email", "email", { type: "email" })}
         {f("Website", "website")}
