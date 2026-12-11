@@ -46,3 +46,6 @@ export async function updateBomLineAction(partId: string, lineId: string, _p: Fo
 export async function removeBomLineAction(partId: string, lineId: string, _p: FormState, _fd: FormData) {
   return change(partId, (a) => bom.removeBomLine(a, lineId));
 }
+export async function switchBomLineAction(partId: string, lineId: string, _p: FormState, _fd: FormData) {
+  return change(partId, (a) => bom.switchBomLineToActive(a, lineId), "Switched to the active revision.");
+}

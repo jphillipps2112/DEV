@@ -6,6 +6,7 @@ import type { AuthContext } from "../auth/sessions";
 import { UserFacingError } from "./errors";
 import { decimalField, optionalText } from "./validation";
 import { explode, wouldCreateLoop, type BomPart } from "./bom-math";
+import { readOnlyProblem, revisionProblem } from "./revision-rules";
 
 /**
  * Standard routing (steps) and bill of materials (components) of manufactured parts.
@@ -28,6 +29,7 @@ const partSelect = {
   unitCost: true,
   active: true,
   customerId: true,
+  revisionStatus: true,
 } as const;
 
 async function getManufacturedPart(ctx: Ctx, partId: string) {
@@ -37,6 +39,14 @@ async function getManufacturedPart(ctx: Ctx, partId: string) {
   if (part.type !== "MANUFACTURED") {
     throw new UserFacingError("Only manufactured parts have a routing and bill of materials.");
   }
+  return part;
+}
+
+/** Routing and BOM changes: the part must exist and not be an inactive (read-only) revision. */
+async function editablePart(ctx: Ctx, partId: string) {
+  const part = await getManufacturedPart(ctx, partId);
+  const problem = readOnlyProblem(part);
+  if (problem) throw new UserFacingError(problem);
   return part;
 }
 
@@ -77,7 +87,7 @@ export const partOperationSchema = z
 
 export async function addPartOperation(ctx: Ctx, partId: string, input: z.input<typeof partOperationSchema>) {
   const data = partOperationSchema.parse(input);
-  await getManufacturedPart(ctx, partId);
+  await editablePart(ctx, partId);
   const db = tenantDb(ctx.companyId);
   if (data.workCenterId) {
     const wc = await db.workCenter.findFirst({ where: { id: data.workCenterId } });
@@ -95,6 +105,7 @@ export async function removePartOperation(ctx: Ctx, operationId: string) {
   const db = tenantDb(ctx.companyId);
   const op = await db.partOperation.findFirst({ where: { id: operationId } });
   if (!op) throw new UserFacingError("Step not found.");
+  await editablePart(ctx, op.partId);
   await db.$transaction(async (tx) => {
     // Materials used at this step go back to "first step".
     await tx.bomLine.updateMany({ where: { companyId: ctx.companyId, operationId }, data: { operationId: null } });
@@ -109,6 +120,7 @@ export async function movePartOperation(ctx: Ctx, operationId: string, direction
   const db = tenantDb(ctx.companyId);
   const op = await db.partOperation.findFirst({ where: { id: operationId } });
   if (!op) throw new UserFacingError("Step not found.");
+  await editablePart(ctx, op.partId);
   const neighbour = await db.partOperation.findFirst({
     where: { partId: op.partId, sequence: direction === "up" ? { lt: op.sequence } : { gt: op.sequence } },
     orderBy: { sequence: direction === "up" ? "desc" : "asc" },
@@ -154,11 +166,17 @@ function isRetryableConflict(e: unknown) {
 
 export async function addBomLine(ctx: Ctx, parentPartId: string, input: z.input<typeof bomLineSchema>) {
   const data = bomLineSchema.parse(input);
-  await getManufacturedPart(ctx, parentPartId);
+  await editablePart(ctx, parentPartId);
   const db = tenantDb(ctx.companyId);
   const component = await db.part.findFirst({ where: { id: data.componentPartId } });
   if (!component) throw new UserFacingError("Component not found.");
   if (!component.active) throw new UserFacingError("That component is archived.");
+  if (component.revisionStatus !== "ACTIVE") {
+    const active = await db.part.findFirst({
+      where: { customerId: component.customerId, partNumber: { equals: component.partNumber, mode: "insensitive" }, revisionStatus: "ACTIVE" },
+    });
+    throw new UserFacingError(revisionProblem(component, active)!);
+  }
   if (component.id === parentPartId) throw new UserFacingError(LOOP);
   const operationId = await checkStep(ctx, parentPartId, data.operationId);
   try {
@@ -196,6 +214,7 @@ export async function updateBomLine(ctx: Ctx, lineId: string, input: z.input<typ
   const db = tenantDb(ctx.companyId);
   const line = await db.bomLine.findFirst({ where: { id: lineId } });
   if (!line) throw new UserFacingError("Component line not found.");
+  await editablePart(ctx, line.parentPartId);
   const operationId = await checkStep(ctx, line.parentPartId, data.operationId);
   await db.bomLine.update({ where: { id: lineId, companyId: ctx.companyId }, data: { ...data, operationId } });
   return line.parentPartId;
@@ -206,7 +225,46 @@ export async function removeBomLine(ctx: Ctx, lineId: string) {
   const db = tenantDb(ctx.companyId);
   const line = await db.bomLine.findFirst({ where: { id: lineId } });
   if (!line) throw new UserFacingError("Component line not found.");
+  await editablePart(ctx, line.parentPartId);
   await db.bomLine.delete({ where: { id: lineId, companyId: ctx.companyId } });
+  return line.parentPartId;
+}
+
+/**
+ * Points a BOM line at its component's active revision (when the component on it is a draft or an
+ * old inactive revision). Quantity, note and step stay as they were.
+ */
+export async function switchBomLineToActive(ctx: Ctx, lineId: string) {
+  requireRole(ctx, ...CAN_USE);
+  const db = tenantDb(ctx.companyId);
+  const line = await db.bomLine.findFirst({ where: { id: lineId }, include: { component: true } });
+  if (!line) throw new UserFacingError("Component line not found.");
+  await editablePart(ctx, line.parentPartId);
+  const c = line.component;
+  if (c.revisionStatus === "ACTIVE") throw new UserFacingError("That component is already the active revision.");
+  const active = await db.part.findFirst({
+    where: { customerId: c.customerId, partNumber: { equals: c.partNumber, mode: "insensitive" }, revisionStatus: "ACTIVE" },
+  });
+  if (!active) throw new UserFacingError(`${c.partNumber} has no active revision to switch to.`);
+  if (active.id === line.parentPartId) throw new UserFacingError(LOOP);
+  try {
+    await db.$transaction(
+      async (tx) => {
+        const clash = await tx.bomLine.findFirst({ where: { parentPartId: line.parentPartId, componentPartId: active.id } });
+        if (clash) throw new UserFacingError("The active revision is already on this list. Remove this line instead.");
+        const edges = await tx.bomLine.findMany({
+          where: { id: { not: line.id } },
+          select: { parentPartId: true, componentPartId: true, quantityPer: true },
+        });
+        if (wouldCreateLoop(line.parentPartId, active.id, edges)) throw new UserFacingError(LOOP);
+        await tx.bomLine.update({ where: { id: line.id, companyId: ctx.companyId }, data: { componentPartId: active.id } });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  } catch (e) {
+    if (isRetryableConflict(e)) throw new UserFacingError("Someone changed this at the same moment. Please try again.");
+    throw e;
+  }
   return line.parentPartId;
 }
 

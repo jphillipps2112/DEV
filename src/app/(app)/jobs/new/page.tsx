@@ -19,7 +19,7 @@ export default async function NewJobPage({
   const auth = await requireAuth();
   if (!hasRole(auth, "ADMIN", "OFFICE")) return <NoAccess />;
   const { customer, part } = await searchParams;
-  const [customers, parts] = await Promise.all([listCustomers(auth), listParts(auth, { type: "MANUFACTURED" })]);
+  const [customers, parts] = await Promise.all([listCustomers(auth), listParts(auth, { type: "MANUFACTURED", usableOnly: true })]);
   const assemblies = await assemblyPartIds(auth, parts.map((p) => p.id));
   return (
     <div className="max-w-xl space-y-5">

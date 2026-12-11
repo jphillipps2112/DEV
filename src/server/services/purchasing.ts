@@ -8,7 +8,7 @@ import { dateField, decimalField, optionalText } from "./validation";
 import { withNextNumber } from "./numbering";
 import { getValuation, receiveInTx, takeInTx, type Tx } from "./inventory";
 import { roundCost, roundQty } from "./inventory-math";
-import { partLabel } from "./parts";
+import { assertUsableRevision, partLabel } from "./parts";
 import { jobNumberLabel } from "./jobs";
 import { formatQty } from "@/lib/quantity";
 
@@ -209,6 +209,7 @@ export async function addPoLine(ctx: Ctx, poId: string, input: z.input<typeof po
     const part = await db.part.findFirst({ where: { id: data.partId } });
     if (!part) throw new UserFacingError("Part not found.");
     if (!part.active) throw new UserFacingError("That part is archived.");
+    await assertUsableRevision(ctx, part);
     fromPart = {
       description: `${partLabel(part)} — ${part.description}`,
       unit: part.buyUnit ?? part.stockUnit,

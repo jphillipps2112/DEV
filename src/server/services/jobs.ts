@@ -9,7 +9,7 @@ import type { AuthContext } from "../auth/sessions";
 import { UserFacingError } from "./errors";
 import { dateField, decimalField, optionalText } from "./validation";
 import { withNextNumber } from "./numbering";
-import { partFitsCustomer, partLabel } from "./parts";
+import { assertUsableRevision, partFitsCustomer, partLabel } from "./parts";
 import { costPerStockUnit } from "./bom-math";
 import { buildJobPlan, subJobQuantity, type JobPlan, type PlanMaterial, type PlanStep } from "./job-plan";
 import { createOrderRecord, discardOrderRecord, salesOrderLabel } from "./sales-order-core";
@@ -524,6 +524,7 @@ export async function createJob(ctx: Ctx, input: z.input<typeof newJobSchema>) {
     if (!part || !partFitsCustomer(part, data.customerId))
       throw new UserFacingError("Choose a manufactured part of this customer's, or a shop part.");
     if (!part.active) throw new UserFacingError("That part is archived.");
+    await assertUsableRevision(ctx, part);
     plan = await buildJobPlan(ctx, part.id, data.assemblyMode ?? "ONE_JOB");
   }
   const { partId, freeformNumber, freeformDescription, assemblyMode: _mode, ...rest } = data;
@@ -858,6 +859,7 @@ export async function addJobMaterial(ctx: Ctx, jobId: string, input: z.input<typ
     const part = await db.part.findFirst({ where: { id: data.partId } });
     if (!part) throw new UserFacingError("Part not found.");
     if (!part.active) throw new UserFacingError("That part is archived.");
+    await assertUsableRevision(ctx, part);
     const cost = part.type === "PURCHASED" ? costPerStockUnit(part) : null;
     fromPart = {
       description: `${partLabel(part)} — ${part.description}`,

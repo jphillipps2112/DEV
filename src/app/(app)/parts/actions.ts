@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAuth } from "@/server/auth/current";
 import { ForbiddenError } from "@/server/auth/permissions";
-import { createPart, createRevision, partSchema, setPartActive, updatePart, type PartInput } from "@/server/services/parts";
+import { activateRevision, createPart, createRevision, partSchema, setPartActive, updatePart, type PartInput } from "@/server/services/parts";
 import { UserFacingError } from "@/server/services/errors";
 import { fieldErrors } from "@/server/services/validation";
 import type { FormState } from "@/components/form";
@@ -63,9 +63,11 @@ export async function createRevisionAction(id: string, _p: FormState, fd: FormDa
   const auth = await requireAuth();
   const revision = String(fd.get("revision") ?? "").trim();
   if (!revision) return { fields: { revision: "Enter the new revision." } };
+  const note = String(fd.get("revisionNote") ?? "").trim();
+  if (note.length > 500) return { fields: { revisionNote: "Keep it under 500 characters." } };
   let newId: string;
   try {
-    newId = (await createRevision(auth, id, revision)).id;
+    newId = (await createRevision(auth, id, revision, note)).id;
   } catch (e) {
     const k = known(e);
     if (k) return k;
@@ -80,4 +82,21 @@ export async function setPartActiveAction(id: string, active: boolean) {
   await setPartActive(auth, id, active);
   refresh();
   revalidatePath(`/parts/${id}`);
+}
+
+/** "Make active": the old active revision becomes inactive; the result lists what to look at. */
+export async function activateRevisionAction(id: string, _p: FormState, _fd: FormData): Promise<FormState> {
+  const auth = await requireAuth();
+  let result;
+  try {
+    result = await activateRevision(auth, id);
+  } catch (e) {
+    const k = known(e);
+    if (k) return k;
+    throw e;
+  }
+  refresh();
+  revalidatePath("/parts/[id]", "page");
+  const head = result.previous ? `Now the active revision. ${result.previous.label} is inactive.` : "Now the active revision.";
+  return { ok: [head, ...result.warnings].join("\n") };
 }

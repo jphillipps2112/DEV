@@ -2,7 +2,8 @@ import Link from "next/link";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { getSalesOrder, LINE_PROGRESS_LABELS } from "@/server/services/sales-orders";
-import { listParts, partLabel } from "@/server/services/parts";
+import { listParts, newerRevisions, partLabel } from "@/server/services/parts";
+import { NewerRevisionNote } from "@/components/revision-note";
 import { PAYMENT_TERMS_LABELS } from "@/server/services/customers";
 import { assemblyPartIds } from "@/server/services/job-plan";
 import { JOB_STATUS_LABELS } from "@/server/services/jobs";
@@ -29,8 +30,9 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
     throw e;
   }
   const open = o.status === "OPEN";
+  const newer = await newerRevisions(auth, o.lines.map((l) => l.partId));
   const [parts, assemblies] = await Promise.all([
-    open ? listParts(auth, { customerId: o.customer.id, includeShopParts: true, type: "MANUFACTURED" }) : Promise.resolve([]),
+    open ? listParts(auth, { customerId: o.customer.id, includeShopParts: true, type: "MANUFACTURED", usableOnly: true }) : Promise.resolve([]),
     assemblyPartIds(auth, o.lines.flatMap((l) => (l.partId ? [l.partId] : []))),
   ]);
   const terms = Object.entries(PAYMENT_TERMS_LABELS).map(([value, label]) => ({ value, label }));
@@ -76,6 +78,7 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
                   <span className="ml-2 font-normal text-slate-600">{l.item.description}</span>
                   {l.freeform && <span className="ml-2 rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">Quick item</span>}
                 </h3>
+                <NewerRevisionNote newer={l.partId ? newer.get(l.partId) : undefined} />
                 <p className="text-sm text-slate-600" data-testid="so-line-summary">
                   {l.quantity} × {formatMoney(l.unitPrice)} = <span className="font-medium text-slate-900">{formatMoney(l.total)}</span>
                   {" · "}Need by {fmt(l.needBy)} · Promised {fmt(l.promiseDate)}

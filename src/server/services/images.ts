@@ -5,6 +5,7 @@ import { hasRole, requireRole } from "../auth/permissions";
 import type { AuthContext } from "../auth/sessions";
 import { UserFacingError } from "./errors";
 import { sniffImageType } from "./company";
+import { readOnlyProblem } from "./revision-rules";
 
 /**
  * One picture per record: customer and supplier logos, part pictures, employee photos, machine
@@ -51,6 +52,15 @@ async function checkRecord(ctx: Ctx, kind: ImageKind, recordId: string) {
   if (!found) throw new UserFacingError("Record not found.");
 }
 
+/** An inactive part revision's picture is kept as it was. */
+async function checkEditable(ctx: Ctx, kind: ImageKind, recordId: string) {
+  await checkRecord(ctx, kind, recordId);
+  if (kind !== "PART") return;
+  const part = await tenantDb(ctx.companyId).part.findFirst({ where: { id: recordId }, select: { partNumber: true, revision: true, revisionStatus: true } });
+  const problem = part && readOnlyProblem(part);
+  if (problem) throw new UserFacingError(problem);
+}
+
 /** Resizes an upload into the stored thumbnail and view (exported for tests). */
 export async function processImage(bytes: Uint8Array) {
   if (bytes.length === 0) throw new UserFacingError("Choose a picture file to upload.");
@@ -68,7 +78,7 @@ export async function processImage(bytes: Uint8Array) {
 
 export async function setRecordImage(ctx: Ctx, kind: ImageKind, recordId: string, bytes: Uint8Array) {
   requireRole(ctx, ...EDITORS[kind]);
-  await checkRecord(ctx, kind, recordId);
+  await checkEditable(ctx, kind, recordId);
   const img = await processImage(bytes);
   const data = { thumb: new Uint8Array(img.thumb), full: new Uint8Array(img.full), width: img.width, height: img.height, byName: ctx.userName };
   const db = tenantDb(ctx.companyId);
@@ -79,7 +89,7 @@ export async function setRecordImage(ctx: Ctx, kind: ImageKind, recordId: string
 
 export async function removeRecordImage(ctx: Ctx, kind: ImageKind, recordId: string) {
   requireRole(ctx, ...EDITORS[kind]);
-  await checkRecord(ctx, kind, recordId);
+  await checkEditable(ctx, kind, recordId);
   await tenantDb(ctx.companyId).recordImage.deleteMany({ where: { kind, recordId } });
 }
 
