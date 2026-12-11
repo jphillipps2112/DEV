@@ -1,3 +1,4 @@
+import { planJobStockInTx } from "./job-reserve";
 import { z } from "zod";
 import { itemOf } from "@/lib/items";
 import { formatQty } from "@/lib/quantity";
@@ -189,6 +190,8 @@ function jobView(ctx: Ctx, j: JobRow) {
       issueMethod: m.issueMethod,
       /** Taken from stock for this job so far (issued − returned), in `unit`. */
       issued: formatQty(issuedOf(m)),
+      /** Held on the shelf for this job, not yet issued ("" when none or the job is closed). */
+      reserved: m.reserved.gt(0) && ["OPEN", "IN_PROGRESS", "COMPLETE"].includes(j.status) ? formatQty(m.reserved) : "",
       /** Still to issue for the full quantity ("" when nothing is left). */
       toIssue: (() => {
         const left = m.quantityPer.mul(j.quantity).sub(issuedOf(m));
@@ -442,18 +445,23 @@ export async function createJobsWithOps(ctx: Ctx, jobs: NewJob[]) {
     (first) =>
       db.$transaction(async (tx) => {
         const created = [];
+        const planned: string[] = [];
         for (const [i, j] of jobs.entries()) {
           const number = first + i;
           const job = await tx.job.create({ data: { ...j.data, companyId: ctx.companyId, number, subNumber: 0 } });
           await write(tx, job.id, number, j.ops, j.materials);
+          planned.push(job.id);
           for (const [k, s] of (j.subs ?? []).entries()) {
             const sub = await tx.job.create({
               data: { ...s.data, companyId: ctx.companyId, number, subNumber: k + 1, parentJobId: job.id },
             });
             await write(tx, sub.id, number, s.ops, s.materials);
+            planned.push(sub.id);
           }
           created.push(job);
         }
+        // Check stock: reserve what's free, ask Purchasing for the rest and for outside services.
+        for (const id of planned) await planJobStockInTx(tx, ctx, id);
         return created;
       }),
   );
@@ -895,6 +903,7 @@ export async function addJobOperation(
       },
     });
     await syncJobStatus(tx, ctx.companyId, jobId); // a new step on a finished job reopens it
+    if (isOutside) await planJobStockInTx(tx, ctx, jobId); // the service goes to Purchasing
     return op;
   });
 }
@@ -974,6 +983,9 @@ export async function removeJobOperation(ctx: Ctx, operationId: string) {
   await tenantDb(ctx.companyId).$transaction(async (tx) => {
     // Materials used at this step move to "first step".
     await tx.jobMaterial.updateMany({ where: { companyId: ctx.companyId, operationId }, data: { operationId: null } });
+    // An outside service no longer needed: its open request to buy is withdrawn (PO lines stay).
+    await tx.jobRequirement.updateMany({ where: { companyId: ctx.companyId, jobOperationId: operationId, status: "OPEN" }, data: { status: "CANCELLED" } });
+    await tx.jobRequirement.updateMany({ where: { companyId: ctx.companyId, jobOperationId: operationId }, data: { jobOperationId: null } });
     await tx.jobOperation.delete({
       where: { id: operationId, companyId: ctx.companyId },
     });
@@ -1033,7 +1045,8 @@ export async function addJobMaterial(ctx: Ctx, jobId: string, input: z.input<typ
     throw new UserFacingError("Choose one of this job's steps.");
   }
   const last = await db.jobMaterial.findFirst({ where: { jobId }, orderBy: { sequence: "desc" }, select: { sequence: true } });
-  return db.jobMaterial.create({
+  return db.$transaction(async (tx) => {
+    const created = await tx.jobMaterial.create({
     data: {
       companyId: ctx.companyId,
       jobId,
@@ -1048,6 +1061,10 @@ export async function addJobMaterial(ctx: Ctx, jobId: string, input: z.input<typ
       operationId: data.operationId,
       issueMethod: data.issueMethod || fromPart?.issueMethod || "MANUAL",
     },
+    });
+    // Reserve it from stock, or ask Purchasing for it.
+    await planJobStockInTx(tx, ctx, jobId);
+    return created;
   });
 }
 

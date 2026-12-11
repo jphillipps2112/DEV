@@ -347,10 +347,15 @@ export async function getPartStock(ctx: Ctx, partId: string) {
     db.stockMove.findMany({ where: { partId }, include: { lot: { select: { lotNumber: true } } }, orderBy: { createdAt: "desc" }, take: 50 }),
   ]);
   const unitCost = currentUnitCost(method, costs(part), lots);
+  const held = (await heldForJobs(ctx.companyId, [partId])).get(partId) ?? new Prisma.Decimal(0);
   return {
     method,
     unit: part.stockUnit,
     onHand: formatQty(part.onHand),
+    /** Held for open jobs (still on the shelf). */
+    reserved: formatQty(held),
+    /** On hand less what jobs hold. */
+    available: formatQty(freeOf(part.onHand, held)),
     reorderPoint: part.reorderPoint === null ? null : formatQty(part.reorderPoint),
     belowReorder: part.reorderPoint !== null && part.onHand.lte(part.reorderPoint),
     value: showCost ? stockValue(method, costs(part), lots).toFixed(2) : null,
@@ -380,6 +385,19 @@ export async function getPartStock(ctx: Ctx, partId: string) {
   };
 }
 
+/** Stock held (reserved) for open jobs, per part, in stock units. */
+async function heldForJobs(companyId: string, partIds: string[]) {
+  if (partIds.length === 0) return new Map<string, Prisma.Decimal>();
+  const rows = await tenantDb(companyId).jobMaterial.groupBy({
+    by: ["partId"],
+    where: { partId: { in: partIds }, reserved: { gt: 0 }, job: { status: { in: ["OPEN", "IN_PROGRESS", "COMPLETE"] } } },
+    _sum: { reserved: true },
+  });
+  return new Map(rows.map((r) => [r.partId!, r._sum.reserved ?? new Prisma.Decimal(0)]));
+}
+
+const freeOf = (onHand: Prisma.Decimal, held: Prisma.Decimal) => Prisma.Decimal.max(onHand.sub(held), 0);
+
 /** The Inventory list: parts with stock, a reorder point, or that have ever moved. */
 export async function listStock(ctx: Ctx, opts: { search?: string; low?: boolean } = {}) {
   requireRole(ctx, ...CAN_VIEW);
@@ -401,8 +419,10 @@ export async function listStock(ctx: Ctx, opts: { search?: string; low?: boolean
       take: 1000,
     }),
   ]);
+  const held = await heldForJobs(ctx.companyId, parts.map((p) => p.id));
   const rows = parts.map((p) => {
     const belowReorder = p.reorderPoint !== null && p.onHand.lte(p.reorderPoint);
+    const h = held.get(p.id) ?? new Prisma.Decimal(0);
     return {
       id: p.id,
       partNumber: p.partNumber,
@@ -411,6 +431,8 @@ export async function listStock(ctx: Ctx, opts: { search?: string; low?: boolean
       type: p.type,
       unit: p.stockUnit,
       onHand: formatQty(p.onHand),
+      reserved: formatQty(h),
+      available: formatQty(freeOf(p.onHand, h)),
       reorderPoint: p.reorderPoint === null ? null : formatQty(p.reorderPoint),
       belowReorder,
       lots: p.inventoryLots.length,

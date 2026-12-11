@@ -766,6 +766,39 @@ Online customers, invoices and items later.
   chooses the part; stock jobs search made parts and bought parts with a routing). The part screen's Create sales order / Create
   purchase order open the record with the search window already open on that part. Service `addOneOffPoLine`. Browser-test
   helper `searchAndAdd`. 326 logic + 63 browser tests.
+- **Purchasing and shop floor plan (owner 2026-12-11)**, each to the test site when done: (A) **jobs reserve stock and make
+  requirements** (done, below); (B) **barcodes + shop floor scanning + issue material** (below); (C) **PO line buttons**:
+  SEARCH JOB REQUIREMENTS (tick several jobs' requirements; one line per part with a portion per job, e.g. 2 + 1 = 3 units of
+  4140 for J-100-01 and J-104-01), PART SEARCH and **QUICK PART** (the one-off item, renamed); each line for jobs or stock;
+  (D) a **Receiving** screen of its own (menu): search for a PO, or "Create receiver" on a PO; numbered receivers; a partial
+  receipt fills the job with the **earliest due date** first; (E) **RFQs** with the same three line buttons, printable,
+  RFQ → PO, and the supplier screen's Create RFQ.
+- **Barcode plan (owner 2026-12-11, piece B)**: **Code 128** barcodes (any USB scanner, phone cameras too; a phone camera
+  scanner can come later in the browser, no app store app needed). **Traveler**: the job's barcode at the top and, on every
+  routed step, one barcode with job, step number and work center; the pull ticket's parts with their part and lot/bin
+  barcodes so more can be issued. **Shop floor**: operator scans their **badge barcode + PIN** (printable employee badges);
+  Start setup / Start production, then scan the step; Stop asks setup **% complete** or good + scrap pieces, scrap asks for a
+  reason from a **Scrap reasons** list in Company setup. **Unplanned work**: scan the job barcode, enter step **0**, scan (or
+  pick) a work center: a **new step is added** to the end of the job's routing on that work center, marked "added on the
+  shop floor". **Work centers** page prints a barcoded list of work centers. Every prompt also offers a drop-down.
+  **Part tags** printed from the part screen: part barcode plus lot and bin barcodes. **Issue material** on the shop floor
+  screen: scan the job, the part and the lot/bin, enter the quantity.
+- **Jobs reserve stock and make requirements** (branch `job-reserve`, piece A of the purchasing plan; owner: "Reserve it").
+  When a job is made (any way: New job, Create jobs, sales order release, stock job, sub-jobs) and when a material or an
+  outside-service step is added to an open job, the job **checks stock**: each bought-in material still needed is
+  **reserved** from what is free (on hand less what other open, in-progress or complete jobs hold); the stock stays on the
+  shelf but other jobs can't take it. What isn't free becomes a **job requirement** ("Not in stock when the job was made");
+  typed-in material always does ("Typed-in material to buy"); every **outside-service step** becomes a requirement ("Step 20:
+  Heat treat (Heat Co)", quantity = the job's make quantity, unit ea), bought on a PO at the step's cost per piece plus its
+  lot charge spread over the job. Removing the step withdraws its open request. **Pulling** (pull screen, "Issue" on the job,
+  backflush) takes the job's own reserved stock first plus whatever other jobs don't hold, and uses up the reservation;
+  issuing by hand more than is free is refused ("Only 80 in is free: 60 of the 140 on hand is held for other jobs.");
+  backflush takes what is free and shows any shortfall. Cancelled, shipped and closed jobs let go of what they held.
+  **Screens**: job materials show "Reserved: 60 in"; the pull screen has a Reserved column and pulls the reserved stock by
+  default; the pull ticket shows "60 in reserved, to pull:" with lot and bin, oldest first; the part's Stock section and the
+  Inventory list show **Reserved for jobs** and **Available**. Columns `JobMaterial.reserved`, `JobRequirement.jobOperationId`
+  (no data conversion: jobs made before this hold nothing until their materials are pulled or bought as before). Logic in
+  `services/job-reserve.ts`. 327 logic + 63 browser tests.
 - **Quotes vs engineering (owner 2026-12-11, "Quote copy + send back")**: a quote line holds its **own editable copy** of
   the part's routing, outside services and materials; editing it never changes the part master. A changed line shows
   "differs from part master". After a quote is won, **"Update part master from this quote"** makes a new **draft
@@ -956,4 +989,6 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | Part screen buttons open the normal new-record forms with the part filled in, rather than one-click records: quantities, prices, customer and supplier are still typed by a person. |
 | 2026-12-11 | Part type is how a part is usually got: made parts can be bought on POs; bought parts can be made on stock jobs once they have a routing, but stay off quotes, orders and customer jobs, and count as bought material inside other parts. |
 | 2026-12-11 | Part search replaces every part drop-down; line grids keep their last row for typed-in items. A one-off PO item is added to the part master only when "Add to part master" is ticked (owner). |
+| 2026-12-11 | Jobs **reserve** free stock when made (not taken out until pulled); shortages, typed-in material and outside-service steps become job requirements for RFQs and POs. PO/RFQ line buttons: SEARCH JOB REQUIREMENTS, PART SEARCH, **QUICK PART**. Order: reserve → barcodes/shop floor → PO buttons → Receiving → RFQs (owner). |
+| 2026-12-11 | Barcodes (owner): Code 128 on travelers (job; each step = job + step + work center), part tags (part, lot, bin), badges and a printed work center list. Operators scan badge + PIN. Step 0 = unplanned work: a new step is added on the scanned work center. Scrap reasons are a company list. Drop-downs offered alongside scanning. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |
