@@ -61,7 +61,11 @@ export default async function PrintPoPage({ params }: { params: Promise<{ id: st
         <tbody>
           {po.lines.map((l) => (
             <tr key={l.id} className="border-b border-slate-300" data-testid="print-po-row">
-              <td className="py-2 pr-2 align-top">{l.description}{l.job && <span className="block text-slate-600">For job {l.job.label}</span>}</td>
+              <td className="py-2 pr-2 align-top">{l.description}{l.forJobs.length > 0 && (
+                  <span className="block text-slate-600">
+                    For {l.forJobs.map((j) => `job ${j.label} (${j.quantity})`).join(", ")}{l.forStock !== "0" && `; stock (${l.forStock})`}
+                  </span>
+                )}</td>
               <td className="py-2 pr-2 text-right align-top tabular-nums">{l.quantity} {l.unit}</td>
               <td className="py-2 pr-2 text-right align-top tabular-nums">${l.unitPrice}/{l.unit}</td>
               <td className="py-2 pr-2 align-top">{l.dueDate ? fmtDate(l.dueDate) : ""}</td>

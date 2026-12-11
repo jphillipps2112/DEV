@@ -68,6 +68,8 @@ model Company {
   wcGroups       WorkCenterGroup[]
   salesOrders    SalesOrder[]
   soLines        SalesOrderLine[]
+  poAllocations  PoLineAllocation[]
+  requirements   JobRequirement[]
 }
 
 /// A person who can sign in. A user reaches company data only through a Membership.
@@ -345,6 +347,7 @@ model Part {
   inventoryLots   InventoryLot[]
   stockMoves      StockMove[]
   salesOrderLines SalesOrderLine[]
+  jobRequirements JobRequirement[]
 
   @@unique([companyId, customerId, partNumber, revision])
   @@unique([companyId, id])
@@ -551,18 +554,19 @@ model Job {
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
-  company        Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  customer       Customer            @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
-  part           Part?               @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
-  quote          Quote?              @relation(fields: [companyId, quoteId], references: [companyId, id], onDelete: NoAction)
-  operations     JobOperation[]
-  shipmentLines  ShipmentLine[]
-  stockMoves     StockMove[]
-  poLines        PurchaseOrderLine[]
-  materials      JobMaterial[]
-  salesOrderLine SalesOrderLine?     @relation(fields: [companyId, salesOrderLineId], references: [companyId, id], onDelete: NoAction)
-  parentJob      Job?                @relation("SubJobs", fields: [companyId, parentJobId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
-  subJobs        Job[]               @relation("SubJobs")
+  company           Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer          Customer           @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
+  part              Part?              @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
+  quote             Quote?             @relation(fields: [companyId, quoteId], references: [companyId, id], onDelete: NoAction)
+  operations        JobOperation[]
+  shipmentLines     ShipmentLine[]
+  stockMoves        StockMove[]
+  materials         JobMaterial[]
+  salesOrderLine    SalesOrderLine?    @relation(fields: [companyId, salesOrderLineId], references: [companyId, id], onDelete: NoAction)
+  parentJob         Job?               @relation("SubJobs", fields: [companyId, parentJobId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  subJobs           Job[]              @relation("SubJobs")
+  poLineAllocations PoLineAllocation[]
+  jobRequirements   JobRequirement[]
 
   @@unique([companyId, number, subNumber])
   @@unique([companyId, id])
@@ -710,7 +714,9 @@ model JobMaterial {
 
   operation JobOperation? @relation(fields: [companyId, operationId], references: [companyId, id], onDelete: NoAction)
 
-  stockMoves StockMove[]
+  stockMoves        StockMove[]
+  poLineAllocations PoLineAllocation[]
+  jobRequirements   JobRequirement[]
 
   @@unique([companyId, id])
   @@index([companyId, jobId])
@@ -906,20 +912,76 @@ model PurchaseOrderLine {
   stockFactor      Decimal   @default(1) @db.Decimal(14, 6) // stock units in one `unit` (copied from the part)
   unitPrice        Decimal   @db.Decimal(12, 4) // per `unit`
   quantityReceived Decimal   @default(0) @db.Decimal(14, 4) // in `unit`
-  jobId            String? // bought for this job
   dueDate          DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  purchaseOrder PurchaseOrder @relation(fields: [companyId, purchaseOrderId], references: [companyId, id], onDelete: Cascade)
-  part          Part?         @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
-  job           Job?          @relation(fields: [companyId, jobId], references: [companyId, id], onDelete: NoAction)
+  company       Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  purchaseOrder PurchaseOrder      @relation(fields: [companyId, purchaseOrderId], references: [companyId, id], onDelete: Cascade)
+  part          Part?              @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
   receipts      PoReceipt[]
+  allocations   PoLineAllocation[]
 
   @@unique([companyId, id])
   @@index([companyId, purchaseOrderId])
   @@index([companyId, partId])
+}
+
+/// The part of a PO line bought for a job (the rest of the line is for stock). Received job
+/// portions go straight onto the job (work in progress); the rest goes into stock.
+model PoLineAllocation {
+  id               String   @id @default(cuid())
+  companyId        String
+  poLineId         String
+  jobId            String
+  jobMaterialId    String? // the job's material line it is for (part lines)
+  requirementId    String? // the job requirement it buys, if any
+  quantity         Decimal  @db.Decimal(14, 4) // in stock units (line unit × the line's stock factor)
+  quantityReceived Decimal  @default(0) @db.Decimal(14, 4) // stock units received and put on the job
+  valueReceived    Decimal  @default(0) @db.Decimal(14, 4) // typed-in lines: cost charged to the job so far
+  createdAt        DateTime @default(now())
+
+  company     Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  line        PurchaseOrderLine @relation(fields: [companyId, poLineId], references: [companyId, id], onDelete: Cascade)
+  job         Job               @relation(fields: [companyId, jobId], references: [companyId, id], onDelete: NoAction)
+  jobMaterial JobMaterial?      @relation(fields: [companyId, jobMaterialId], references: [companyId, id], onDelete: NoAction)
+  requirement JobRequirement?   @relation(fields: [companyId, requirementId], references: [companyId, id], onDelete: NoAction)
+
+  @@index([companyId, poLineId])
+  @@index([companyId, jobId])
+  @@index([companyId, requirementId])
+}
+
+enum RequirementStatus {
+  OPEN
+  CANCELLED
+}
+
+/// Material a job needs bought (not taken from stock). Purchasing turns these into PO lines.
+model JobRequirement {
+  id            String            @id @default(cuid())
+  companyId     String
+  jobId         String
+  jobMaterialId String? // the job's material line
+  partId        String? // null for a typed-in material
+  description   String
+  unit          String // the material's unit (a part's stock unit)
+  quantity      Decimal           @db.Decimal(14, 4) // in `unit`
+  neededBy      DateTime?         @db.Date
+  status        RequirementStatus @default(OPEN)
+  note          String?
+  createdByName String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  company     Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  job         Job                @relation(fields: [companyId, jobId], references: [companyId, id], onDelete: NoAction)
+  jobMaterial JobMaterial?       @relation(fields: [companyId, jobMaterialId], references: [companyId, id], onDelete: NoAction)
+  part        Part?              @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
+  allocations PoLineAllocation[]
+
+  @@unique([companyId, id])
+  @@index([companyId, status])
   @@index([companyId, jobId])
 }
 

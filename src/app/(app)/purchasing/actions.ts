@@ -30,6 +30,8 @@ async function change(poId: string, fn: (a: Auth) => Promise<unknown>, ok?: stri
   revalidatePath(`/purchasing/${poId}`);
   revalidatePath("/purchasing");
   revalidatePath("/inventory");
+  revalidatePath("/purchasing/requirements");
+  revalidatePath("/jobs/[id]", "page");
   return { ok };
 }
 
@@ -63,6 +65,14 @@ export async function updatePoLineAction(id: string, lineId: string, _p: FormSta
 
 export async function removePoLineAction(id: string, lineId: string, _p: FormState, _fd: FormData) {
   return change(id, (a) => po.removePoLine(a, lineId));
+}
+
+export async function addAllocationAction(id: string, lineId: string, _p: FormState, fd: FormData) {
+  return change(id, (a) => po.addAllocation(a, lineId, form(fd)), "Added.");
+}
+
+export async function removeAllocationAction(id: string, allocationId: string, _p: FormState, _fd: FormData) {
+  return change(id, (a) => po.removeAllocation(a, allocationId));
 }
 
 export async function receivePoLineAction(id: string, lineId: string, _p: FormState, fd: FormData) {

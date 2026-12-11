@@ -8,7 +8,7 @@ import { UserFacingError } from "@/server/services/errors";
 import { formatMoney } from "@/lib/money";
 import { formatQty } from "@/lib/quantity";
 import { Badge, NoAccess } from "@/components/ui";
-import { AddPoLineForm, PoDetailsForm, PoStatusButtons, ReceiveLineForm, RemovePoLineButton } from "../po-forms";
+import { AddAllocationForm, AddPoLineForm, EditPoLineForm, PoDetailsForm, PoStatusButtons, ReceiveLineForm, RemoveAllocationButton, RemovePoLineButton } from "../po-forms";
 
 export const metadata = { title: "Purchase order — WorkingMan ERP" };
 
@@ -29,7 +29,8 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
   const draft = po.status === "DRAFT";
   const receiving = po.status === "ORDERED" || po.status === "PARTIAL";
   const finished = po.status === "RECEIVED" || po.status === "CLOSED" || po.status === "CANCELLED";
-  const [parts, jobs] = draft ? await Promise.all([listParts(auth), listJobs(auth, { status: "ACTIVE" })]) : [[], []];
+  const [parts, jobs] = await Promise.all([draft ? listParts(auth) : [], finished ? [] : listJobs(auth, { status: "ACTIVE" })]);
+  const jobOptions = jobs.map((j) => ({ value: j.id, label: `${j.label} · ${partLabel(j.part)} · ${j.customer.name}` }));
 
   return (
     <div className="space-y-6">
@@ -64,7 +65,6 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
                     <p className="text-sm text-slate-600">
                       {l.quantity} {l.unit} × ${l.unitPrice} = {formatMoney(l.total)}
                       {l.stockPerUnit && ` · ${l.stockPerUnit} per ${l.unit}`}
-                      {l.job && <> · for <Link href={`/jobs/${l.job.id}`} className={link}>{l.job.label}</Link></>}
                       {l.dueDate && ` · due ${fmt(l.dueDate)}`}
                       {!l.part && " · not stocked"}
                     </p>
@@ -72,6 +72,22 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
                   </div>
                   {draft && <RemovePoLineButton id={po.id} lineId={l.id} />}
                 </div>
+                {l.forJobs.length > 0 && (
+                  <ul className="space-y-1 text-sm" data-testid="po-line-jobs">
+                    {l.forJobs.map((j) => (
+                      <li key={j.id} className="flex flex-wrap items-center gap-2">
+                        <span>
+                          For <Link href={`/jobs/${j.jobId}`} className={link}>{j.label}</Link>: {j.quantity} {l.unit}
+                          {!draft && ` (received ${j.received})`}
+                        </span>
+                        {!finished && j.received === "0" && <RemoveAllocationButton id={po.id} allocationId={j.id} />}
+                      </li>
+                    ))}
+                    <li data-testid="po-line-stock">For stock: {l.forStock} {l.unit}</li>
+                  </ul>
+                )}
+                {draft && <EditPoLineForm id={po.id} lineId={l.id} unit={l.unit} quantity={l.quantity} unitPrice={l.unitPrice} />}
+                {!finished && jobOptions.length > 0 && <AddAllocationForm id={po.id} lineId={l.id} unit={l.unit} jobs={jobOptions} />}
                 {l.receipts.length > 0 && (
                   <ul className="text-sm text-slate-700">
                     {l.receipts.map((r) => (
@@ -83,7 +99,7 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
                     ))}
                   </ul>
                 )}
-                {receiving && <ReceiveLineForm id={po.id} lineId={l.id} unit={l.unit} remaining={l.remaining} stocked={l.part !== null} />}
+                {receiving && <ReceiveLineForm id={po.id} lineId={l.id} unit={l.unit} remaining={l.remaining} stocked={l.part !== null} forJobs={l.forJobs.length > 0} />}
               </div>
             ))}
           </div>
@@ -97,7 +113,7 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
               unit: p.buyUnit ?? p.stockUnit,
               price: p.unitCost === null ? null : formatQty(p.unitCost),
             }))}
-            jobs={jobs.map((j) => ({ value: j.id, label: `${j.label} · ${partLabel(j.part)} · ${j.customer.name}` }))}
+            jobs={jobOptions}
           />
         )}
         {draft && po.lines.length > 0 && <p className="text-sm text-steel">When it’s sent to the supplier, use “Mark as ordered”; then you can receive against it.</p>}

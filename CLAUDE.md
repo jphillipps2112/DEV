@@ -333,6 +333,27 @@ Online customers, invoices and items later.
   the step's group; the server refuses anything else ("Vertical Mill is not an alternate for Lathe 1…"),
   machines with no group, inactive machines and finished steps. The step's planned rate becomes the new
   machine's rate. `moveJobOperation` in `services/jobs.ts`. 197 logic + 39 browser tests.
+- **Job requirements and split PO lines** (branch `job-requirements`, on the test site; piece 1 of the owner's
+  receiving/issuing request). A PO line can be **split between jobs and stock**: "How much is for the job" when
+  adding a line (blank = all), "Buy some of this line for a job" on any open line, "Take off" before it arrives;
+  the line shows "For J-1001: 60 in" and "For stock: 40 in" (also on the printed PO). **Receiving** fills the
+  jobs' portions first, oldest first, straight from the new lot onto the job (work in progress, with the lot/heat
+  number and bin); the rest goes into stock; average cost only blends in what stayed in stock. Receiving now
+  asks for a **bin / location**. **Job requirements** (Purchasing → "Job requirements to buy"): material a job
+  needs that must be bought; created on the job page with "Buy for this job" (blank = what's still needed);
+  the list shows needed / on order / to buy / in stock; tick several and "Put on purchase order" (new PO or
+  one of the supplier's drafts): one line per part, rounded up to whole buy units and the minimum order, the
+  extra for stock; typed-in materials get their own line. Draft PO lines can now be edited (quantity, price),
+  never below what's for jobs. The job page shows "To buy" / "On order (PO-…)" per material. Removing a
+  material withdraws its open requirements. Tables `PoLineAllocation` (replaces `PurchaseOrderLine.jobId`;
+  the migration converts existing lines, tested on a scratch database) and `JobRequirement`; logic in
+  `services/requirements.ts` and `services/purchasing.ts`. 203 logic + 40 browser tests.
+- **Still to build from the same request:** (2) a job material screen that checks stock and by default takes
+  everything from stock (lot/bin, oldest first) with a per-line "don't take from stock" that creates a
+  requirement, and a printable **pull ticket** with lot and bin; (3) "Receiving" and "Issue Material" menu
+  screens, with per-user permission so chosen Shop Floor users can use them. Then: **alternates change**
+  (owner 2026-12-11, see decision log): replace work center groups with per-machine alternate lists plus a
+  per-work-center "reassign automatically or manually" setting.
 - **Piece 5 plan (owner answers 2026-12-11)**, each to the test site when done: (5a) the
   customer shortcuts above; (5b) BOM lines linked to the routing step that uses them, and a
   per-part choice: issue by hand or backflush (use up automatically when that step completes);
@@ -416,4 +437,6 @@ Online customers, invoices and items later.
 | 2026-12-11 | Labor costing: employees are separate from logins and sign in at a shared shop tablet with badge number + PIN; only Admins see pay rates; work centers keep the all-in rate for quotes and gain a machine + overhead rate for actual cost (actual = hours × pay × pay-class multiplier × (1 + burden) + hours × machine rate). Pay classes are multipliers (Regular ×1, Overtime ×1.5, Double time ×2 to start). Alternates are work center groups, not machine-to-machine pairs. Employees list which work centers they may run. |
 | 2026-12-11 | Sales orders sit above jobs: a customer's PO is a sales order with lines; lines are released to one or more jobs. Won quotes become sales orders (jobs optional at the same time); New job is a shortcut that writes a one-line order. Late is measured against the promise date. Existing jobs get orders by customer + PO. Shipping by order line comes next; then time tracking. |
 | 2026-12-11 | A job step may only move to an alternate work center (same group); the planned rate follows the machine. The scheduling board will use the same rule. |
+| 2026-12-11 | One PO line can buy for several jobs and for stock. Receiving fills the jobs' portions first (oldest first), straight to the job at the price paid; the rest goes to stock. Job requirements are bought from Purchasing; PO quantities round up to whole buy units and the minimum order, extra to stock. |
+| 2026-12-11 | Owner: alternates are per machine, not groups ("Lathe 2 is an alternate for Lathe 1"), and each work center chooses whether its work moves to alternates automatically or manually. Claude's default: one direction per entry, with "also the other way" ticked by default. Replaces the groups decision above. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

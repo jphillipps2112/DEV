@@ -10,7 +10,8 @@ import { formatMoney } from "@/lib/money";
 import { fmtDue, JobStatusBadge, LateBadge } from "../job-badges";
 import { AddStepForm, JobDetailsForm, JobStatusButtons, MoveStepForm, RemoveStepButton } from "./job-editor";
 import { FreeformJobTools } from "./freeform-job-tools";
-import { AddMaterialForm, IssueMaterialForm, RemoveMaterialButton } from "./job-materials";
+import { AddMaterialForm, BuyForJobForm, IssueMaterialForm, RemoveMaterialButton } from "./job-materials";
+import { materialSupply } from "@/server/services/requirements";
 import { openLotsFor } from "@/server/services/inventory";
 import { StepControls } from "../../shop-floor/step-controls";
 import { STEP_STATUS_LABELS, suggestedQuantity } from "@/server/services/shop-floor";
@@ -45,6 +46,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
       workCenters.filter((x) => x.id !== w.id && w.groupId !== null && x.groupId === w.groupId).map((x) => ({ value: x.id, label: x.name })),
     ]),
   );
+  const supply = canManage ? await materialSupply(auth, job.id) : new Map<string, { toBuy: string; onOrder: string; pos: { id: string; label: string }[] }>();
   const lotsByPart = await openLotsFor(auth, job.materials.flatMap((m) => (m.partId && !m.madeInHouse ? [m.partId] : [])));
   const isSubJob = job.parentJob !== null;
   const canShip = canManage && !isSubJob && ["OPEN", "IN_PROGRESS", "COMPLETE"].includes(job.status);
@@ -216,6 +218,21 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                       {m.description}
                       {m.forPart && <span className="block text-xs text-slate-500">for {m.forPart}</span>}
                       {m.notes && <span className="block text-xs text-slate-500">{m.notes}</span>}
+                      {(() => {
+                        const sup = supply.get(m.id);
+                        if (!sup || (sup.toBuy === "0" && sup.onOrder === "0")) return null;
+                        return (
+                          <span className="block text-xs text-slate-600" data-testid="material-supply">
+                            {sup.toBuy !== "0" && <>To buy {sup.toBuy} {m.unit} (<Link href="/purchasing/requirements" className="underline">requirements</Link>) </>}
+                            {sup.onOrder !== "0" && (
+                              <>On order {sup.onOrder} {m.unit}:{" "}
+                                {sup.pos.map((p, i) => <span key={p.id}>{i > 0 && ", "}<Link href={`/purchasing/${p.id}`} className="underline">{p.label}</Link></span>)}
+                              </>
+                            )}
+                          </span>
+                        );
+                      })()}
+                      {changeable && workable && !m.madeInHouse && <BuyForJobForm jobId={job.id} materialId={m.id} unit={m.unit} />}
                     </td>
                     <td className="px-4 py-2">
                       {m.madeInHouse ? "—" : <>{m.step === null ? "First step" : `Step ${m.step}`} · {m.issueMethod === "BACKFLUSH" ? "backflush" : "by hand"}</>}

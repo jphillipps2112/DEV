@@ -6,7 +6,7 @@ import type { AuthContext } from "../auth/sessions";
 import { UserFacingError } from "./errors";
 import { dateField, decimalField, optionalText } from "./validation";
 import { withNextNumber } from "./numbering";
-import { getValuation, receiveInTx, takeInTx } from "./inventory";
+import { getValuation, receiveInTx, takeInTx, type Tx } from "./inventory";
 import { roundCost, roundQty } from "./inventory-math";
 import { partLabel } from "./parts";
 import { jobNumberLabel } from "./jobs";
@@ -15,7 +15,7 @@ import { formatQty } from "@/lib/quantity";
 /**
  * Purchase orders (PO-1001, ...): Draft → Ordered → Partly received → Received, or closed short /
  * cancelled. Lines are parts (received into stock as a lot with its lot/heat number) or anything
- * typed in. A line can be bought for a job. Admin and Office.
+ * typed in. A line can be split between jobs (received straight onto them) and stock. Admin and Office.
  */
 
 type Ctx = Pick<AuthContext, "companyId" | "userId" | "role"> & { userName?: string };
@@ -138,19 +138,66 @@ export const poLineSchema = z
       .transform((v) => (v && v.trim() ? v : undefined))
       .pipe(decimalField("price", { places: 4, max: 99_999_999 }).optional()),
     jobId: optionalText(100),
+    /** How much of the line is for that job, in the line's unit; blank = all of it. The rest goes to stock. */
+    jobQuantity: z
+      .string()
+      .optional()
+      .transform((v) => (v && v.trim() ? v : undefined))
+      .pipe(positive("quantity for the job", 4).optional()),
     dueDate: optionalDate("due date"),
   })
   .superRefine((l, ctx) => {
     if (!l.partId && !l.description) ctx.addIssue({ code: "custom", path: ["partId"], message: "Choose a part, or describe what is being bought." });
     if (!l.partId && l.unitPrice === undefined) ctx.addIssue({ code: "custom", path: ["unitPrice"], message: "Enter the price." });
+    if (l.jobQuantity !== undefined && !l.jobId) ctx.addIssue({ code: "custom", path: ["jobId"], message: "Choose the job." });
+    if (l.jobQuantity !== undefined && Number(l.jobQuantity) > Number(l.quantity)) {
+      ctx.addIssue({ code: "custom", path: ["jobQuantity"], message: "More than the line's quantity." });
+    }
   });
 
-async function checkJob(ctx: Ctx, jobId: string | null) {
-  if (!jobId) return null;
+const WORKABLE_JOB = ["OPEN", "IN_PROGRESS", "COMPLETE"];
+
+async function checkJob(ctx: Ctx, jobId: string) {
   const job = await tenantDb(ctx.companyId).job.findFirst({ where: { id: jobId } });
   if (!job) throw new UserFacingError("Job not found.");
-  if (job.status === "CANCELLED" || job.status === "SHIPPED") throw new UserFacingError("That job is closed.");
-  return job.id;
+  if (!WORKABLE_JOB.includes(job.status)) throw new UserFacingError("That job is closed.");
+  return job;
+}
+
+/**
+ * Records that part of a line (in stock units) is for a job: against the job's material line for
+ * that part and its oldest open requirement for it, when there are ones.
+ */
+async function allocateInTx(
+  tx: Tx,
+  companyId: string,
+  line: { id: string; partId: string | null },
+  jobId: string,
+  quantity: Prisma.Decimal,
+  link: { jobMaterialId?: string | null; requirementId?: string | null } = {},
+) {
+  let { jobMaterialId = null, requirementId = null } = link;
+  if (line.partId && !jobMaterialId) {
+    jobMaterialId =
+      (await tx.jobMaterial.findFirst({ where: { companyId, jobId, partId: line.partId }, orderBy: { sequence: "asc" }, select: { id: true } }))?.id ?? null;
+  }
+  if (line.partId && !requirementId) {
+    // The oldest open requirement that isn't fully on order yet.
+    const reqs = await tx.jobRequirement.findMany({
+      where: { companyId, jobId, partId: line.partId, status: "OPEN" },
+      orderBy: { createdAt: "asc" },
+      include: { allocations: { include: { line: { select: { purchaseOrder: { select: { status: true } } } } } } },
+    });
+    requirementId =
+      reqs.find((r) => {
+        const ordered = r.allocations.reduce((s, a) => {
+          const st = a.line.purchaseOrder.status;
+          return st === "CANCELLED" ? s : s.add(st === "CLOSED" ? a.quantityReceived : a.quantity);
+        }, new Prisma.Decimal(0));
+        return ordered.lt(r.quantity);
+      })?.id ?? null;
+  }
+  return tx.poLineAllocation.create({ data: { companyId, poLineId: line.id, jobId, jobMaterialId, requirementId, quantity } });
 }
 
 export async function addPoLine(ctx: Ctx, poId: string, input: z.input<typeof poLineSchema>) {
@@ -171,31 +218,43 @@ export async function addPoLine(ctx: Ctx, poId: string, input: z.input<typeof po
   }
   const price = data.unitPrice ?? fromPart?.price?.toString();
   if (price === undefined) throw new UserFacingError("Enter the price; this part has no cost yet.");
-  const jobId = await checkJob(ctx, data.jobId);
+  const job = data.jobId ? await checkJob(ctx, data.jobId) : null;
+  const stockFactor = fromPart?.stockFactor ?? new Prisma.Decimal(1);
   const last = await db.purchaseOrderLine.findFirst({ where: { purchaseOrderId: poId }, orderBy: { sequence: "desc" }, select: { sequence: true } });
-  return db.purchaseOrderLine.create({
-    data: {
-      companyId: ctx.companyId,
-      purchaseOrderId: poId,
-      sequence: (last?.sequence ?? 0) + 10,
-      partId: data.partId,
-      description: fromPart?.description ?? data.description!,
-      quantity: data.quantity,
-      unit: fromPart?.unit ?? data.unit ?? "ea",
-      stockFactor: fromPart?.stockFactor ?? 1,
-      unitPrice: price,
-      jobId,
-      dueDate: data.dueDate,
-    },
+  return db.$transaction(async (tx) => {
+    const line = await tx.purchaseOrderLine.create({
+      data: {
+        companyId: ctx.companyId,
+        purchaseOrderId: poId,
+        sequence: (last?.sequence ?? 0) + 10,
+        partId: data.partId,
+        description: fromPart?.description ?? data.description!,
+        quantity: data.quantity,
+        unit: fromPart?.unit ?? data.unit ?? "ea",
+        stockFactor,
+        unitPrice: price,
+        dueDate: data.dueDate,
+      },
+    });
+    if (job) {
+      const forJob = new Prisma.Decimal(data.jobQuantity ?? data.quantity);
+      await allocateInTx(tx, ctx.companyId, line, job.id, roundQty(forJob.mul(stockFactor)));
+    }
+    return line;
   });
 }
 
 async function lineOf(ctx: Ctx, lineId: string) {
   requireRole(ctx, ...CAN_USE);
-  const line = await tenantDb(ctx.companyId).purchaseOrderLine.findFirst({ where: { id: lineId }, include: { purchaseOrder: true } });
+  const line = await tenantDb(ctx.companyId).purchaseOrderLine.findFirst({
+    where: { id: lineId },
+    include: { purchaseOrder: true, allocations: true },
+  });
   if (!line) throw new UserFacingError("Line not found.");
   return line;
 }
+
+const allocated = (allocs: { quantity: Prisma.Decimal }[]) => allocs.reduce((s, a) => s.add(a.quantity), new Prisma.Decimal(0));
 
 export const poLineUpdateSchema = z.object({ quantity: positive("quantity", 4), unitPrice: decimalField("price", { places: 4, max: 99_999_999 }) });
 
@@ -203,6 +262,10 @@ export async function updatePoLine(ctx: Ctx, lineId: string, input: z.input<type
   const data = poLineUpdateSchema.parse(input);
   const line = await lineOf(ctx, lineId);
   await draftPo(ctx, line.purchaseOrderId);
+  const forJobs = allocated(line.allocations);
+  if (new Prisma.Decimal(data.quantity).mul(line.stockFactor).lt(forJobs)) {
+    throw new UserFacingError(`${formatQty(roundQty(forJobs.div(line.stockFactor)))} ${line.unit} of this line is for jobs; take a job off the line first.`);
+  }
   await tenantDb(ctx.companyId).purchaseOrderLine.update({ where: { id: lineId }, data });
   return line.purchaseOrderId;
 }
@@ -212,6 +275,46 @@ export async function removePoLine(ctx: Ctx, lineId: string) {
   await draftPo(ctx, line.purchaseOrderId);
   await tenantDb(ctx.companyId).purchaseOrderLine.delete({ where: { id: lineId } });
   return line.purchaseOrderId;
+}
+
+// ---------- jobs on a line ----------
+
+export const allocationSchema = z.object({
+  jobId: z.string({ error: "Choose the job." }).min(1, { error: "Choose the job." }),
+  /** In the line's unit. */
+  quantity: positive("quantity", 4),
+});
+
+/** Puts part of an open line toward a job (the rest of the line stays for stock). */
+export async function addAllocation(ctx: Ctx, lineId: string, input: z.input<typeof allocationSchema>) {
+  const data = allocationSchema.parse(input);
+  const line = await lineOf(ctx, lineId);
+  if (!["DRAFT", "ORDERED", "PARTIAL"].includes(line.purchaseOrder.status)) throw new UserFacingError("This purchase order is finished.");
+  const job = await checkJob(ctx, data.jobId);
+  const quantity = roundQty(new Prisma.Decimal(data.quantity).mul(line.stockFactor));
+  // Free = not yet promised to a job, and still to arrive (what has arrived already went somewhere).
+  const total = line.quantity.mul(line.stockFactor);
+  const promised = allocated(line.allocations);
+  const stillOpen = line.allocations.reduce((s, a) => s.add(Prisma.Decimal.max(a.quantity.sub(a.quantityReceived), 0)), new Prisma.Decimal(0));
+  const toArrive = Prisma.Decimal.max(line.quantity.sub(line.quantityReceived), 0).mul(line.stockFactor);
+  const free = Prisma.Decimal.min(total.sub(promised), toArrive.sub(stillOpen));
+  if (quantity.gt(free)) {
+    throw new UserFacingError(`Only ${formatQty(roundQty(Prisma.Decimal.max(free, 0).div(line.stockFactor)))} ${line.unit} of this line is still free for a job.`);
+  }
+  await tenantDb(ctx.companyId).$transaction((tx) => allocateInTx(tx, ctx.companyId, line, job.id, quantity));
+  return line.purchaseOrderId;
+}
+
+/** Takes a job off a line (before anything for it has arrived); that part goes to stock instead. */
+export async function removeAllocation(ctx: Ctx, allocationId: string) {
+  requireRole(ctx, ...CAN_USE);
+  const db = tenantDb(ctx.companyId);
+  const a = await db.poLineAllocation.findFirst({ where: { id: allocationId }, include: { line: { include: { purchaseOrder: true } } } });
+  if (!a) throw new UserFacingError("Not found.");
+  if (!["DRAFT", "ORDERED", "PARTIAL"].includes(a.line.purchaseOrder.status)) throw new UserFacingError("This purchase order is finished.");
+  if (a.quantityReceived.gt(0)) throw new UserFacingError("Some of it has already been received for the job.");
+  await db.poLineAllocation.delete({ where: { id: allocationId } });
+  return a.line.purchaseOrderId;
 }
 
 // ---------- receiving ----------
@@ -231,9 +334,11 @@ export const poReceiptSchema = z.object({
 });
 
 /**
- * Receives some or all of a line. Part lines go into stock as a lot (with the lot/heat number)
- * at the price paid, and the part's cost becomes this latest price. Receiving more than ordered
- * is allowed (it happens). The order's status follows.
+ * Receives some or all of a line. Part lines become a stock lot (with the lot/heat number and
+ * bin) at the price paid; whatever the line is buying for jobs then goes straight from that lot
+ * onto those jobs (work in progress), oldest first, and the rest stays in stock. The part's cost
+ * becomes this latest price. Typed-in lines charge their job portions to the jobs. Receiving
+ * more than ordered is allowed (the extra goes to stock). The order's status follows.
  */
 export async function receivePoLine(ctx: Ctx, lineId: string, input: z.input<typeof poReceiptSchema>) {
   const data = poReceiptSchema.parse(input);
@@ -246,9 +351,25 @@ export async function receivePoLine(ctx: Ctx, lineId: string, input: z.input<typ
   const quantity = new Prisma.Decimal(data.quantity);
   const price = data.unitPrice !== undefined ? new Prisma.Decimal(data.unitPrice) : line.unitPrice;
   await tenantDb(ctx.companyId).$transaction(async (tx) => {
+    // The job portions still waiting, oldest first; jobs that have closed since get nothing.
+    const allocs = await tx.poLineAllocation.findMany({
+      where: { companyId: ctx.companyId, poLineId: lineId },
+      include: { job: { select: { id: true, number: true, subNumber: true, status: true } } },
+      orderBy: { createdAt: "asc" },
+    });
+    let left = roundQty(quantity.mul(line.stockFactor)); // stock units arriving
+    const fills: { alloc: (typeof allocs)[number]; take: Prisma.Decimal }[] = [];
+    for (const a of allocs) {
+      const open = a.quantity.sub(a.quantityReceived);
+      if (left.lte(0) || open.lte(0) || !WORKABLE_JOB.includes(a.job.status)) continue;
+      const take = Prisma.Decimal.min(open, left);
+      fills.push({ alloc: a, take });
+      left = left.sub(take);
+    }
+
     let lotId: string | null = null;
     if (line.partId) {
-      const before = await tx.part.findFirst({ where: { id: line.partId, companyId: ctx.companyId }, select: { averageCost: true } });
+      const before = await tx.part.findFirst({ where: { id: line.partId, companyId: ctx.companyId }, select: { averageCost: true, onHand: true } });
       const lot = await receiveInTx(tx, ctx, method, line.partId, {
         quantity: roundQty(quantity.mul(line.stockFactor)).toString(),
         unitCost: roundCost(price.div(line.stockFactor)).toString(),
@@ -258,33 +379,48 @@ export async function receivePoLine(ctx: Ctx, lineId: string, input: z.input<typ
         note: `${poNumberLabel(po.number)}${data.note ? ` · ${data.note}` : ""}`,
       });
       lotId = lot.id;
-      // Bought for a job: it goes straight onto that job (against its line for this part, if any).
-      if (line.jobId) {
-        const job = await tx.job.findFirst({ where: { id: line.jobId, companyId: ctx.companyId } });
-        if (job && ["OPEN", "IN_PROGRESS", "COMPLETE"].includes(job.status)) {
-          const material = await tx.jobMaterial.findFirst({
-            where: { companyId: ctx.companyId, jobId: job.id, partId: line.partId },
-            orderBy: { sequence: "asc" },
-          });
-          // Charged to the job at the price paid (standard cost: at standard, the difference is variance).
-          await takeInTx(tx, ctx, method, line.partId, lot.quantityReceived, {
-            kind: "ISSUE",
-            lotId: lot.id,
-            jobId: job.id,
-            jobMaterialId: material?.id ?? null,
-            note: `${poNumberLabel(po.number)} for ${jobNumberLabel(job.number, job.subNumber)}`,
-            atCost: method === "AVERAGE" ? lot.unitCost : undefined,
-          });
-          // In and straight out: the average cost of the rest of the stock is unchanged.
-          if (method === "AVERAGE" && before) {
-            await tx.part.updateMany({ where: { id: line.partId, companyId: ctx.companyId }, data: { averageCost: before.averageCost } });
-          }
-        }
+      for (const { alloc, take } of fills) {
+        const materialId =
+          alloc.jobMaterialId ??
+          (await tx.jobMaterial.findFirst({ where: { companyId: ctx.companyId, jobId: alloc.jobId, partId: line.partId }, orderBy: { sequence: "asc" }, select: { id: true } }))?.id ??
+          null;
+        // Charged to the job at the price paid (standard cost: at standard, the difference is variance).
+        await takeInTx(tx, ctx, method, line.partId, take, {
+          kind: "ISSUE",
+          lotId: lot.id,
+          jobId: alloc.jobId,
+          jobMaterialId: materialId,
+          note: `${poNumberLabel(po.number)} for ${jobNumberLabel(alloc.job.number, alloc.job.subNumber)}`,
+          atCost: method === "AVERAGE" ? lot.unitCost : undefined,
+        });
+        await tx.poLineAllocation.updateMany({
+          where: { id: alloc.id, companyId: ctx.companyId },
+          data: { quantityReceived: { increment: take }, valueReceived: { increment: roundCost(take.mul(lot.unitCost)) } },
+        });
+      }
+      // Average cost: only what stayed in stock blends into the average (the job portion went
+      // straight out at its own price).
+      const toJobs = fills.reduce((s, f) => s.add(f.take), new Prisma.Decimal(0));
+      if (method === "AVERAGE" && before && toJobs.gt(0)) {
+        const had = Prisma.Decimal.max(before.onHand, 0);
+        const kept = left;
+        const averageCost = had.add(kept).gt(0)
+          ? roundCost(had.mul(before.averageCost).add(kept.mul(lot.unitCost)).div(had.add(kept)))
+          : before.averageCost;
+        await tx.part.updateMany({ where: { id: line.partId, companyId: ctx.companyId }, data: { averageCost } });
       }
       // Latest price paid becomes the part's cost (used for quoting material).
       const part = await tx.part.findFirst({ where: { id: line.partId, companyId: ctx.companyId } });
       if (part && (part.buyUnit ?? part.stockUnit) === line.unit) {
         await tx.part.updateMany({ where: { id: part.id, companyId: ctx.companyId }, data: { unitCost: price } });
+      }
+    } else {
+      // Not stocked: the job portions are charged to the jobs at the price paid.
+      for (const { alloc, take } of fills) {
+        await tx.poLineAllocation.updateMany({
+          where: { id: alloc.id, companyId: ctx.companyId },
+          data: { quantityReceived: { increment: take }, valueReceived: { increment: roundCost(take.mul(price)) } },
+        });
       }
     }
     await tx.poReceipt.create({
@@ -344,7 +480,7 @@ export async function getPurchaseOrder(ctx: Ctx, id: string) {
         orderBy: { sequence: "asc" },
         include: {
           part: { select: { id: true, partNumber: true, revision: true, stockUnit: true } },
-          job: { select: { id: true, number: true, subNumber: true } },
+          allocations: { orderBy: { createdAt: "asc" }, include: { job: { select: { id: true, number: true, subNumber: true } } } },
           receipts: { orderBy: { receivedAt: "asc" }, include: { lot: { select: { lotNumber: true } } } },
         },
       },
@@ -365,7 +501,18 @@ export async function getPurchaseOrder(ctx: Ctx, id: string) {
       total: cents(l.quantity.mul(l.unitPrice)).toFixed(2),
       received: formatQty(l.quantityReceived),
       remaining: remaining.gt(0) ? formatQty(remaining) : "0",
-      job: l.job ? { id: l.job.id, label: jobNumberLabel(l.job.number, l.job.subNumber) } : null,
+      /** The parts of the line bought for jobs (in the line's unit); the rest is for stock. */
+      forJobs: l.allocations.map((a) => ({
+        id: a.id,
+        jobId: a.job.id,
+        label: jobNumberLabel(a.job.number, a.job.subNumber),
+        quantity: formatQty(roundQty(a.quantity.div(l.stockFactor))),
+        received: formatQty(roundQty(a.quantityReceived.div(l.stockFactor))),
+      })),
+      forStock: (() => {
+        const rest = l.quantity.sub(allocated(l.allocations).div(l.stockFactor));
+        return rest.gt(0) ? formatQty(roundQty(rest)) : "0";
+      })(),
       dueDate: l.dueDate,
       receipts: l.receipts.map((r) => ({
         id: r.id,
