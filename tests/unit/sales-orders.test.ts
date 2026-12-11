@@ -203,13 +203,13 @@ describe("from a won quote", () => {
     expect((await salesOrdersForQuote(s.ctx, s.quote.id)).map((x) => x.label)).toEqual(["SO-1001", "SO-1002"]);
   });
 
-  it("only from won quotes", async () => {
+  it("only from sent or won quotes (a draft is refused)", async () => {
     const s = await shop();
     const quote = await createQuote(s.ctx, s.customer.id);
     const line = await addLine(s.ctx, quote.id, s.part.id);
     await addQuantity(s.ctx, line.id, { quantity: "1" });
     await expect(createSalesOrderFromQuote(s.ctx, quote.id, { lines: [{ lineId: line.id, quantity: "1", dueDate: "2099-01-01" }] }))
-      .rejects.toThrow("Only won quotes");
+      .rejects.toThrow("Only sent or won quotes");
   });
 });
 

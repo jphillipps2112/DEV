@@ -489,7 +489,8 @@ export async function createSalesOrderFromQuote(ctx: Ctx, quoteId: string, input
     include: { lines: { include: { quantities: true, operations: true, outside: true, charges: { orderBy: { createdAt: "asc" } } } } },
   });
   if (!quote) throw new UserFacingError("Quote not found.");
-  if (quote.status !== "WON") throw new UserFacingError("Only won quotes can become sales orders.");
+  // A sent quote the customer has just ordered from is marked won once its order is made.
+  if (quote.status !== "WON" && quote.status !== "SENT") throw new UserFacingError("Only sent or won quotes can become sales orders.");
 
   const lines = data.lines.map((chosen) => {
     const line = quote.lines.find((l) => l.id === chosen.lineId);
@@ -511,18 +512,84 @@ export async function createSalesOrderFromQuote(ctx: Ctx, quoteId: string, input
     { customerId: quote.customerId, quoteId: quote.id, customerPo: data.customerPo, needBy: data.needBy, shipTo: quoteShipTo(quote) },
     lines,
   );
-  if (!data.makeJobs) return { order, jobs: [] };
+  const markWon = async () => {
+    if (quote.status === "SENT") await t.quote.update({ where: { id: quote.id }, data: { status: "WON", decidedAt: new Date() } });
+  };
+  if (!data.makeJobs) {
+    await markWon();
+    return { order, jobs: [] };
+  }
   try {
     const jobs: NewJob[] = [];
     for (const [i, chosen] of data.lines.entries()) {
       const line = await getLine(ctx, created[i].id);
       jobs.push(await jobForLine(ctx, line, chosen.quantity, chosen.dueDate, chosen.assemblyMode));
     }
-    return { order, jobs: await createJobsWithOps(ctx, jobs) };
+    const made = await createJobsWithOps(ctx, jobs);
+    await markWon();
+    return { order, jobs: made };
   } catch (e) {
     await discardOrderRecord(ctx, order.id);
     throw e;
   }
+}
+
+export type QuoteToOrder = {
+  id: string;
+  number: number;
+  status: "SENT" | "WON";
+  customerName: string;
+  sentAt: Date | null;
+  validUntil: Date | null;
+  lines: string[];
+};
+
+/**
+ * For New sales order → "From a quote": sent and won quotes that aren't on a live sales order yet, newest first.
+ * Every word typed must appear in the quote number, customer name, or a line's part number or description.
+ */
+export async function quotesToOrder(ctx: Ctx, opts: { q?: string; customerId?: string } = {}): Promise<QuoteToOrder[]> {
+  requireRole(ctx, ...CAN_USE);
+  const words = (opts.q ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 8);
+  const contains = (w: string) => ({ contains: w, mode: "insensitive" as const });
+  const rows = await tenantDb(ctx.companyId).quote.findMany({
+    where: {
+      status: { in: ["SENT", "WON"] },
+      salesOrders: { none: { status: { not: "CANCELLED" } } },
+      ...(opts.customerId ? { customerId: opts.customerId } : {}),
+      AND: words.map((w) => {
+        const n = Number(w.replace(/^q-?/i, ""));
+        return {
+          OR: [
+            ...(Number.isInteger(n) && n > 0 ? [{ number: n }] : []),
+            { customer: { name: contains(w) } },
+            { lines: { some: { part: { partNumber: contains(w) } } } },
+            { lines: { some: { part: { description: contains(w) } } } },
+            { lines: { some: { freeformNumber: contains(w) } } },
+            { lines: { some: { freeformDescription: contains(w) } } },
+          ],
+        };
+      }),
+    },
+    include: {
+      customer: { select: { name: true } },
+      lines: { orderBy: { sortOrder: "asc" }, include: { part: { select: { partNumber: true, revision: true, description: true } } } },
+    },
+    orderBy: { number: "desc" },
+    take: 50,
+  });
+  return rows.map((q) => ({
+    id: q.id,
+    number: q.number,
+    status: q.status as "SENT" | "WON",
+    customerName: q.customer.name,
+    sentAt: q.sentAt,
+    validUntil: q.validUntil,
+    lines: q.lines.map((l) => {
+      const item = itemOf(l);
+      return item.partNumber ? `${item.partNumber}${item.revision ? ` Rev ${item.revision}` : ""}` : item.description;
+    }),
+  }));
 }
 
 /** A won quote straight to jobs (through a sales order). Returns the jobs. */

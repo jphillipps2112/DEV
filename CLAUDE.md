@@ -714,6 +714,13 @@ Online customers, invoices and items later.
   routing and optional BOM; a job needs at least one step; finished pieces go into stock at the job's actual cost);
   (5) **supplier screen buttons**: Create PO, Receive material (the supplier's open PO lines on one screen, first part of
   the Receiving screen), Create RFQ (after RFQs are built).
+- **Sales order from a quote, starting in Sales orders** (branch `so-from-quote`, piece 1 of "start from either end").
+  **New sales order** has two sections: **From a quote** (sent and won quotes not on a live sales order, newest first; search
+  by quote number, customer, part number or description, every word must match; the customer page's "New sales order" shows
+  that customer's quotes; "Use this quote" opens the same form as "Create sales order" on the quote) and **Start a blank
+  order** (as before). A **sent** quote can now become a sales order (from either place) and is marked **won** once the
+  order (and its jobs, if ticked) is made; if anything fails it stays sent. A quote whose order was cancelled is offered
+  again. Service `quotesToOrder` in `services/sales-orders.ts`. 316 logic + 58 browser tests.
 - **Quotes vs engineering (owner 2026-12-11, "Quote copy + send back")**: a quote line holds its **own editable copy** of
   the part's routing, outside services and materials; editing it never changes the part master. A changed line shows
   "differs from part master". After a quote is won, **"Update part master from this quote"** makes a new **draft
