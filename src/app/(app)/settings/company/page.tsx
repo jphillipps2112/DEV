@@ -34,7 +34,9 @@ export default async function CompanySettingsPage() {
           name: s.name, addressLine1: text(s.addressLine1), addressLine2: text(s.addressLine2), city: text(s.city),
           state: text(s.state), postalCode: text(s.postalCode), country: text(s.country), phone: text(s.phone),
           email: text(s.email), website: text(s.website), timeZone: s.timeZone,
-          defaultMarkupPercent: s.defaultMarkupPercent, showWorkingManFooter: s.showWorkingManFooter,
+          showWorkingManFooter: s.showWorkingManFooter, defaultPricingMethod: s.defaultPricingMethod,
+          defaultMarkupInHouse: s.defaultMarkupInHouse, defaultMarkupLabor: s.defaultMarkupLabor, defaultMarkupBurden: s.defaultMarkupBurden,
+          defaultMarkupMachine: s.defaultMarkupMachine, defaultMarkupMaterial: s.defaultMarkupMaterial, defaultMarkupOutside: s.defaultMarkupOutside,
         }}
       />
       <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-5" data-testid="valuation">

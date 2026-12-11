@@ -79,7 +79,6 @@ export async function setUpShop(page: Page) {
 
 /** Adds a part to the open draft quote from the grid's last row (copies its routing unless `copy: false`). */
 export async function addPartToQuote(page: Page, label: string | RegExp, { copy = true }: { copy?: boolean } = {}) {
-  await openAllSections(page);
   const lines = page.getByTestId("quote-line");
   const before = await lines.count();
   const add = page.getByTestId("add-line").filter({ visible: true });
@@ -89,12 +88,12 @@ export async function addPartToQuote(page: Page, label: string | RegExp, { copy 
   if (!copy) await add.getByLabel("Copy the part’s routing and materials").uncheck();
   await add.getByRole("button", { name: "Add line" }).click();
   await expect(lines).toHaveCount(before + 1);
+  await openAllSections(page);
   return lines.nth(before);
 }
 
 /** Adds a quick (freeform) line to the open draft quote. */
 export async function addQuickQuoteLine(page: Page, description: string, number = "") {
-  await openAllSections(page);
   const lines = page.getByTestId("quote-line");
   const before = await lines.count();
   const add = page.getByTestId("add-line").filter({ visible: true });
@@ -103,6 +102,7 @@ export async function addQuickQuoteLine(page: Page, description: string, number 
   await add.getByLabel("What is being made").fill(description);
   await add.getByRole("button", { name: "Add line" }).click();
   await expect(lines).toHaveCount(before + 1);
+  await openAllSections(page);
   return lines.nth(before);
 }
 
@@ -117,11 +117,11 @@ export const lineRow = (line: Locator) => line.locator(":scope > tr").first();
 /** The status (Saved. / error) of a quote line's own row. */
 export const lineRowStatus = (line: Locator) => line.locator(":scope > tr").first().locator("td").last();
 
-/** Types a line's material cost and/or markup into the grid and waits for the save. */
-export async function setQuoteLineCosts(line: Locator, { material, markup }: { material?: string; markup?: string }) {
-  if (material !== undefined) await line.getByLabel("Material cost per piece ($)").first().fill(material);
-  if (markup !== undefined) await line.getByLabel("Markup %").first().fill(markup);
-  await (markup !== undefined ? line.getByLabel("Markup %") : line.getByLabel("Material cost per piece ($)")).first().press("Enter");
+/** Types a line's material cost into the grid and waits for the save (markups are on the pricing worksheet). */
+export async function setQuoteLineCosts(line: Locator, { material }: { material: string }) {
+  const box = line.getByLabel("Material cost per piece ($)").first();
+  await box.fill(material);
+  await box.press("Enter");
   await expect(lineRowStatus(line)).toContainText("Saved.");
 }
 

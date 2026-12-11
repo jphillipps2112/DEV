@@ -7,9 +7,9 @@ import type { AuthContext } from "../auth/sessions";
 import { addressForContact, type Address } from "./customer-locations";
 import { UserFacingError } from "./errors";
 import { decimalField, optionalDateField, optionalText } from "./validation";
-import { priceQuantity, type QuantityPrice } from "./quote-pricing";
+import { MARKUP_KEYS, markupFromMargin, priceQuantity, worksheet, type QuantityPrice } from "./quote-pricing";
 import { withNextNumber } from "./numbering";
-import { defaultMarkupPercent } from "./company";
+import { laborBurdenPercent, markupField, quoteLineDefaults } from "./company";
 import { assertUsableRevision, partFitsCustomer, partLabel } from "./parts";
 import { materialRowsFromPart, materialTotal, writeMaterialRows } from "./quote-materials";
 import { checkPickedRate, hourlyRateFor } from "./billing-rates";
@@ -84,7 +84,9 @@ function lineView(line: LineRow) {
     })),
     materialsListed: line.materialsListed,
     materialFromList: line.materials.length > 0,
-    markupPercent: line.markupPercent.toString(),
+    /** Pricing worksheet settings. */
+    pricingMethod: line.pricingMethod,
+    markups: Object.fromEntries(MARKUP_KEYS.map((k) => [k, line[k].toString()])) as Record<(typeof MARKUP_KEYS)[number], string>,
     /** This line's own billing rate; null = the quote's. */
     billingRate: line.billingRate,
     /** Flat charges (tooling, handling…), the same at every quantity. */
@@ -367,10 +369,10 @@ export async function addLine(ctx: Ctx, quoteId: string, partId: string, opts: {
   const materials = copy ? await materialRowsFromPart(ctx, partId) : [];
   const material = materialTotal(materials);
   const sortOrder = await nextSortOrder(db, quoteId);
-  const markupPercent = await defaultMarkupPercent(ctx.companyId); // from Company settings
+  const defaults = await quoteLineDefaults(ctx.companyId); // pricing method and markups from Company settings
   return db.$transaction(async (tx) => {
     const line = await tx.quoteLine.create({
-      data: { companyId: ctx.companyId, quoteId, partId, sortOrder, markupPercent, materialCostPerPiece: material, materialsListed: true },
+      data: { companyId: ctx.companyId, quoteId, partId, sortOrder, ...defaults, materialCostPerPiece: material, materialsListed: true },
     });
     await writeMaterialRows(tx, ctx.companyId, line.id, materials);
     for (const [i, o] of routing.entries()) {
@@ -386,6 +388,7 @@ export async function addLine(ctx: Ctx, quoteId: string, partId: string, opts: {
             setupHours: o.setupHours,
             runMinutesPerPiece: o.runMinutesPerPiece,
             hourlyRate: await hourlyRateFor(tx, ctx.companyId, o.workCenter, quote.billingRateId), // today's price at the quote's rate
+            ...costRatesOf(o.workCenter),
           },
         });
       } else if (o.kind === "OUTSIDE") {
@@ -428,7 +431,7 @@ export async function addFreeformLine(ctx: Ctx, quoteId: string, input: z.input<
       freeformNumber: data.freeformNumber,
       freeformDescription: data.freeformDescription,
       sortOrder: await nextSortOrder(db, quoteId),
-      markupPercent: await defaultMarkupPercent(ctx.companyId),
+      ...(await quoteLineDefaults(ctx.companyId)),
       materialsListed: true,
     },
   });
@@ -450,15 +453,113 @@ async function nextStepSequence(db: ReturnType<typeof tenantDb>, lineId: string)
   return Math.max(op?.sequence ?? 0, out?.sequence ?? 0) + 10;
 }
 
-export const lineCostsSchema = z.object({
-  materialCostPerPiece: decimalField("material cost per piece", { places: 4, max: 99_999_999, allowBlankAsZero: true }),
-  markupPercent: decimalField("markup %", { places: 2, max: 1000, allowBlankAsZero: true }),
-});
+export const lineCostsSchema = z
+  .object({
+    materialCostPerPiece: decimalField("material cost per piece", { places: 4, max: 99_999_999, allowBlankAsZero: true }),
+    /** Shortcut: the same markup % on every worksheet row. */
+    markupPercent: decimalField("markup %", { places: 2, max: 1000, allowBlankAsZero: true }).optional(),
+  })
+  .transform(({ markupPercent, ...rest }) =>
+    markupPercent === undefined ? rest : { ...rest, ...Object.fromEntries(MARKUP_KEYS.map((k) => [k, markupPercent])) },
+  );
 
 export async function updateLineCosts(ctx: Ctx, lineId: string, input: z.input<typeof lineCostsSchema>) {
   const data = lineCostsSchema.parse(input);
   await getDraftLine(ctx, lineId);
   await tenantDb(ctx.companyId).quoteLine.update({ where: { id: lineId }, data: await keepListedMaterialCost(ctx, lineId, data) });
+}
+
+/** Cost rates copied onto a quote step from its work center (for the pricing worksheet). */
+function costRatesOf(wc: { laborCostRate: Prisma.Decimal | null; machineRate: Prisma.Decimal | null }) {
+  return { laborCostRate: wc.laborCostRate, machineCostRate: wc.machineRate };
+}
+
+// ---------- pricing worksheet ----------
+
+export const worksheetSchema = z
+  .object({
+    pricingMethod: z.enum(["BILLING_RATE", "COST_PLUS"], { error: "Choose a pricing method." }),
+    markupInHouse: markupField("in-house work"),
+    markupLabor: markupField("labor"),
+    markupBurden: markupField("burden"),
+    markupMachine: markupField("machine and overhead"),
+    markupMaterial: markupField("material"),
+    markupOutside: markupField("outside services"),
+  });
+
+export type WorksheetInput = z.input<typeof worksheetSchema>;
+
+/** The worksheet's settings as typed: a markup %, or a margin % (share of the price) turned into the markup that gives it. */
+export function worksheetInputFromForm(get: (name: string) => string | undefined): WorksheetInput {
+  const out: Record<string, string> = { pricingMethod: get("pricingMethod") ?? "" };
+  for (const k of MARKUP_KEYS) {
+    const margin = get(`${k}Margin`)?.trim();
+    if (margin) {
+      const m = margin.replace(/[%\s]/g, "");
+      if (!/^\d+(\.\d+)?$/.test(m) || Number(m) >= 100) throw new UserFacingError("Enter a margin from 0 to just under 100%.");
+      out[k] = markupFromMargin(m);
+    } else out[k] = get(k) ?? "";
+  }
+  return out as WorksheetInput;
+}
+
+async function worksheetLine(ctx: Ctx, lineId: string) {
+  requireRole(ctx, ...CAN_USE);
+  const line = await tenantDb(ctx.companyId).quoteLine.findFirst({
+    where: { id: lineId },
+    include: { operations: true, outside: true, quantities: { orderBy: { quantity: "asc" } }, quote: { select: { status: true } } },
+  });
+  if (!line) throw new UserFacingError("Quote line not found.");
+  return line;
+}
+
+/**
+ * The pricing worksheet for a line, worked out with these settings (nothing is saved): one sheet per quantity break,
+ * plus `extraQuantity` for a what-if quantity not on the quote.
+ */
+export async function previewLineWorksheet(ctx: Ctx, lineId: string, input: WorksheetInput, extraQuantity?: number) {
+  const settings = worksheetSchema.parse(input);
+  const line = await worksheetLine(ctx, lineId);
+  const inputs = { ...line, ...settings };
+  const quantities = line.quantities.map((q) => q.quantity);
+  if (extraQuantity && !quantities.includes(extraQuantity)) quantities.push(extraQuantity);
+  quantities.sort((a, b) => a - b);
+  return {
+    editable: line.quote.status === "DRAFT",
+    burdenPercent: line.burdenPercent.toString(),
+    sheets: quantities.map((q) => ({
+      ...worksheet(inputs, q),
+      onQuote: line.quantities.some((b) => b.quantity === q),
+      typedPrice: line.quantities.find((b) => b.quantity === q)?.unitPriceOverride?.toFixed(2) ?? null,
+    })),
+  };
+}
+
+/** Saves the worksheet's settings onto the line; with clearTypedPrices, the quantity breaks' typed prices are removed. */
+export async function saveLineWorksheet(ctx: Ctx, lineId: string, input: WorksheetInput, opts: { clearTypedPrices?: boolean } = {}) {
+  const data = worksheetSchema.parse(input);
+  await getDraftLine(ctx, lineId);
+  const db = tenantDb(ctx.companyId);
+  await db.$transaction(async (tx) => {
+    await tx.quoteLine.update({ where: { companyId: ctx.companyId, id: lineId }, data });
+    if (opts.clearTypedPrices) {
+      await tx.quoteQuantity.updateMany({ where: { companyId: ctx.companyId, quoteLineId: lineId }, data: { unitPriceOverride: null } });
+    }
+  });
+}
+
+/** Copies today's labor cost and machine rates from the work centers onto the line's steps, and today's burden %. */
+export async function refreshLineCostRates(ctx: Ctx, lineId: string) {
+  await getDraftLine(ctx, lineId);
+  const db = tenantDb(ctx.companyId);
+  const ops = await db.quoteOperation.findMany({ where: { quoteLineId: lineId }, include: { workCenter: true } });
+  const burdenPercent = await laborBurdenPercent(ctx.companyId);
+  await db.$transaction(async (tx) => {
+    for (const op of ops) {
+      await tx.quoteOperation.update({ where: { companyId: ctx.companyId, id: op.id }, data: costRatesOf(op.workCenter) });
+    }
+    await tx.quoteLine.update({ where: { companyId: ctx.companyId, id: lineId }, data: { burdenPercent } });
+  });
 }
 
 /** One save from the quote's line grid: the line's billing rate (re-prices its steps when changed) and its costs. */
@@ -583,6 +684,7 @@ export async function addOperation(ctx: Ctx, lineId: string, input: z.input<type
       quoteLineId: lineId,
       sequence: await nextStepSequence(db, lineId),
       hourlyRate: await hourlyRateFor(db, ctx.companyId, wc, line.billingRateId ?? line.quote.billingRateId), // snapshot
+      ...costRatesOf(wc),
     },
   });
 }

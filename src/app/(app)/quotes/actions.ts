@@ -195,3 +195,33 @@ export async function dropQuoteMaterialAction(quoteId: string, id: string, _p: F
 export async function copyPartMaterialsAction(quoteId: string, lineId: string, _p: FormState, _fd: FormData) {
   return change(quoteId, (a) => quoteMaterials.copyPartMaterials(a, lineId));
 }
+
+// ---------- pricing worksheet ----------
+
+/** Works out the worksheet with the typed settings (nothing is saved). */
+export async function previewWorksheetAction(lineId: string, settings: Record<string, string>, extraQuantity: number | null) {
+  const auth = await requireAuth();
+  try {
+    const input = quotes.worksheetInputFromForm((k) => settings[k]);
+    return { result: await quotes.previewLineWorksheet(auth, lineId, input, extraQuantity ?? undefined) };
+  } catch (e) {
+    if (e instanceof UserFacingError || e instanceof ForbiddenError) return { error: e.message };
+    if (e instanceof ZodError) return { error: Object.values(fieldErrors(e))[0] ?? "Please check the numbers." };
+    throw e;
+  }
+}
+
+export async function saveWorksheetAction(quoteId: string, lineId: string, _p: FormState, fd: FormData) {
+  return change(
+    quoteId,
+    (a) =>
+      quotes.saveLineWorksheet(a, lineId, quotes.worksheetInputFromForm((k) => fd.get(k)?.toString()), {
+        clearTypedPrices: fd.get("clearTypedPrices") === "on",
+      }),
+    "Saved. The line's prices are updated.",
+  );
+}
+
+export async function refreshCostRatesAction(quoteId: string, lineId: string) {
+  return change(quoteId, (a) => quotes.refreshLineCostRates(a, lineId), "Cost rates updated from the work centers.");
+}

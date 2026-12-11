@@ -38,6 +38,16 @@ model Company {
   inventoryValuation   InventoryValuation @default(AVERAGE) // how stock is valued; fixed once stock has moved
   laborBurdenPercent   Decimal            @default(0) @db.Decimal(6, 2) // payroll taxes, insurance, benefits on top of wages
 
+  // Pricing worksheet defaults for new quote lines (markup % on cost per row). defaultMarkupPercent above is no longer
+  // used (replaced by these 2026-12-11; drop in a later release).
+  defaultPricingMethod  PricingMethod @default(BILLING_RATE)
+  defaultMarkupInHouse  Decimal       @default(25) @db.Decimal(8, 4)
+  defaultMarkupLabor    Decimal       @default(25) @db.Decimal(8, 4)
+  defaultMarkupBurden   Decimal       @default(25) @db.Decimal(8, 4)
+  defaultMarkupMachine  Decimal       @default(25) @db.Decimal(8, 4)
+  defaultMarkupMaterial Decimal       @default(25) @db.Decimal(8, 4)
+  defaultMarkupOutside  Decimal       @default(25) @db.Decimal(8, 4)
+
   memberships          Membership[]
   sessions             Session[]
   customers            Customer[]
@@ -243,20 +253,22 @@ model Contact {
 /// A machine or department that work is routed through, with the hourly rate
 /// used for quoting (labor + machine + overhead, i.e. the "shop rate").
 model WorkCenter {
-  id           String         @id @default(cuid())
-  companyId    String
-  name         String
-  description  String?
-  hourlyRate   Decimal        @db.Decimal(10, 2) // all-in shop rate, used for quoting
-  machineRate  Decimal?       @db.Decimal(10, 2) // machine + overhead per hour, without operator wages (actual cost)
-  groupId      String? // NO LONGER USED (replaced by WorkCenterAlternate 2026-12-11); drop in a later release
+  id            String         @id @default(cuid())
+  companyId     String
+  name          String
+  description   String?
+  hourlyRate    Decimal        @db.Decimal(10, 2) // all-in shop rate, used for quoting
+  machineRate   Decimal?       @db.Decimal(10, 2) // machine + overhead per hour, without operator wages (actual cost)
+  /// What an operator on this machine costs per hour, before burden (for estimating with Cost + markup).
+  laborCostRate Decimal?       @db.Decimal(10, 2)
+  groupId       String? // NO LONGER USED (replaced by WorkCenterAlternate 2026-12-11); drop in a later release
   /// Whether this machine's work may move to its alternates on its own (scheduler) or only by hand.
-  reassignMode ReassignMode   @default(MANUAL)
+  reassignMode  ReassignMode   @default(MANUAL)
   /// Finite: the scheduler fills only the hours this machine has. Infinite: no limit (e.g. a department).
-  scheduling   SchedulingMode @default(FINITE)
-  active       Boolean        @default(true)
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
+  scheduling    SchedulingMode @default(FINITE)
+  active        Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   company      Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
   group        WorkCenterGroup?      @relation(fields: [companyId, groupId], references: [companyId, id])
@@ -274,6 +286,14 @@ model WorkCenter {
   @@unique([companyId, name])
   @@unique([companyId, id])
   @@index([companyId, groupId])
+}
+
+/// How a quote line is priced. BILLING_RATE: in-house work at the billing rate (plus a markup %), material and
+/// outside services at cost plus markup. COST_PLUS: every cost row (labor, burden, machine, material, outside) plus
+/// its own markup %.
+enum PricingMethod {
+  BILLING_RATE
+  COST_PLUS
 }
 
 enum SchedulingMode {
@@ -717,23 +737,33 @@ model Quote {
 
 /// One part on a quote, with its costing inputs.
 model QuoteLine {
-  id                   String   @id @default(cuid())
+  id                   String        @id @default(cuid())
   companyId            String
   quoteId              String
   partId               String? // a part record; null for a freeform line
   freeformNumber       String? // freeform line: the customer's part number, if any
   freeformDescription  String? // freeform line: what is being made
   sortOrder            Int
-  materialCostPerPiece Decimal  @default(0) @db.Decimal(12, 4)
-  markupPercent        Decimal  @default(25) @db.Decimal(6, 2)
+  materialCostPerPiece Decimal       @default(0) @db.Decimal(12, 4)
+  markupPercent        Decimal       @default(25) @db.Decimal(6, 2)
   /// This line's own billing rate; null = the quote's.
   billingRateId        String?
   /// True for lines with their own materials list (every line made after quote materials arrived, or once one is
   /// added): the material cost is the list's total when it has rows, and jobs take their materials from the list.
   /// False = an older line: material cost was typed, and jobs take the part's bill of materials.
-  materialsListed      Boolean  @default(false)
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  materialsListed      Boolean       @default(false)
+  /// Pricing worksheet: how the line is priced, and the markup % on cost for each row. markupPercent above is no
+  /// longer used (replaced by these 2026-12-11; drop in a later release).
+  pricingMethod        PricingMethod @default(BILLING_RATE)
+  burdenPercent        Decimal       @default(0) @db.Decimal(6, 2) // the company's labor burden %, copied when the line is made
+  markupInHouse        Decimal       @default(25) @db.Decimal(8, 4) // Billing rate method: on the in-house work at the billing rate
+  markupLabor          Decimal       @default(25) @db.Decimal(8, 4) // Cost + markup method: on labor cost
+  markupBurden         Decimal       @default(25) @db.Decimal(8, 4) // Cost + markup method: on burden
+  markupMachine        Decimal       @default(25) @db.Decimal(8, 4) // Cost + markup method: on machine and overhead
+  markupMaterial       Decimal       @default(25) @db.Decimal(8, 4) // both methods
+  markupOutside        Decimal       @default(25) @db.Decimal(8, 4) // both methods
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
 
   company         Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
   quote           Quote                 @relation(fields: [companyId, quoteId], references: [companyId, id], onDelete: Cascade)
@@ -762,6 +792,9 @@ model QuoteOperation {
   setupHours         Decimal  @db.Decimal(8, 2)
   runMinutesPerPiece Decimal  @db.Decimal(10, 2)
   hourlyRate         Decimal  @db.Decimal(10, 2)
+  /// Cost rates copied from the work center when the step is added (for the pricing worksheet); null = not set.
+  laborCostRate      Decimal? @db.Decimal(10, 2)
+  machineCostRate    Decimal? @db.Decimal(10, 2)
   createdAt          DateTime @default(now())
 
   company    Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)

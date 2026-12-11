@@ -32,6 +32,13 @@ export const workCenterSchema = z.object({
     .transform((v) => (v?.trim() ? v : undefined))
     .pipe(decimalField("a machine and overhead rate", { places: 2, max: 100000 }).optional())
     .transform((v) => v ?? null),
+  /** Standard labor cost per hour (an operator's pay on this machine, before burden), for estimating. Left out = keep. */
+  laborCostRate: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v.trim() ? v : ""))
+    .pipe(z.union([z.literal(""), decimalField("a standard labor cost per hour", { places: 2, max: 100000 })]).optional())
+    .transform((v) => (v === undefined ? undefined : v === "" ? null : v)),
   reassignMode: z.enum(["MANUAL", "AUTOMATIC"]).default("MANUAL"),
   scheduling: z.enum(["FINITE", "INFINITE"]).default("FINITE"),
   /** Machines that can take this one's work. Left out = keep the current list. */
@@ -48,6 +55,7 @@ export type WorkCenterView = {
   description: string | null;
   hourlyRate: string; // exact decimal, e.g. "95.50"
   machineRate: string | null;
+  laborCostRate: string | null;
   reassignMode: "MANUAL" | "AUTOMATIC";
   scheduling: "FINITE" | "INFINITE";
   /** Machines that can take this one's work (one direction), by name. */
@@ -61,6 +69,7 @@ function toView(w: {
   description: string | null;
   hourlyRate: Prisma.Decimal;
   machineRate: Prisma.Decimal | null;
+  laborCostRate: Prisma.Decimal | null;
   reassignMode: "MANUAL" | "AUTOMATIC";
   scheduling: "FINITE" | "INFINITE";
   alternates?: { alternate: { id: string; name: string; active: boolean } }[];
@@ -72,6 +81,7 @@ function toView(w: {
     description: w.description,
     hourlyRate: w.hourlyRate.toFixed(2),
     machineRate: w.machineRate ? w.machineRate.toFixed(2) : null,
+    laborCostRate: w.laborCostRate ? w.laborCostRate.toFixed(2) : null,
     reassignMode: w.reassignMode,
     scheduling: w.scheduling,
     alternates: (w.alternates ?? []).map((a) => a.alternate).sort((x, y) => x.name.localeCompare(y.name)),

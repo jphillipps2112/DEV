@@ -7,6 +7,7 @@ import type { QuoteStatus } from "@/generated/prisma/client";
 import { formatMoney, priceText } from "@/lib/money";
 import type { QuoteLineView } from "@/server/services/quotes";
 import { FreeformLineTools } from "./add-line";
+import { PricingWorksheetButton } from "./pricing-worksheet";
 import { LineCharges } from "@/components/line-charges";
 import { StepAddCells } from "@/components/step-add-cells";
 import { AddInput, AddRow, AddSelect, CellInput, CellSelect, EditableRow, GridSection, LineGrid } from "@/components/line-grid";
@@ -40,11 +41,11 @@ export function StatusButtons({ quoteId, changes }: { quoteId: string; changes: 
 // ---------- the lines grid ----------
 
 export const QUOTE_LINE_COLUMNS = [
-  { label: "#" }, { label: "Item" }, { label: "Billing rate" }, { label: "Material $/pc", right: true }, { label: "Markup %", right: true },
+  { label: "#" }, { label: "Item" }, { label: "Billing rate" }, { label: "Material $/pc", right: true }, { label: "Pricing" },
   { label: "Steps" }, { label: "Prices" }, { label: "Charges", right: true }, { label: "" },
 ];
 
-/** One quote line: a grid row (rate, material, markup) with its steps, services, quantities and charges underneath. */
+/** One quote line: a grid row (rate, material, pricing worksheet button) with its steps, services, quantities and charges underneath. */
 export function QuoteLineRow({
   quoteId, line, number, workCenters, editable, rates, quoteRateName, chargeOptions, note, materialParts,
 }: {
@@ -116,10 +117,17 @@ export function QuoteLineRow({
               ? <CellInput label="Material cost per piece ($)" name="materialCostPerPiece" inputMode="decimal" defaultValue={line.materialCostPerPiece} className="w-24 text-right" />
               : formatMoney(line.materialCostPerPiece)}
           </td>
-          <td className="px-2 py-1.5 text-right">
-            {editable
-              ? <CellInput label="Markup %" name="markupPercent" inputMode="decimal" defaultValue={line.markupPercent} className="w-20 text-right" />
-              : `${line.markupPercent}%`}
+          <td className="px-2 py-1.5" data-testid="line-pricing">
+            <PricingWorksheetButton
+              quoteId={quoteId}
+              lineId={line.id}
+              number={number}
+              lineLabel={`Line ${number} · ${label}${line.part.description ? ` · ${line.part.description}` : ""}`}
+              editable={editable}
+              rateName={line.billingRate?.name ?? quoteRateName}
+              pricingMethod={line.pricingMethod}
+              markups={line.markups}
+            />
           </td>
           <td className="px-2 py-1.5 text-xs text-slate-700">
             {line.operations.length} in-house{line.outside.length > 0 ? ` · ${line.outside.length} outside` : ""}

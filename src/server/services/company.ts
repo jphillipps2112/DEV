@@ -7,6 +7,9 @@ import { UserFacingError } from "./errors";
 import { checkbox, decimalField, optionalEmail, optionalText } from "./validation";
 import { isValidTimeZone } from "@/lib/dates";
 
+/** A markup % on cost for a pricing worksheet row. */
+export const markupField = (row: string) => decimalField(`the markup % on ${row}`, { places: 4, max: 9999, allowBlankAsZero: true });
+
 // Company settings live on the Company row itself, so this account-level service uses the
 // platform client — always limited to the signed-in user's own company id.
 
@@ -27,13 +30,26 @@ export const companySettingsSchema = z.object({
   email: optionalEmail,
   website: optionalText(200),
   timeZone: z.string().refine(isValidTimeZone, { error: "Choose a time zone." }),
-  defaultMarkupPercent: decimalField("default markup %", { places: 2, max: 1000, allowBlankAsZero: true }),
   showWorkingManFooter: checkbox,
+  // Pricing worksheet defaults for new quote lines
+  defaultPricingMethod: z.enum(["BILLING_RATE", "COST_PLUS"], { error: "Choose a pricing method." }),
+  defaultMarkupInHouse: markupField("in-house work"),
+  defaultMarkupLabor: markupField("labor"),
+  defaultMarkupBurden: markupField("burden"),
+  defaultMarkupMachine: markupField("machine and overhead"),
+  defaultMarkupMaterial: markupField("material"),
+  defaultMarkupOutside: markupField("outside services"),
 });
+
+const DEFAULT_MARKUPS = [
+  "defaultMarkupInHouse", "defaultMarkupLabor", "defaultMarkupBurden", "defaultMarkupMachine", "defaultMarkupMaterial", "defaultMarkupOutside",
+] as const;
 
 const settingsSelect = {
   name: true, addressLine1: true, addressLine2: true, city: true, state: true, postalCode: true, country: true,
-  phone: true, email: true, website: true, timeZone: true, defaultMarkupPercent: true, showWorkingManFooter: true,
+  phone: true, email: true, website: true, timeZone: true, showWorkingManFooter: true,
+  defaultPricingMethod: true, defaultMarkupInHouse: true, defaultMarkupLabor: true, defaultMarkupBurden: true,
+  defaultMarkupMachine: true, defaultMarkupMaterial: true, defaultMarkupOutside: true,
   logoType: true, logoUpdatedAt: true,
 } satisfies Prisma.CompanySelect;
 
@@ -41,7 +57,8 @@ const settingsSelect = {
 export async function getCompanySettings(ctx: Ctx) {
   requireRole(ctx, "ADMIN");
   const c = await db.company.findUniqueOrThrow({ where: { id: ctx.companyId }, select: settingsSelect });
-  return { ...c, defaultMarkupPercent: c.defaultMarkupPercent.toString(), hasLogo: Boolean(c.logoType) };
+  const markups = Object.fromEntries(DEFAULT_MARKUPS.map((k) => [k, c[k].toString()])) as Record<(typeof DEFAULT_MARKUPS)[number], string>;
+  return { ...c, ...markups, hasLogo: Boolean(c.logoType) };
 }
 
 export async function updateCompanySettings(ctx: Ctx, input: z.input<typeof companySettingsSchema>) {
@@ -100,8 +117,29 @@ export async function getLetterhead(ctx: Ctx) {
 
 export type Letterhead = Awaited<ReturnType<typeof getLetterhead>>;
 
-/** The markup new quote lines start with. */
-export async function defaultMarkupPercent(companyId: string) {
-  const c = await db.company.findUniqueOrThrow({ where: { id: companyId }, select: { defaultMarkupPercent: true } });
-  return c.defaultMarkupPercent;
+/** The pricing method, markups and labor burden % a new quote line starts with (from Company settings). */
+export async function quoteLineDefaults(companyId: string) {
+  const c = await db.company.findUniqueOrThrow({
+    where: { id: companyId },
+    select: {
+      defaultPricingMethod: true, laborBurdenPercent: true, defaultMarkupInHouse: true, defaultMarkupLabor: true, defaultMarkupBurden: true,
+      defaultMarkupMachine: true, defaultMarkupMaterial: true, defaultMarkupOutside: true,
+    },
+  });
+  return {
+    pricingMethod: c.defaultPricingMethod,
+    burdenPercent: c.laborBurdenPercent,
+    markupInHouse: c.defaultMarkupInHouse,
+    markupLabor: c.defaultMarkupLabor,
+    markupBurden: c.defaultMarkupBurden,
+    markupMachine: c.defaultMarkupMachine,
+    markupMaterial: c.defaultMarkupMaterial,
+    markupOutside: c.defaultMarkupOutside,
+  };
+}
+
+/** The company's labor burden %, copied onto quote lines when their cost rates are refreshed. */
+export async function laborBurdenPercent(companyId: string) {
+  const c = await db.company.findUniqueOrThrow({ where: { id: companyId }, select: { laborBurdenPercent: true } });
+  return c.laborBurdenPercent;
 }

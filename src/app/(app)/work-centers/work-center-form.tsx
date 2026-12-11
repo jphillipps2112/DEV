@@ -17,6 +17,7 @@ export function WorkCenterForm({
     description: string | null;
     hourlyRate: string;
     machineRate: string | null;
+    laborCostRate: string | null;
     reassignMode: "MANUAL" | "AUTOMATIC";
     scheduling: "FINITE" | "INFINITE";
     alternates: { id: string }[];
@@ -78,6 +79,18 @@ export function WorkCenterForm({
       />
       <p className="text-sm text-slate-600">
         The same rate without the operator&apos;s wages. Actual job cost will add each operator&apos;s own pay to this.
+      </p>
+      <Field
+        label="Standard labor cost ($/h)"
+        name="laborCostRate"
+        inputMode="decimal"
+        placeholder="Optional, e.g. 28.00"
+        defaultValue={values?.laborCostRate ?? ""}
+        error={state?.fields?.laborCostRate}
+      />
+      <p className="text-sm text-slate-600">
+        What an operator on this machine usually costs per hour, before burden. Quotes priced with Cost + markup use it,
+        with the company&apos;s labor burden % and the machine and overhead rate above.
       </p>
       <fieldset className="space-y-2" data-testid="wc-alternates">
         <legend className="text-sm font-medium">Alternates: machines that can take this one&apos;s work</legend>
