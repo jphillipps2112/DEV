@@ -15,7 +15,10 @@ import { makeCompany, resetDb } from "./helpers";
 
 beforeEach(resetDb);
 
-/** A shaft job for 10 pcs: 6 in of bar each (60 in), 2 screws each. 140 in of bar in stock (avg cost). */
+/**
+ * A shaft job for 10 pcs: 6 in of bar each (60 in), 2 screws each. The job is made before the bar
+ * arrives, so both become job requirements automatically; then 140 in of bar comes into stock (avg cost).
+ */
 async function shop(name = "A") {
   const ctx = { ...(await makeCompany(name)), userName: "Pat" };
   const customer = await createCustomer(ctx, { name: `${name} Customer`, paymentTerms: "NET_30" });
@@ -26,32 +29,44 @@ async function shop(name = "A") {
   await addPartOperation(ctx, shaft.id, { kind: "WORK_CENTER", workCenterId: saw.id, setupHours: "0", runMinutesPerPiece: "1" });
   await addBomLine(ctx, shaft.id, { componentPartId: bar.id, quantityPer: "6" });
   await addBomLine(ctx, shaft.id, { componentPartId: screw.id, quantityPer: "2" });
+  const job = await createJob(ctx, { customerId: customer.id, partId: shaft.id, quantity: "10", unitPrice: "50", dueDate: "2027-03-01" });
   await receiveStock(ctx, bar.id, { quantity: "40", unitCost: "0.50", lotNumber: "HEAT A" });
   await receiveStock(ctx, bar.id, { quantity: "100", unitCost: "0.80", lotNumber: "HEAT B" });
-  const job = await createJob(ctx, { customerId: customer.id, partId: shaft.id, quantity: "10", unitPrice: "50", dueDate: "2027-03-01" });
   const supplier = await createSupplier(ctx, { name: "Steel Co" });
   return { ctx, customer, shaft, bar, screw, job, supplier };
+}
+
+type C = Awaited<ReturnType<typeof shop>>["ctx"];
+/** The open requirement made automatically for a material (by part number or description, and job). */
+async function autoReq(ctx: C, start: string, job = "J-1001") {
+  const r = (await listRequirements(ctx, { show: "OPEN" })).find((x) => x.description.startsWith(start) && x.job.label === job);
+  if (!r) throw new Error(`no requirement for ${start} on ${job}`);
+  return r;
 }
 
 describe("job requirements and PO lines split between jobs and stock", () => {
   it("buy for a job → PO from requirements → extra for stock; receiving puts the job's part on the job, the rest in stock", async () => {
     const { ctx, bar, job, supplier } = await shop();
     const barLine = (await getJob(ctx, job.id)).materials[0];
-    const req = await createRequirement(ctx, barLine.id); // blank = what's still needed
-    expect(req.quantity.toString()).toBe("60");
+    // Made with the job: no bar in stock then, so all 60 in is to buy, needed by the job's due date.
+    const req = await autoReq(ctx, "BAR-1");
+    expect([req.quantity, req.note]).toEqual(["60", "Not in stock when the job was made"]);
     expect(req.neededBy?.toISOString().slice(0, 10)).toBe("2027-03-01");
     await expect(createRequirement(ctx, barLine.id)).rejects.toThrow("Nothing left to buy");
 
     let list = await listRequirements(ctx);
-    expect(list.map((r) => [r.job.label, r.toBuy, r.unit])).toEqual([["J-1001", "60", "in"]]);
+    expect(list.map((r) => [r.job.label, r.description.slice(0, 5), r.toBuy, r.unit])).toEqual([
+      ["J-1001", "BAR-1", "60", "in"],
+      ["J-1001", "SCR-1", "20", "ea"],
+    ]);
 
     const poId = await createPoFromRequirements(ctx, { supplierId: supplier.id, requirementIds: [req.id] });
     let po = await getPurchaseOrder(ctx, poId);
     expect(po.lines.map((l) => [l.quantity, l.unit, l.unitPrice, l.forStock])).toEqual([["60", "in", "0.6", "0"]]);
     expect(po.lines[0].forJobs.map((j) => [j.label, j.quantity])).toEqual([["J-1001", "60"]]);
-    expect(await listRequirements(ctx)).toEqual([]); // nothing left to buy
+    expect((await listRequirements(ctx)).map((r) => r.description.slice(0, 5))).toEqual(["SCR-1"]); // the bar is on order
     list = await listRequirements(ctx, { show: "OPEN" });
-    expect(list.map((r) => [r.ordered, r.toBuy, r.pos.map((p) => p.label)])).toEqual([["60", "0", ["PO-1001"]]]);
+    expect(list.map((r) => [r.ordered, r.toBuy, r.pos.map((p) => p.label)])).toEqual([["60", "0", ["PO-1001"]], ["0", "20", []]]);
     expect((await materialSupply(ctx, job.id)).get(barLine.id)).toEqual({ toBuy: "0", onOrder: "60", pos: [{ id: poId, label: "PO-1001" }] });
 
     // Buy 40 more on the same line for stock; can't cut the line below what the job needs.
@@ -81,9 +96,8 @@ describe("job requirements and PO lines split between jobs and stock", () => {
     const jobs = [];
     for (const due of ["2027-01-01", "2027-02-01"]) {
       const j = await createJob(ctx, { customerId: customer.id, partId: shaft.id, quantity: "10", unitPrice: "50", dueDate: due });
-      await addJobMaterial(ctx, j.id, { partId: rod.id, quantityPer: "2.5" });
-      const m = (await getJob(ctx, j.id)).materials.find((x) => x.partId === rod.id)!;
-      jobs.push({ job: j, req: await createRequirement(ctx, m.id) });
+      await addJobMaterial(ctx, j.id, { partId: rod.id, quantityPer: "2.5" }); // none in stock: a requirement for 25 ft
+      jobs.push({ job: j, req: await autoReq(ctx, "ROD", `J-${j.number}`) });
     }
     const poId = await createPoFromRequirements(ctx, { supplierId: supplier.id, requirementIds: jobs.map((x) => x.req.id) });
     let po = await getPurchaseOrder(ctx, poId);
@@ -129,8 +143,8 @@ describe("job requirements and PO lines split between jobs and stock", () => {
   it("typed-in material: requirement → PO line → charged to the job at the price paid", async () => {
     const { ctx, job, supplier } = await shop();
     await addJobMaterial(ctx, job.id, { description: "Fixture plate", quantityPer: "0.1", unit: "ea", unitCost: "30" });
-    const m = (await getJob(ctx, job.id)).materials.find((x) => x.description === "Fixture plate")!;
-    const req = await createRequirement(ctx, m.id);
+    const req = await autoReq(ctx, "Fixture plate"); // typed-in material is always bought
+    expect(req.note).toBe("Typed-in material to buy");
     const poId = await createPoFromRequirements(ctx, { supplierId: supplier.id, requirementIds: [req.id] });
     const po = await getPurchaseOrder(ctx, poId);
     expect(po.lines.map((l) => [l.description, l.quantity, l.unit, l.unitPrice])).toEqual([["Fixture plate", "1", "ea", "30"]]);
@@ -144,8 +158,8 @@ describe("job requirements and PO lines split between jobs and stock", () => {
     const [barLine, screwLine] = (await getJob(ctx, job.id)).materials;
     const r1 = await createRequirement(ctx, barLine.id, { quantity: "10" });
     const poId = await createPoFromRequirements(ctx, { supplierId: supplier.id, requirementIds: [r1.id] });
-    const r2 = await createRequirement(ctx, screwLine.id);
-    expect(r2.quantity.toString()).toBe("20");
+    const r2 = await autoReq(ctx, "SCR-1");
+    expect(r2.quantity).toBe("20");
     expect(await createPoFromRequirements(ctx, { supplierId: supplier.id, poId, requirementIds: [r2.id] })).toBe(poId);
     expect((await getPurchaseOrder(ctx, poId)).lines.length).toBe(2);
     const other = await createSupplier(ctx, { name: "Other" });
@@ -155,7 +169,9 @@ describe("job requirements and PO lines split between jobs and stock", () => {
     expect((await listRequirements(ctx, { show: "OPEN" })).map((r) => r.id)).not.toContain(r3.id);
     // A material with nothing issued can be removed; its open requirements go with it, the PO keeps buying for the job.
     await removeJobMaterial(ctx, screwLine.id);
-    expect((await listRequirements(ctx, { show: "OPEN" })).map((r) => r.id)).toEqual([r1.id]);
+    const open = (await listRequirements(ctx, { show: "OPEN" })).map((r) => r.id);
+    expect(open).toContain(r1.id);
+    expect(open).not.toContain(r2.id);
     expect((await getPurchaseOrder(ctx, poId)).lines[1].forJobs[0].label).toBe("J-1001");
   });
 
@@ -163,8 +179,9 @@ describe("job requirements and PO lines split between jobs and stock", () => {
     const a = await shop("A");
     const b = await shop("B");
     const aBar = (await getJob(a.ctx, a.job.id)).materials[0];
-    const req = await createRequirement(a.ctx, aBar.id);
-    expect(await listRequirements(b.ctx)).toEqual([]);
+    const req = await createRequirement(a.ctx, aBar.id, { quantity: "5" });
+    expect((await listRequirements(b.ctx)).every((r) => r.job.label === "J-1001" && r.id !== req.id)).toBe(true);
+    expect((await listRequirements(b.ctx, { show: "OPEN" })).map((r) => r.id)).not.toContain(req.id);
     await expect(createRequirement(b.ctx, aBar.id)).rejects.toThrow(UserFacingError);
     await expect(cancelRequirement(b.ctx, req.id)).rejects.toThrow(UserFacingError);
     await expect(createPoFromRequirements(b.ctx, { supplierId: b.supplier.id, requirementIds: [req.id] })).rejects.toThrow(UserFacingError);

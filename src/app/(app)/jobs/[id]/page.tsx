@@ -352,6 +352,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
                       {m.stocked && !m.madeInHouse ? (
                         <div className="space-y-1">
                           <span className="tabular-nums">{m.issued} {m.unit}</span>
+                          {m.reserved && <span className="block text-xs text-slate-600" data-testid="material-reserved">Reserved: {m.reserved} {m.unit}</span>}
                           {workable && (
                             <IssueMaterialForm
                               key={`${m.id}-${m.issued}`}

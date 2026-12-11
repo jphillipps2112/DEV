@@ -14,7 +14,9 @@ type Line = {
   needed: string;
   issued: string;
   pending: string;
+  reserved: string;
   left: string;
+  toPull: string;
   onHand: string | null;
   defaultAction: "TAKE" | "BUY" | "LEAVE" | null;
   preview: { lotNumber: string | null; location: string | null; quantity: string }[];
@@ -38,6 +40,7 @@ export function PullForm({ jobId, lines }: { jobId: string; lines: Line[] }) {
               <th className="px-3 py-2 text-right font-medium">Needed</th>
               <th className="px-3 py-2 text-right font-medium">Issued</th>
               <th className="px-3 py-2 text-right font-medium">Coming</th>
+              <th className="px-3 py-2 text-right font-medium">Reserved</th>
               <th className="px-3 py-2 text-right font-medium">Still needed</th>
               <th className="px-3 py-2 text-right font-medium">In stock</th>
               <th className="px-3 py-2 font-medium">Do</th>
@@ -56,6 +59,7 @@ export function PullForm({ jobId, lines }: { jobId: string; lines: Line[] }) {
                 <td className="px-3 py-2 text-right tabular-nums">{l.needed} {l.unit}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{l.issued}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{l.pending}</td>
+                <td className="px-3 py-2 text-right tabular-nums" data-testid="pull-reserved">{l.reserved}</td>
                 <td className="px-3 py-2 text-right font-medium tabular-nums" data-testid="pull-left">{l.left}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{l.onHand ?? "—"}</td>
                 {l.defaultAction === null ? (
@@ -73,7 +77,7 @@ export function PullForm({ jobId, lines }: { jobId: string; lines: Line[] }) {
                       </select>
                     </td>
                     <td className="px-3 py-2">
-                      <input name={`qty_${l.id}`} defaultValue={l.left} inputMode="decimal" aria-label={`Quantity of ${l.description}`}
+                      <input key={choice[l.id]} name={`qty_${l.id}`} defaultValue={choice[l.id] === "TAKE" ? l.toPull : l.left} inputMode="decimal" aria-label={`Quantity of ${l.description}`}
                         disabled={choice[l.id] === "LEAVE"}
                         className="w-24 rounded-md border border-slate-300 bg-white px-2 py-1 text-right tabular-nums disabled:opacity-50" />
                     </td>

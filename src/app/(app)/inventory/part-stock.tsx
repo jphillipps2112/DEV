@@ -31,6 +31,14 @@ export async function PartStock({
           </dd>
         </div>
         <div>
+          <dt className="text-sm text-slate-500">Reserved for jobs</dt>
+          <dd className="text-lg tabular-nums" data-testid="reserved">{s.reserved} {s.unit}</dd>
+        </div>
+        <div>
+          <dt className="text-sm text-slate-500">Available</dt>
+          <dd className="text-lg tabular-nums" data-testid="available">{s.available} {s.unit}</dd>
+        </div>
+        <div>
           <dt className="text-sm text-slate-500">Reorder point</dt>
           <dd className="text-lg">{s.reorderPoint ? `${s.reorderPoint} ${s.unit}` : "—"}</dd>
         </div>

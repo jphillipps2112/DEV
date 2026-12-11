@@ -207,6 +207,11 @@ export async function materialSupply(ctx: Ctx, jobId: string) {
 
 // ---------- buying ----------
 
+/** An outside service's planned price per piece: cost per piece plus the lot charge spread over the job. */
+function outsidePrice(op: { outsideCostPerPiece: Prisma.Decimal; outsideLotCharge: Prisma.Decimal }, quantity: number) {
+  return op.outsideCostPerPiece.add(quantity > 0 ? op.outsideLotCharge.div(quantity) : 0).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
+}
+
 export const buySchema = z.object({
   supplierId: z.string({ error: "Choose a supplier." }).min(1, { error: "Choose a supplier." }),
   /** Add to this draft PO of the supplier; blank = start a new PO. */
@@ -226,7 +231,13 @@ export async function createPoFromRequirements(ctx: Ctx, input: z.input<typeof b
   const db = tenantDb(ctx.companyId);
   const reqs = await db.jobRequirement.findMany({
     where: { id: { in: data.requirementIds }, status: "OPEN", job: { status: { in: [...WORKABLE] } } },
-    include: { part: true, jobMaterial: { select: { unitCost: true } }, ...allocInclude },
+    include: {
+      part: true,
+      jobMaterial: { select: { unitCost: true } },
+      jobOperation: { select: { outsideCostPerPiece: true, outsideLotCharge: true } },
+      job: { select: { quantity: true } },
+      ...allocInclude,
+    },
     orderBy: { createdAt: "asc" },
   });
   if (reqs.length !== new Set(data.requirementIds).size) throw new UserFacingError("Some of those requirements are no longer open; refresh the list.");
@@ -295,7 +306,7 @@ export async function createPoFromRequirements(ctx: Ctx, input: z.input<typeof b
             quantity: roundQty(need),
             unit: first.unit,
             stockFactor: 1,
-            unitPrice: first.jobMaterial?.unitCost ?? 0,
+            unitPrice: first.jobMaterial?.unitCost ?? (first.jobOperation ? outsidePrice(first.jobOperation, first.job.quantity) : 0),
           },
         });
       }

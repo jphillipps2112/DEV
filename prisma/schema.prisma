@@ -1054,8 +1054,9 @@ model JobOperation {
   job        Job         @relation(fields: [companyId, jobId], references: [companyId, id], onDelete: Cascade)
   workCenter WorkCenter? @relation(fields: [companyId, workCenterId], references: [companyId, id], onDelete: NoAction)
 
-  materials   JobMaterial[] // materials used at this step
-  timeEntries TimeEntry[]
+  materials    JobMaterial[] // materials used at this step
+  timeEntries  TimeEntry[]
+  requirements JobRequirement[] // outside service to buy
 
   @@unique([companyId, id])
   @@index([companyId, jobId])
@@ -1078,6 +1079,9 @@ model JobMaterial {
   operationId String? // the step that uses it; null = the first step
   issueMethod IssueMethod @default(MANUAL) // copied from the part when added
   notes       String?
+  /// Stock held for this line (stock units), not yet issued: set when the job is made, used up as it is pulled.
+  /// Counts against the part's available stock only while the job is open, in progress or complete.
+  reserved    Decimal     @default(0) @db.Decimal(14, 4)
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 
@@ -1358,26 +1362,29 @@ enum RequirementStatus {
 
 /// Material a job needs bought (not taken from stock). Purchasing turns these into PO lines.
 model JobRequirement {
-  id            String            @id @default(cuid())
-  companyId     String
-  jobId         String
-  jobMaterialId String? // the job's material line
-  partId        String? // null for a typed-in material
-  description   String
-  unit          String // the material's unit (a part's stock unit)
-  quantity      Decimal           @db.Decimal(14, 4) // in `unit`
-  neededBy      DateTime?         @db.Date
-  status        RequirementStatus @default(OPEN)
-  note          String?
-  createdByName String?
-  createdAt     DateTime          @default(now())
-  updatedAt     DateTime          @updatedAt
+  id             String            @id @default(cuid())
+  companyId      String
+  jobId          String
+  jobMaterialId  String? // the job's material line
+  /// An outside-service step to buy (heat treat, plating): set instead of a material line.
+  jobOperationId String?
+  partId         String? // null for a typed-in material
+  description    String
+  unit           String // the material's unit (a part's stock unit)
+  quantity       Decimal           @db.Decimal(14, 4) // in `unit`
+  neededBy       DateTime?         @db.Date
+  status         RequirementStatus @default(OPEN)
+  note           String?
+  createdByName  String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
 
-  company     Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  job         Job                @relation(fields: [companyId, jobId], references: [companyId, id], onDelete: NoAction)
-  jobMaterial JobMaterial?       @relation(fields: [companyId, jobMaterialId], references: [companyId, id], onDelete: NoAction)
-  part        Part?              @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
-  allocations PoLineAllocation[]
+  company      Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  job          Job                @relation(fields: [companyId, jobId], references: [companyId, id], onDelete: NoAction)
+  jobMaterial  JobMaterial?       @relation(fields: [companyId, jobMaterialId], references: [companyId, id], onDelete: NoAction)
+  jobOperation JobOperation?      @relation(fields: [companyId, jobOperationId], references: [companyId, id], onDelete: NoAction)
+  part         Part?              @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
+  allocations  PoLineAllocation[]
 
   @@unique([companyId, id])
   @@index([companyId, status])

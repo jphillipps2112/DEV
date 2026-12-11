@@ -3,7 +3,8 @@ import { createCustomer } from "@/server/services/customers";
 import { createPart } from "@/server/services/parts";
 import { createWorkCenter } from "@/server/services/work-centers";
 import { addBomLine, addPartOperation } from "@/server/services/bom";
-import { addJobMaterial, createJob, getJob } from "@/server/services/jobs";
+import { addJobMaterial, addJobOperation, cancelJob, createJob, getJob, removeJobOperation } from "@/server/services/jobs";
+import { issueToJob } from "@/server/services/job-stock";
 import { getPartStock, receiveStock } from "@/server/services/inventory";
 import { createSupplier } from "@/server/services/suppliers";
 import { getPurchaseOrder, markOrdered, receivePoLine } from "@/server/services/purchasing";
@@ -42,14 +43,19 @@ async function shop(name = "A") {
 const byDesc = <T extends { description: string }>(rows: T[], start: string) => rows.find((r) => r.description.startsWith(start))!;
 
 describe("pulling material for a job", () => {
-  it("checks stock and suggests: take from stock (oldest lot + bin), buy what isn't stocked, leave backflush", async () => {
+  it("making the job reserves stock and asks Purchasing for the rest; the pull screen takes the reserved stock (oldest lot + bin)", async () => {
     const { ctx, job } = await shop();
     const plan = await getPullPlan(ctx, job.id);
-    expect(plan.lines.map((l) => [l.description.slice(0, 5), l.needed, l.left, l.onHand, l.defaultAction])).toEqual([
-      ["BAR-1", "60", "60", "140", "TAKE"],
-      ["SCR-1", "20", "20", "0", "BUY"],
-      ["WSH-1", "10", "10", "50", "LEAVE"],
-      ["Fixtu", "1", "1", null, "BUY"],
+    // [material, needed, reserved, coming (requested), still needed, to pull, on hand, default]
+    expect(plan.lines.map((l) => [l.description.slice(0, 5), l.needed, l.reserved, l.pending, l.left, l.toPull, l.onHand, l.defaultAction])).toEqual([
+      ["BAR-1", "60", "60", "0", "0", "60", "140", "TAKE"],
+      ["SCR-1", "20", "0", "20", "0", "0", "0", null], // none in stock: a requirement was made with the job
+      ["WSH-1", "10", "10", "0", "0", "10", "50", "LEAVE"], // reserved, backflushed later
+      ["Fixtu", "1", "0", "1", "0", "0", null, null], // typed in: always bought
+    ]);
+    expect((await listRequirements(ctx)).map((r) => [r.description.slice(0, 5), r.toBuy, r.note])).toEqual([
+      ["SCR-1", "20", "Not in stock when the job was made"],
+      ["Fixtu", "1", "Typed-in material to buy"],
     ]);
     expect(byDesc(plan.lines, "BAR-1").preview).toEqual([
       { lotNumber: "HEAT A", location: "A1", quantity: "40" },
@@ -60,7 +66,7 @@ describe("pulling material for a job", () => {
   it("pulling with the defaults issues from stock and sends the rest to purchasing; the ticket shows lot and bin", async () => {
     const { ctx, bar, job } = await shop();
     const plan = await getPullPlan(ctx, job.id);
-    await pullMaterials(ctx, job.id, plan.lines.map((l) => ({ materialId: l.id, action: l.defaultAction!, quantity: l.left })));
+    await pullMaterials(ctx, job.id, plan.lines.filter((l) => l.defaultAction).map((l) => ({ materialId: l.id, action: l.defaultAction!, quantity: l.toPull })));
     const j = await getJob(ctx, job.id);
     expect(byDesc(j.materials, "BAR-1").issued).toBe("60");
     expect(byDesc(j.materials, "WSH-1").issued).toBe("0"); // left for backflush
@@ -69,11 +75,11 @@ describe("pulling material for a job", () => {
     expect(reqs.map((r) => [r.description.slice(0, 5), r.toBuy])).toEqual([["SCR-1", "20"], ["Fixtu", "1"]]);
 
     const again = await getPullPlan(ctx, job.id);
-    expect(again.lines.map((l) => [l.description.slice(0, 5), l.left, l.defaultAction])).toEqual([
-      ["BAR-1", "0", null],
-      ["SCR-1", "0", null], // requested, coming
-      ["WSH-1", "10", "LEAVE"],
-      ["Fixtu", "0", null],
+    expect(again.lines.map((l) => [l.description.slice(0, 5), l.reserved, l.toPull, l.defaultAction])).toEqual([
+      ["BAR-1", "0", "0", null], // pulled: no longer reserved
+      ["SCR-1", "0", "0", null], // requested, coming
+      ["WSH-1", "10", "10", "LEAVE"],
+      ["Fixtu", "0", "0", null],
     ]);
     await expect(createRequirement(ctx, byDesc(j.materials, "SCR-1").id)).rejects.toThrow("Nothing left to buy");
 
@@ -89,36 +95,64 @@ describe("pulling material for a job", () => {
     await expect(getPullPlan(floor, job.id)).rejects.toThrow(ForbiddenError);
   });
 
-  it("line by line: don't take from stock → it becomes a requirement; a short stock pull sends the rest to purchasing", async () => {
-    const { ctx, customer, shaft, bar } = await shop();
+  it("a second job gets only stock the first doesn't hold; held stock can't be issued to another job", async () => {
+    const { ctx, customer, shaft, bar, washer, job } = await shop();
+    // Needs 180 in of bar: 140 on hand, 60 held for J-1001, so 80 is reserved and 100 goes to Purchasing.
     const big = await createJob(ctx, { customerId: customer.id, partId: shaft.id, quantity: "30", unitPrice: "50", dueDate: "2027-04-01" });
-    const plan = await getPullPlan(ctx, big.id);
-    const barLine = byDesc(plan.lines, "BAR-1");
-    expect([barLine.left, barLine.short]).toEqual(["180", "40"]);
-    // Take only 100 from stock on purpose, buy the screws, leave the rest.
-    await pullMaterials(ctx, big.id, [
-      { materialId: barLine.id, action: "TAKE", quantity: "100" },
-      { materialId: byDesc(plan.lines, "SCR-1").id, action: "BUY" },
-      { materialId: byDesc(plan.lines, "WSH-1").id, action: "LEAVE" },
+    let plan = await getPullPlan(ctx, big.id);
+    expect(byDesc(plan.lines, "BAR-1")).toMatchObject({ reserved: "80", pending: "100", left: "0", toPull: "80", defaultAction: "TAKE", short: null });
+    expect(byDesc(plan.lines, "WSH-1")).toMatchObject({ reserved: "30" }); // 50 on hand, 10 held for J-1001
+    expect((await listRequirements(ctx)).map((r) => [r.job.label, r.description.slice(0, 5), r.toBuy])).toEqual([
+      ["J-1001", "SCR-1", "20"],
+      ["J-1001", "Fixtu", "1"],
+      ["J-1002", "BAR-1", "100"],
+      ["J-1002", "SCR-1", "60"],
     ]);
-    expect((await getPartStock(ctx, bar.id)).onHand).toBe("40");
-    let p = await getPullPlan(ctx, big.id);
-    expect(byDesc(p.lines, "BAR-1").left).toBe("80");
-    // Take the remaining 80: only 40 in stock, so 40 goes to purchasing as a requirement.
-    await pullMaterials(ctx, big.id, [{ materialId: barLine.id, action: "TAKE" }]);
+    // Issuing by hand can't take J-1001's stock.
+    const bigBar = byDesc((await getJob(ctx, big.id)).materials, "BAR-1");
+    await expect(issueToJob(ctx, bigBar.id, { quantity: "81" })).rejects.toThrow("Only 80 in is free: 60 of the 140 on hand is held for other jobs.");
+    await issueToJob(ctx, bigBar.id, { quantity: "30" });
+    plan = await getPullPlan(ctx, big.id);
+    expect(byDesc(plan.lines, "BAR-1")).toMatchObject({ issued: "30", reserved: "50", toPull: "50" });
+    // Pulling asks for more than is free: it takes the free 50 and sends the rest to Purchasing.
+    await pullMaterials(ctx, big.id, [{ materialId: bigBar.id, action: "TAKE", quantity: "60" }]);
+    expect((await getPartStock(ctx, bar.id)).onHand).toBe("60"); // J-1001's 60 is still on the shelf
+    expect((await listRequirements(ctx)).map((r) => [r.job.label, r.description.slice(0, 5), r.toBuy]).at(-1)).toEqual(["J-1002", "BAR-1", "10"]);
+    // J-1001 still gets its reserved bar.
+    const first = await getPullPlan(ctx, job.id);
+    await pullMaterials(ctx, job.id, [{ materialId: byDesc(first.lines, "BAR-1").id, action: "TAKE" }]);
     expect((await getPartStock(ctx, bar.id)).onHand).toBe("0");
-    const reqs = await listRequirements(ctx);
-    expect(reqs.map((r) => [r.description.slice(0, 5), r.toBuy])).toEqual([["SCR-1", "60"], ["BAR-1", "40"]]);
-    p = await getPullPlan(ctx, big.id);
-    expect(byDesc(p.lines, "BAR-1")).toMatchObject({ issued: "140", pending: "40", left: "0" });
+    expect(byDesc((await getJob(ctx, job.id)).materials, "BAR-1").issued).toBe("60");
+    // A cancelled job lets go of what it held.
+    await cancelJob(ctx, big.id);
+    const third = await createJob(ctx, { customerId: customer.id, partId: shaft.id, quantity: "40", unitPrice: "50", dueDate: "2027-06-01" });
+    // 50 washers on hand, 10 still held for J-1001; J-1002's 30 were let go.
+    expect(byDesc((await getPullPlan(ctx, third.id)).lines, "WSH-1")).toMatchObject({ reserved: "40", pending: "0" });
+    expect((await getPartStock(ctx, washer.id)).onHand).toBe("50");
+  });
+
+  it("outside-service steps become job requirements, priced from the step when bought", async () => {
+    const { ctx, customer, shaft } = await shop();
+    await addPartOperation(ctx, shaft.id, { kind: "OUTSIDE", vendor: "Heat Co", description: "Heat treat", costPerPiece: "2", lotCharge: "50", setupHours: "0", runMinutesPerPiece: "0" });
+    const j = await createJob(ctx, { customerId: customer.id, partId: shaft.id, quantity: "25", unitPrice: "50", dueDate: "2027-05-01" });
+    const ht = (await listRequirements(ctx)).find((r) => r.job.label === "J-1002" && r.description.includes("Heat treat"))!;
+    expect([ht.description, ht.quantity, ht.unit, ht.note]).toEqual(["Step 20: Heat treat (Heat Co)", "25", "ea", "Outside service"]);
+    const supplier = await createSupplier(ctx, { name: "Heat Co" });
+    const poId = await createPoFromRequirements(ctx, { supplierId: supplier.id, requirementIds: [ht.id] });
+    const po = await getPurchaseOrder(ctx, poId);
+    expect(po.lines.map((l) => [l.description, l.quantity, l.unit, l.unitPrice, l.forJobs[0]?.label])).toEqual([
+      ["Step 20: Heat treat (Heat Co)", "25", "ea", "4", "J-1002"], // 2 + 50 ÷ 25
+    ]);
+    // A step added later is asked for too; removing a step withdraws its open request.
+    const step = await addJobOperation(ctx, j.id, { kind: "OUTSIDE", vendor: "Plate Co", description: "Zinc plate", outsideCostPerPiece: "1", setupHours: "0", runMinutesPerPiece: "0" });
+    expect((await listRequirements(ctx)).some((r) => r.description === `Step ${step.sequence}: Zinc plate (Plate Co)`)).toBe(true);
+    await removeJobOperation(ctx, step.id);
+    expect((await listRequirements(ctx)).some((r) => r.description.includes("Zinc plate"))).toBe(false);
   });
 
   it("material bought for the job and received counts once (not also as still to buy)", async () => {
     const { ctx, job } = await shop();
     const supplier = await createSupplier(ctx, { name: "Steel Co" });
-    const plan = await getPullPlan(ctx, job.id);
-    const screw = byDesc(plan.lines, "SCR-1");
-    await pullMaterials(ctx, job.id, [{ materialId: screw.id, action: "BUY" }]);
     const poId = await createPoFromRequirements(ctx, { supplierId: supplier.id, requirementIds: (await listRequirements(ctx)).map((r) => r.id) });
     await markOrdered(ctx, poId);
     const po = await getPurchaseOrder(ctx, poId);

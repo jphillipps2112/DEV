@@ -74,6 +74,14 @@ export default async function PullTicketPage({ params }: { params: Promise<{ id:
                 <td className={cell} />
                 {i === 0 && (
                   <td className={cell} rowSpan={rows.length}>
+                    {l.reserved && (
+                      <span className="block" data-testid="pull-ticket-reserved">
+                        {l.reserved} {l.unit} reserved, to pull:
+                        {l.reservedLots.map((r, k) => (
+                          <span key={k} className="block text-xs">{r.quantity} {l.unit} · lot {r.lotNumber ?? "—"} · bin {r.location ?? "—"}</span>
+                        ))}
+                      </span>
+                    )}
                     {l.coming && <span className="block">{l.coming} {l.unit} {l.pos.length > 0 ? `on order (${l.pos.join(", ")})` : "requested from purchasing"}</span>}
                     {l.left && <span className="block font-semibold">{l.left} {l.unit} not yet covered</span>}
                   </td>

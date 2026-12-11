@@ -5,7 +5,8 @@ import { requireRole } from "../auth/permissions";
 import type { AuthContext } from "../auth/sessions";
 import { UserFacingError } from "./errors";
 import { decimalField, optionalText } from "./validation";
-import { getValuation, onHandInTx, putBackInTx, takeInTx, type Tx } from "./inventory";
+import { getValuation, putBackInTx, takeInTx, type Tx } from "./inventory";
+import { assertFreeForJobInTx, availableInTx, releaseReservationInTx } from "./job-reserve";
 import { roundQty, type Valuation } from "./inventory-math";
 import { formatQty } from "@/lib/quantity";
 
@@ -41,14 +42,18 @@ export async function issueToJob(ctx: Ctx, jobMaterialId: string, input: z.input
   const data = issueSchema.parse(input);
   const m = await stockedMaterial(ctx, jobMaterialId);
   const method = await getValuation(ctx.companyId);
-  await tenantDb(ctx.companyId).$transaction((tx) =>
-    takeInTx(tx, ctx, method, m.partId, new Prisma.Decimal(data.quantity), {
+  const quantity = new Prisma.Decimal(data.quantity);
+  await tenantDb(ctx.companyId).$transaction(async (tx) => {
+    // Stock held for other jobs stays on the shelf for them.
+    await assertFreeForJobInTx(tx, ctx.companyId, m.partId, m.id, quantity, m.unit);
+    await takeInTx(tx, ctx, method, m.partId, quantity, {
       kind: "ISSUE",
       lotId: data.lotId,
       jobId: m.jobId,
       jobMaterialId: m.id,
-    }),
-  );
+    });
+    await releaseReservationInTx(tx, ctx.companyId, m.id, quantity);
+  });
   return m.jobId;
 }
 
@@ -133,10 +138,12 @@ export async function syncBackflushInTx(tx: Tx, ctx: Ctx, jobId: string, operati
     const note = `Backflush, step ${op.sequence}`;
     if (target.gt(issued)) {
       // Take what there is; any shortfall shows on the job as not yet issued.
-      const have = await onHandInTx(tx, ctx.companyId, m.partId!);
-      const take = Prisma.Decimal.min(target.sub(issued), have);
+      // What this line holds plus whatever other jobs don't hold.
+      const { available } = await availableInTx(tx, ctx.companyId, m.partId!, m.id);
+      const take = Prisma.Decimal.min(target.sub(issued), available);
       if (take.gt(0)) {
         await takeInTx(tx, ctx, method, m.partId!, take, { kind: "ISSUE", note, jobId, jobMaterialId: m.id });
+        await releaseReservationInTx(tx, ctx.companyId, m.id, take);
       }
     } else if (target.lt(issued)) {
       await returnInTx(tx, ctx, method, { id: m.id, jobId, partId: m.partId! }, issued.sub(target), null, `${note} undone`);

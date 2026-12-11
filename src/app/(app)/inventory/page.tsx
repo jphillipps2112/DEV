@@ -41,6 +41,8 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
             { key: "description", label: "Description" },
             { key: "unit", label: "Unit" },
             { key: "onHand", label: "On hand", kind: "number" },
+            { key: "reserved", label: "Reserved for jobs", kind: "number" },
+            { key: "available", label: "Available", kind: "number" },
             { key: "reorder", label: "Reorder at", kind: "number" },
             { key: "flag", label: "Reorder?" },
             { key: "lots", label: "Lots", kind: "number" },
@@ -49,7 +51,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
           rows={stock.rows.map((r) => ({
             id: r.id,
             testId: "stock-row",
-            values: { part: partLabel(r), description: r.description, unit: r.unit, onHand: r.onHand, reorder: r.reorderPoint, flag: r.belowReorder ? "Reorder" : "OK", lots: r.lots, value: r.value },
+            values: { part: partLabel(r), description: r.description, unit: r.unit, onHand: r.onHand, reserved: r.reserved, available: r.available, reorder: r.reorderPoint, flag: r.belowReorder ? "Reorder" : "OK", lots: r.lots, value: r.value },
             cells: {
               part: canManage ? <Link href={`/parts/${r.id}`} className={link}>{partLabel(r)}</Link> : partLabel(r),
               onHand: <>{r.onHand} {r.unit}</>,
