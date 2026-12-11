@@ -118,7 +118,7 @@ export async function addQuickQuoteLine(page: Page, description: string, number 
   if (price) await form.getByLabel("Your price ($ each)").fill(price);
   await form.getByRole("button", { name: "Add to quote" }).click();
   await expect(lines).toHaveCount(before + 1);
-  await form.getByRole("button", { name: "Close" }).click();
+  await expect(form).toHaveCount(0); // the box closes once the line is on the quote
   await openAllSections(page);
   return lines.nth(before);
 }
