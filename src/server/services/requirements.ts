@@ -10,6 +10,7 @@ import { createPurchaseOrder, poNumberLabel } from "./purchasing";
 import { partLabel } from "./parts";
 import { jobNumberLabel } from "./jobs";
 import { formatQty } from "@/lib/quantity";
+import { coverageInTx } from "./job-pull";
 
 /**
  * Job requirements: material a job needs that has to be bought (not taken from stock). They sit
@@ -75,8 +76,6 @@ export async function createRequirement(ctx: Ctx, jobMaterialId: string, input: 
     include: {
       job: { select: { id: true, status: true, quantity: true, dueDate: true } },
       part: { select: { type: true } },
-      stockMoves: { select: { quantity: true } },
-      jobRequirements: { where: { status: "OPEN" }, select: { quantity: true } },
     },
   });
   if (!m) throw new UserFacingError("Material not found.");
@@ -86,9 +85,8 @@ export async function createRequirement(ctx: Ctx, jobMaterialId: string, input: 
   if (data.quantity) {
     quantity = new Prisma.Decimal(data.quantity);
   } else {
-    const issued = m.stockMoves.reduce((s, mv) => s.sub(mv.quantity), ZERO);
-    const requested = m.jobRequirements.reduce((s, r) => s.add(r.quantity), ZERO);
-    quantity = m.quantityPer.mul(m.job.quantity).sub(issued).sub(requested).toDecimalPlaces(4, Prisma.Decimal.ROUND_UP);
+    const { coverage } = await db.$transaction((tx) => coverageInTx(tx, ctx.companyId, m.jobId));
+    quantity = coverage.get(m.id)?.left ?? ZERO;
     if (quantity.lte(0)) throw new UserFacingError("Nothing left to buy for this material; enter a quantity to buy more.");
   }
   return db.jobRequirement.create({

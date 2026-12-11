@@ -348,11 +348,21 @@ Online customers, invoices and items later.
   material withdraws its open requirements. Tables `PoLineAllocation` (replaces `PurchaseOrderLine.jobId`;
   the migration converts existing lines, tested on a scratch database) and `JobRequirement`; logic in
   `services/requirements.ts` and `services/purchasing.ts`. 203 logic + 40 browser tests.
-- **Still to build from the same request:** (2) a job material screen that checks stock and by default takes
-  everything from stock (lot/bin, oldest first) with a per-line "don't take from stock" that creates a
-  requirement, and a printable **pull ticket** with lot and bin; (3) "Receiving" and "Issue Material" menu
-  screens, with per-user permission so chosen Shop Floor users can use them. Then: **alternates change**
-  (owner 2026-12-11, see decision log): replace work center groups with per-machine alternate lists plus a
+- **Pull material and pull ticket** (branch `job-pull`, on the test site; piece 2 of the same request). Job page
+  "Check stock & pull material" (Admin + Office) opens a screen listing every bought-in material: needed, issued,
+  coming (requested or on a PO), still needed, in stock. Per line: **Take from stock** (default when there is
+  stock; shows the lots and bins it will take, oldest first), **Buy it** (default for typed-in material or none in
+  stock; becomes a job requirement in Purchasing) or **Leave for now** (default for backflushed material); the
+  quantity can be changed. Stock that runs short when taking becomes a requirement ("Short in stock when
+  pulled"). **Pull ticket** (job page, everyone incl. Shop Floor; printable, no prices): per material, the lots
+  issued to the job with lot/heat number, bin, cert note and quantity, a "Pulled ✓" column, and what is still
+  requested / on order (PO numbers) / not covered. "Still needed" counts issued stock, typed-in material
+  received, open requests not yet received and PO portions for the job, so nothing is counted twice ("Buy for
+  this job" uses the same sum). Stock receipts now say "Bin / location". Logic in `services/job-pull.ts`.
+  208 logic + 41 browser tests.
+- **Still to build from the same request:** (3) "Receiving" and "Issue Material" menu screens, with per-user
+  permission so chosen Shop Floor users can use them. Then: **alternates change** (owner 2026-12-11, see
+  decision log): replace work center groups with per-machine alternate lists (one direction) plus a
   per-work-center "reassign automatically or manually" setting.
 - **Piece 5 plan (owner answers 2026-12-11)**, each to the test site when done: (5a) the
   customer shortcuts above; (5b) BOM lines linked to the routing step that uses them, and a
@@ -438,5 +448,6 @@ Online customers, invoices and items later.
 | 2026-12-11 | Sales orders sit above jobs: a customer's PO is a sales order with lines; lines are released to one or more jobs. Won quotes become sales orders (jobs optional at the same time); New job is a shortcut that writes a one-line order. Late is measured against the promise date. Existing jobs get orders by customer + PO. Shipping by order line comes next; then time tracking. |
 | 2026-12-11 | A job step may only move to an alternate work center (same group); the planned rate follows the machine. The scheduling board will use the same rule. |
 | 2026-12-11 | One PO line can buy for several jobs and for stock. Receiving fills the jobs' portions first (oldest first), straight to the job at the price paid; the rest goes to stock. Job requirements are bought from Purchasing; PO quantities round up to whole buy units and the minimum order, extra to stock. |
-| 2026-12-11 | Owner: alternates are per machine, not groups ("Lathe 2 is an alternate for Lathe 1"), and each work center chooses whether its work moves to alternates automatically or manually. Claude's default: one direction per entry, with "also the other way" ticked by default. Replaces the groups decision above. |
+| 2026-12-11 | Owner: alternates are per machine, not groups ("Lathe 2 is an alternate for Lathe 1"), and each work center chooses whether its work moves to alternates automatically or manually. Owner: one direction only (Lathe 2 an alternate for Lathe 1 does not make Lathe 1 one for Lathe 2; add both if wanted). Replaces the groups decision above. |
+| 2026-12-11 | Pulling material for a job takes it out of stock by default (oldest lot first); per line the user can buy it instead (job requirement) or leave it; stock shortfalls become requirements. Pull tickets list lot, bin and quantity per material, without prices, for everyone. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

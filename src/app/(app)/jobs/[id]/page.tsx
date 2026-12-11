@@ -20,9 +20,10 @@ import { shipmentNumberLabel, shipmentsForJob } from "@/server/services/shipping
 export const metadata = { title: "Job — WorkingMan ERP" };
 
 
-export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function JobPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pulled?: string }> }) {
   const auth = await requireAuth();
   const { id } = await params;
+  const { pulled } = await searchParams;
   let job;
   try {
     job = await getJob(auth, id);
@@ -84,6 +85,11 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           <Link href={`/jobs/${job.id}/print`} target="_blank" className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">
             Print traveler
           </Link>
+          {job.materials.some((m) => !m.madeInHouse) && (
+            <Link href={`/jobs/${job.id}/pull-ticket`} target="_blank" className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">
+              Pull ticket
+            </Link>
+          )}
           {canManage && (
             <JobStatusButtons jobId={job.id} canCancel={changeable} canReopen={job.status === "CANCELLED"} />
           )}
@@ -193,8 +199,21 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
         )}
       </section>
 
+      {pulled && (
+        <p role="status" className="rounded-md border border-green-300 bg-green-50 px-4 py-2 text-sm" data-testid="pulled-note">
+          Material pulled.{" "}
+          <Link href={`/jobs/${job.id}/pull-ticket`} target="_blank" className="font-medium underline">Print the pull ticket</Link>
+        </p>
+      )}
       <section className="space-y-3" data-testid="job-materials">
-        <h2 className="text-lg font-semibold">Materials</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold">Materials</h2>
+          {canManage && workable && job.materials.some((m) => !m.madeInHouse) && (
+            <Link href={`/jobs/${job.id}/pull`} className="rounded-md bg-safety px-3 py-1.5 text-sm font-medium text-charcoal hover:bg-safety-dark">
+              Check stock &amp; pull material
+            </Link>
+          )}
+        </div>
         {job.materials.length === 0 ? (
           <p className="text-slate-600">No materials listed.</p>
         ) : (
