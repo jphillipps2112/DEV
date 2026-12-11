@@ -239,6 +239,14 @@ Online customers, invoices and items later.
   quote and New job have a "New customer" link; the full customer form saves the customer and
   returns to the quote/job with it chosen. Customer pages have New quote and New job buttons.
   (Parts already worked both ways from piece 3.) 147 logic + 31 browser tests.
+- **Piece 5b — material steps and issue method** (branch `inventory-bom-steps`, on the test site):
+  every part has "Taking it out of stock for jobs": issue by hand (default) or backflush. BOM lines
+  can name the parent's routing step that uses them ("First step" when not set); removing a step
+  moves its materials to the first step; new revisions keep the links. Jobs copy the link onto the
+  matching job step (quoted steps have no source, so those materials use the first step) and copy
+  the part's issue method; materials added on a job can choose a step and override the method.
+  Saving a quick job as a part carries step links into the BOM. Job page and traveler show
+  "Step 20 · backflush". Nothing is taken out of stock yet (5c/5e). 153 logic + 32 browser tests.
 - **Piece 5 plan (owner answers 2026-12-11)**, each to the test site when done: (5a) the
   customer shortcuts above; (5b) BOM lines linked to the routing step that uses them, and a
   per-part choice: issue by hand or backflush (use up automatically when that step completes);

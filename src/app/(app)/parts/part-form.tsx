@@ -19,6 +19,7 @@ export type PartValues = {
   makeLotQty?: string | null;
   reorderPoint?: string | null;
   unitCost?: string | null;
+  issueMethod?: "MANUAL" | "BACKFLUSH";
 };
 
 const unitOptions = UNITS.map((u) => ({ value: u.code, label: u.label }));
@@ -114,6 +115,18 @@ export function PartForm({
             defaultValue={values.reorderPoint ?? ""}
             error={err("reorderPoint")}
           />
+          <div className="sm:col-span-2">
+            <SelectField
+              label="Taking it out of stock for jobs"
+              name="issueMethod"
+              defaultValue={values.issueMethod ?? "MANUAL"}
+              error={err("issueMethod")}
+              options={[
+                { value: "MANUAL", label: "Issue by hand (someone records what was pulled)" },
+                { value: "BACKFLUSH", label: "Backflush (used up automatically when its step is done)" },
+              ]}
+            />
+          </div>
         </div>
         {purchased ? (
           <>

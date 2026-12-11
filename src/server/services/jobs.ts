@@ -69,7 +69,7 @@ const jobInclude = {
   },
   materials: {
     orderBy: { sequence: "asc" as const },
-    include: { part: { select: { id: true, type: true } } },
+    include: { part: { select: { id: true, type: true } }, operation: { select: { sequence: true } } },
   },
   parentJob: { select: { id: true, number: true, subNumber: true } },
 } satisfies Prisma.JobInclude;
@@ -147,6 +147,9 @@ function jobView(ctx: Ctx, j: JobRow) {
       forPart: m.forPart,
       notes: m.notes,
       madeInHouse: m.part?.type === "MANUFACTURED",
+      /** Step number that uses it; null = the first step. */
+      step: m.operation?.sequence ?? null,
+      issueMethod: m.issueMethod,
     })),
     plannedCost: showPrices ? costView(jobPlannedCost(j), j.quantity) : null,
   };
@@ -276,10 +279,15 @@ const quantityField = z
       .max(10_000_000),
   );
 
-type NewOp = Omit<Prisma.JobOperationUncheckedCreateInput, "companyId" | "jobId">;
-type NewMaterial = Omit<Prisma.JobMaterialUncheckedCreateInput, "companyId" | "jobId" | "sequence" | "notes"> & {
+type NewOp = Omit<Prisma.JobOperationUncheckedCreateInput, "companyId" | "jobId"> & {
+  /** The part routing step it came from, so BOM step links can follow it. */
+  sourceOpId?: string | null;
+};
+type NewMaterial = Omit<Prisma.JobMaterialUncheckedCreateInput, "companyId" | "jobId" | "sequence" | "notes" | "operationId"> & {
   /** Made on one of this job's sub-jobs (0-based); noted on the material. */
   madeOnSub: number | null;
+  /** The part routing step that uses it; becomes the matching job step. */
+  sourceOpId?: string | null;
 };
 type NewJobData = Omit<Prisma.JobUncheckedCreateInput, "companyId" | "number" | "subNumber" | "parentJobId">;
 type NewJob = {
@@ -301,6 +309,7 @@ const stepToOp = (s: PlanStep, i: number): NewOp => ({
   outsideCostPerPiece: s.outsideCostPerPiece,
   outsideLotCharge: s.outsideLotCharge,
   forPart: s.forPart,
+  sourceOpId: s.sourceOpId,
 });
 
 const toNewMaterial = (m: PlanMaterial): NewMaterial => ({
@@ -311,6 +320,8 @@ const toNewMaterial = (m: PlanMaterial): NewMaterial => ({
   unitCost: m.unitCost,
   forPart: m.forPart,
   madeOnSub: m.madeOnSub,
+  sourceOpId: m.sourceOpId,
+  issueMethod: m.issueMethod,
 });
 
 /** A plan (steps, materials, sub-jobs) as jobs to create; sub-jobs are internal (no price). */
@@ -339,13 +350,17 @@ function planToJob(plan: JobPlan, data: NewJobData): NewJob {
 async function createJobsWithOps(ctx: Ctx, jobs: NewJob[]) {
   const db = tenantDb(ctx.companyId);
   const write = async (tx: Tx, jobId: string, number: number, ops: NewOp[], materials: NewMaterial[] = []) => {
-    if (ops.length) {
-      await tx.jobOperation.createMany({ data: ops.map((o) => ({ ...o, companyId: ctx.companyId, jobId })) });
+    const jobOpFor = new Map<string, string>();
+    for (const { sourceOpId, ...o } of ops) {
+      const created = await tx.jobOperation.create({ data: { ...o, companyId: ctx.companyId, jobId } });
+      if (sourceOpId) jobOpFor.set(sourceOpId, created.id);
     }
     if (materials.length) {
       await tx.jobMaterial.createMany({
-        data: materials.map(({ madeOnSub, ...m }, i) => ({
+        data: materials.map(({ madeOnSub, sourceOpId, ...m }, i) => ({
           ...m,
+          // The step that uses it; if that step isn't on the job (e.g. quoted steps), the first step.
+          operationId: sourceOpId ? (jobOpFor.get(sourceOpId) ?? null) : null,
           companyId: ctx.companyId,
           jobId,
           sequence: (i + 1) * 10,
@@ -445,6 +460,7 @@ export async function createJobsFromQuote(
           outsideCostPerPiece: new Prisma.Decimal(0),
           outsideLotCharge: new Prisma.Decimal(0),
           forPart: null,
+          sourceOpId: null,
         },
       })),
       ...line.outside.map((o) => ({
@@ -460,6 +476,7 @@ export async function createJobsFromQuote(
           outsideCostPerPiece: o.costPerPiece,
           outsideLotCharge: o.lotCharge,
           forPart: null,
+          sourceOpId: null,
         },
       })),
     ]
@@ -760,6 +777,8 @@ export async function removeJobOperation(ctx: Ctx, operationId: string) {
   if (op.status !== "PENDING")
     throw new UserFacingError("Steps that have been started can't be removed.");
   await tenantDb(ctx.companyId).$transaction(async (tx) => {
+    // Materials used at this step move to "first step".
+    await tx.jobMaterial.updateMany({ where: { companyId: ctx.companyId, operationId }, data: { operationId: null } });
     await tx.jobOperation.delete({
       where: { id: operationId, companyId: ctx.companyId },
     });
@@ -783,6 +802,9 @@ export const jobMaterialSchema = z
       .transform((v) => (v && v.trim() ? v : undefined))
       .pipe(decimalField("unit cost", { places: 4, max: 99_999_999 }).optional()),
     notes: optionalText(200),
+    operationId: optionalText(100),
+    /** Blank = the part's own setting (typed-in materials: by hand). */
+    issueMethod: z.enum(["MANUAL", "BACKFLUSH", ""]).optional(),
   })
   .superRefine((m, ctx) => {
     if (!m.partId && !m.description) {
@@ -798,7 +820,7 @@ export async function addJobMaterial(ctx: Ctx, jobId: string, input: z.input<typ
   const data = jobMaterialSchema.parse(input);
   await getOpenJob(ctx, jobId);
   const db = tenantDb(ctx.companyId);
-  let fromPart: { description: string; unit: string; unitCost: Prisma.Decimal | null } | null = null;
+  let fromPart: { description: string; unit: string; unitCost: Prisma.Decimal | null; issueMethod: "MANUAL" | "BACKFLUSH" } | null = null;
   if (data.partId) {
     const part = await db.part.findFirst({ where: { id: data.partId } });
     if (!part) throw new UserFacingError("Part not found.");
@@ -808,7 +830,11 @@ export async function addJobMaterial(ctx: Ctx, jobId: string, input: z.input<typ
       description: `${partLabel(part)} — ${part.description}`,
       unit: part.stockUnit,
       unitCost: cost?.toDecimalPlaces(4) ?? null,
+      issueMethod: part.issueMethod,
     };
+  }
+  if (data.operationId && !(await db.jobOperation.findFirst({ where: { id: data.operationId, jobId } }))) {
+    throw new UserFacingError("Choose one of this job's steps.");
   }
   const last = await db.jobMaterial.findFirst({ where: { jobId }, orderBy: { sequence: "desc" }, select: { sequence: true } });
   return db.jobMaterial.create({
@@ -823,6 +849,8 @@ export async function addJobMaterial(ctx: Ctx, jobId: string, input: z.input<typ
       // A cost typed here wins over the part's current cost.
       unitCost: data.unitCost ?? fromPart?.unitCost ?? null,
       notes: data.notes,
+      operationId: data.operationId,
+      issueMethod: data.issueMethod || fromPart?.issueMethod || "MANUAL",
     },
   });
 }

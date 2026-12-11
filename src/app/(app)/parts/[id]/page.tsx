@@ -150,6 +150,7 @@ export default async function PartPage({
             minOrderQty: dec(part.minOrderQty),
             makeLotQty: dec(part.makeLotQty),
             reorderPoint: dec(part.reorderPoint),
+            issueMethod: part.issueMethod,
             unitCost: dec(part.unitCost),
           }}
           submitLabel="Save changes"

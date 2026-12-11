@@ -25,6 +25,7 @@ export const saveAsPartSchema = z.object({
 });
 
 type Step = {
+  id?: string;
   kind: JobOperationKind;
   workCenterId: string | null;
   vendor: string | null;
@@ -45,9 +46,11 @@ async function makePart(ctx: Ctx, customerId: string, input: z.input<typeof save
     description: data.description,
   });
   const db = tenantDb(ctx.companyId);
-  if (steps.length) {
-    await db.partOperation.createMany({
-      data: steps.map((st, i) => ({
+  /** Source step id → the new routing step's id. */
+  const newStepFor = new Map<string, string>();
+  for (const [i, st] of steps.entries()) {
+    const created = await db.partOperation.create({
+      data: {
         companyId: ctx.companyId,
         partId: part.id,
         sequence: (i + 1) * 10,
@@ -59,10 +62,11 @@ async function makePart(ctx: Ctx, customerId: string, input: z.input<typeof save
         runMinutesPerPiece: st.kind === "WORK_CENTER" ? st.runMinutesPerPiece : 0,
         costPerPiece: st.costPerPiece ?? 0,
         lotCharge: st.lotCharge ?? 0,
-      })),
+      },
     });
+    if (st.id) newStepFor.set(st.id, created.id);
   }
-  return part;
+  return Object.assign(part, { newStepFor });
 }
 
 /** Freeform line on a draft quote → part record (customer = the quote's customer, unless a shop part). */
@@ -131,19 +135,25 @@ export async function saveJobAsPart(ctx: Ctx, jobId: string, input: z.input<type
     job.operations.map((o) => ({ ...o, costPerPiece: o.outsideCostPerPiece, lotCharge: o.outsideLotCharge })),
   );
   // One BOM row per component part; the same part listed twice is added together.
-  const perComponent = new Map<string, Prisma.Decimal>();
+  // The step link follows (first listing wins when a part is listed twice).
+  const perComponent = new Map<string, { quantityPer: Prisma.Decimal; operationId: string | null }>();
   for (const m of job.materials) {
     if (!m.partId) continue;
-    perComponent.set(m.partId, (perComponent.get(m.partId) ?? new Prisma.Decimal(0)).add(m.quantityPer));
+    const prev = perComponent.get(m.partId);
+    perComponent.set(m.partId, {
+      quantityPer: (prev?.quantityPer ?? new Prisma.Decimal(0)).add(m.quantityPer),
+      operationId: prev ? prev.operationId : m.operationId ? (part.newStepFor.get(m.operationId) ?? null) : null,
+    });
   }
   if (perComponent.size) {
     await db.bomLine.createMany({
-      data: [...perComponent].map(([componentPartId, quantityPer], i) => ({
+      data: [...perComponent].map(([componentPartId, c], i) => ({
         companyId: ctx.companyId,
         parentPartId: part.id,
         componentPartId,
         sequence: (i + 1) * 10,
-        quantityPer,
+        quantityPer: c.quantityPer,
+        operationId: c.operationId,
       })),
     });
   }

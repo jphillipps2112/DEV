@@ -167,6 +167,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
               <thead className="bg-slate-50 text-slate-600">
                 <tr>
                   <th className="px-4 py-2 font-medium">Material</th>
+                  <th className="px-4 py-2 font-medium">Step · issue</th>
                   <th className="px-4 py-2 text-right font-medium">Per piece</th>
                   <th className="px-4 py-2 text-right font-medium">For {job.quantity.toLocaleString("en-US")} pcs</th>
                   {canManage && <th className="px-4 py-2 text-right font-medium">Unit cost</th>}
@@ -180,6 +181,9 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                       {m.description}
                       {m.forPart && <span className="block text-xs text-slate-500">for {m.forPart}</span>}
                       {m.notes && <span className="block text-xs text-slate-500">{m.notes}</span>}
+                    </td>
+                    <td className="px-4 py-2">
+                      {m.madeInHouse ? "—" : <>{m.step === null ? "First step" : `Step ${m.step}`} · {m.issueMethod === "BACKFLUSH" ? "backflush" : "by hand"}</>}
                     </td>
                     <td className="px-4 py-2 text-right tabular-nums">{m.quantityPer} {m.unit}</td>
                     <td className="px-4 py-2 text-right tabular-nums">{m.required} {m.unit}</td>
@@ -199,6 +203,10 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           <AddMaterialForm
             jobId={job.id}
             parts={parts.map((p) => ({ id: p.id, label: `${partLabel(p)} — ${p.description}`, unit: p.stockUnit }))}
+            steps={job.operations.map((o) => ({
+              value: o.id,
+              label: `Step ${o.sequence} · ${o.kind === "OUTSIDE" ? (o.description ?? "Outside") : (o.workCenter?.name ?? "")}`,
+            }))}
           />
         )}
       </section>

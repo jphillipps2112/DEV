@@ -18,6 +18,7 @@ const CAN_USE = ["ADMIN", "OFFICE"] as const;
 const partSelect = {
   id: true,
   type: true,
+  issueMethod: true,
   partNumber: true,
   revision: true,
   description: true,
@@ -94,7 +95,11 @@ export async function removePartOperation(ctx: Ctx, operationId: string) {
   const db = tenantDb(ctx.companyId);
   const op = await db.partOperation.findFirst({ where: { id: operationId } });
   if (!op) throw new UserFacingError("Step not found.");
-  await db.partOperation.delete({ where: { id: operationId, companyId: ctx.companyId } });
+  await db.$transaction(async (tx) => {
+    // Materials used at this step go back to "first step".
+    await tx.bomLine.updateMany({ where: { companyId: ctx.companyId, operationId }, data: { operationId: null } });
+    await tx.partOperation.delete({ where: { id: operationId, companyId: ctx.companyId } });
+  });
   return op.partId;
 }
 
@@ -127,9 +132,18 @@ export const bomLineSchema = z.object({
   componentPartId: z.string({ error: "Choose a component." }).min(1, { error: "Choose a component." }),
   quantityPer: quantityPerField,
   notes: optionalText(200),
+  operationId: optionalText(100),
 });
 
-export const bomLineUpdateSchema = z.object({ quantityPer: quantityPerField, notes: optionalText(200) });
+export const bomLineUpdateSchema = z.object({ quantityPer: quantityPerField, notes: optionalText(200), operationId: optionalText(100) });
+
+/** The step must be one of the parent part's own routing steps. */
+async function checkStep(ctx: Ctx, parentPartId: string, operationId: string | null | undefined) {
+  if (!operationId) return null;
+  const op = await tenantDb(ctx.companyId).partOperation.findFirst({ where: { id: operationId, partId: parentPartId } });
+  if (!op) throw new UserFacingError("Choose one of this part's routing steps.");
+  return op.id;
+}
 
 const LOOP = "That would make the part contain itself (a loop in the bill of materials).";
 
@@ -146,6 +160,7 @@ export async function addBomLine(ctx: Ctx, parentPartId: string, input: z.input<
   if (!component) throw new UserFacingError("Component not found.");
   if (!component.active) throw new UserFacingError("That component is archived.");
   if (component.id === parentPartId) throw new UserFacingError(LOOP);
+  const operationId = await checkStep(ctx, parentPartId, data.operationId);
   try {
     // Serializable: two people can't each add half of a loop at the same moment.
     return await db.$transaction(
@@ -162,6 +177,7 @@ export async function addBomLine(ctx: Ctx, parentPartId: string, input: z.input<
             componentPartId: component.id,
             quantityPer: data.quantityPer,
             notes: data.notes,
+            operationId,
             sequence: (last?.sequence ?? 0) + 10,
           },
         });
@@ -180,7 +196,8 @@ export async function updateBomLine(ctx: Ctx, lineId: string, input: z.input<typ
   const db = tenantDb(ctx.companyId);
   const line = await db.bomLine.findFirst({ where: { id: lineId } });
   if (!line) throw new UserFacingError("Component line not found.");
-  await db.bomLine.update({ where: { id: lineId, companyId: ctx.companyId }, data });
+  const operationId = await checkStep(ctx, line.parentPartId, data.operationId);
+  await db.bomLine.update({ where: { id: lineId, companyId: ctx.companyId }, data: { ...data, operationId } });
   return line.parentPartId;
 }
 
@@ -229,13 +246,13 @@ export async function explodePart(ctx: Ctx, partId: string) {
   const top = await db.part.findFirst({ where: { id: partId }, select: { id: true } });
   if (!top) throw new UserFacingError("Part not found.");
   // Walk level by level, loading only the lines below parts already reached.
-  const edges: { parentPartId: string; componentPartId: string; quantityPer: Prisma.Decimal }[] = [];
+  const edges: { parentPartId: string; componentPartId: string; quantityPer: Prisma.Decimal; operationId: string | null }[] = [];
   const seen = new Set<string>([partId]);
   let frontier = [partId];
   for (let depth = 0; frontier.length && depth < 30; depth++) {
     const lines = await db.bomLine.findMany({
       where: { parentPartId: { in: frontier } },
-      select: { parentPartId: true, componentPartId: true, quantityPer: true },
+      select: { parentPartId: true, componentPartId: true, quantityPer: true, operationId: true },
       orderBy: { sequence: "asc" },
     });
     edges.push(...lines);
@@ -258,8 +275,9 @@ export async function copyStructure(ctx: Ctx, fromPartId: string, toPartId: stri
   const db = tenantDb(ctx.companyId);
   const { operations, bomLines } = await getPartStructure(ctx, fromPartId);
   await db.$transaction(async (tx) => {
+    const newOpId = new Map<string, string>();
     for (const o of operations) {
-      await tx.partOperation.create({
+      const created = await tx.partOperation.create({
         data: {
           companyId: ctx.companyId,
           partId: toPartId,
@@ -274,6 +292,7 @@ export async function copyStructure(ctx: Ctx, fromPartId: string, toPartId: stri
           lotCharge: o.lotCharge,
         },
       });
+      newOpId.set(o.id, created.id);
     }
     for (const l of bomLines) {
       await tx.bomLine.create({
@@ -284,6 +303,7 @@ export async function copyStructure(ctx: Ctx, fromPartId: string, toPartId: stri
           sequence: l.sequence,
           quantityPer: l.quantityPer,
           notes: l.notes,
+          operationId: l.operationId ? (newOpId.get(l.operationId) ?? null) : null,
         },
       });
     }

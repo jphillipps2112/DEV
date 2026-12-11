@@ -14,7 +14,9 @@ export function RemoveMaterialButton({ jobId, materialId }: { jobId: string; mat
 }
 
 /** Add a material to the job: one of the shop's parts, or anything typed in. */
-export function AddMaterialForm({ jobId, parts }: { jobId: string; parts: MaterialPartOption[] }) {
+export function AddMaterialForm({
+  jobId, parts, steps,
+}: { jobId: string; parts: MaterialPartOption[]; steps: { value: string; label: string }[] }) {
   const [state, action, pending] = useActionState(addJobMaterialAction.bind(null, jobId), undefined);
   const [source, setSource] = useState<"PART" | "TYPED">(parts.length ? "PART" : "TYPED");
   const [partId, setPartId] = useState("");
@@ -55,6 +57,23 @@ export function AddMaterialForm({ jobId, parts }: { jobId: string; parts: Materi
           <Field label="Unit cost ($)" name="unitCost" inputMode="decimal" error={err("unitCost")} />
         </div>
       )}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {steps.length > 0 && (
+          <SelectField label="Used at step" name="operationId" defaultValue="" error={err("operationId")}
+            options={[{ value: "", label: "First step" }, ...steps]} />
+        )}
+        <SelectField
+          label="Issue"
+          name="issueMethod"
+          defaultValue=""
+          error={err("issueMethod")}
+          options={[
+            { value: "", label: source === "PART" ? "As set on the part" : "By hand" },
+            { value: "MANUAL", label: "By hand" },
+            { value: "BACKFLUSH", label: "Backflush when its step is done" },
+          ]}
+        />
+      </div>
       <div className="w-40"><SubmitButton pending={pending}>Add material</SubmitButton></div>
     </form>
   );

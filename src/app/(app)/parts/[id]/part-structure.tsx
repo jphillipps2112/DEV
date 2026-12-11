@@ -31,6 +31,10 @@ export async function PartStructure({ auth, part }: { auth: AuthContext; part: P
   ]);
   const { operations, bomLines, usedIn } = structure;
   const onList = new Set(bomLines.map((l) => l.componentPartId));
+  const stepChoices = operations.map((o) => ({
+    value: o.id,
+    label: `Step ${o.sequence}${o.workCenter ? ` · ${o.workCenter.name}` : o.description ? ` · ${o.description}` : ""}`,
+  }));
   const componentChoices = allParts
     .filter((p) => p.id !== part.id && !onList.has(p.id))
     .map((p) => ({
@@ -124,7 +128,10 @@ export async function PartStructure({ auth, part }: { auth: AuthContext; part: P
                           quantityPer={formatQty(l.quantityPer)}
                           notes={l.notes ?? ""}
                           unit={l.component.stockUnit}
+                          operationId={l.operationId}
+                          steps={stepChoices}
                         />
+                        {l.component.issueMethod === "BACKFLUSH" && <p className="mt-1 text-xs text-steel">Backflushed</p>}
                       </td>
                       <td className={`${td} text-right`}><RemoveComponentButton partId={part.id} lineId={l.id} /></td>
                     </tr>
@@ -134,7 +141,7 @@ export async function PartStructure({ auth, part }: { auth: AuthContext; part: P
             </div>
           )}
           {componentChoices.length > 0 ? (
-            <AddComponentForm partId={part.id} components={componentChoices} />
+            <AddComponentForm partId={part.id} components={componentChoices} steps={stepChoices} />
           ) : (
             <p className="text-sm text-steel">
               <Link href="/parts/new?type=PURCHASED" className={link}>Add a purchased part</Link> (bar stock, sheet, hardware)
