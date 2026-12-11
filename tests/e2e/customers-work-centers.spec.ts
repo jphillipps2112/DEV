@@ -46,13 +46,24 @@ test("office user manages a customer and its contacts", async ({ browser }) => {
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status")).toHaveText("Saved.");
 
-  await page.getByRole("button", { name: "Add contact" }).click();
-  const contact = formWith(page, "Save contact");
-  await contact.getByLabel("Contact name").fill("Ann Buyer");
-  await contact.getByLabel("Contact email").fill("ann@dayton.example");
-  await contact.getByLabel("Primary contact").check();
-  await contact.getByRole("button", { name: "Save contact" }).click();
-  await expect(page.getByTestId("contact-row").filter({ hasText: "Ann Buyer" })).toContainText("Primary");
+  // Contacts are a grid: the last row adds one, cells are edited in place
+  const add = page.getByTestId("add-contact");
+  await add.getByLabel("New contact name").fill("Ann Buyer");
+  await add.getByLabel("New contact email").fill("ann@dayton.example");
+  await add.getByRole("button", { name: "Add contact" }).click();
+  const ann = page.getByTestId("contact-row").filter({ has: page.locator('input[value="Ann Buyer"]') });
+  await expect(ann).toContainText("Primary"); // the first contact is the primary one
+  await ann.getByLabel("Title of Ann Buyer").fill("Purchasing manager");
+  await ann.getByLabel("Title of Ann Buyer").press("Enter");
+  await expect(ann.getByRole("status")).toHaveText("Contact saved.");
+  await add.getByLabel("New contact name").fill("Bob Backup");
+  await add.getByRole("button", { name: "Add contact" }).click();
+  const bob = page.getByTestId("contact-row").filter({ has: page.locator('input[value="Bob Backup"]') });
+  await bob.getByRole("button", { name: "Make primary" }).click();
+  await expect(bob).toContainText("Primary");
+  await expect(ann.getByRole("button", { name: "Make primary" })).toBeVisible();
+  await ann.getByRole("button", { name: "Make primary" }).click();
+  await expect(ann.getByRole("button", { name: "Make primary" })).toHaveCount(0);
 
   await page.getByRole("link", { name: "← Customers" }).click();
   const row = page.getByTestId("customer-row").filter({ hasText: "Dayton Hydraulics" });

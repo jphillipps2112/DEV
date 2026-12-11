@@ -636,6 +636,14 @@ Online customers, invoices and items later.
   offers any part. The part page warns when a "Manufactured" part with no routing or BOM is used in other parts ("change
   the part type to Purchased"). 286 logic tests. Still to come in piece 3: product class,
   "differs from part master", "Update part master from this quote".
+- **Record screens made consistent** (branch `record-screens-consistency`, owner request: "contacts … same header
+  formatting … consistency throughout all record screens"). Every record screen now has the same **header card** (shared
+  `RecordHeaderCard` in `src/components/record-card.tsx`: name, picture, buttons, then the record's fields) and the same
+  section headings (`RecordSection`) with grids below: **customers** (header card with the customer's details; Locations
+  grid; **Contacts grid**: name, title, email, phone and location typed in place, "Make primary", Delete, last row adds a
+  contact, the first contact becomes the primary one), **suppliers** (header card; purchase orders as a grid), **work
+  centers** and **employees** (header card around their details; work centers keep their Hours available section). Titles
+  no longer say "Edit …". New service `setPrimaryContact`. 286 logic + 53 browser tests.
 - **Quotes vs engineering (owner 2026-12-11, "Quote copy + send back")**: a quote line holds its **own editable copy** of
   the part's routing, outside services and materials; editing it never changes the part master. A changed line shows
   "differs from part master". After a quote is won, **"Update part master from this quote"** makes a new **draft

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { RecordHeaderCard } from "@/components/record-card";
 import { canEditImage, imageFor } from "@/server/services/images";
 import { RecordPicture } from "@/components/record-picture";
 import { requireAuth } from "@/server/auth/current";
@@ -28,9 +29,11 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
   const choices = wcs.filter((w) => w.active || allowed.has(w.id));
   const picture = await imageFor(auth, "EMPLOYEE", id);
   return (
-    <div className="max-w-3xl space-y-5">
+    <div className="space-y-6">
       <Link href="/employees" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Employees</Link>
-      <PageHeader title={`Edit ${e.name}`} picture={<RecordPicture image={picture} alt={`${e.name} photo`} placeholder="No photo" edit={canEditImage(auth, "EMPLOYEE") ? { kind: "employees", recordId: id, path: `/employees/${id}` } : undefined} />} />
+      <RecordHeaderCard>
+      <PageHeader title={e.name} picture={<RecordPicture image={picture} alt={`${e.name} photo`} placeholder="No photo" edit={canEditImage(auth, "EMPLOYEE") ? { kind: "employees", recordId: id, path: `/employees/${id}` } : undefined} />} />
+      <div className="max-w-3xl">
       <EmployeeForm
         action={updateEmployeeAction.bind(null, id)}
         values={{ ...e, workCenterIds: [...allowed] }}
@@ -38,6 +41,8 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
         workCenters={choices.map((w) => ({ id: w.id, name: w.active ? w.name : `${w.name} (inactive)` }))}
         submitLabel="Save changes"
       />
+      </div>
+      </RecordHeaderCard>
     </div>
   );
 }
