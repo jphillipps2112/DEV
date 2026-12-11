@@ -51,6 +51,15 @@ export async function updateHeaderAction(quoteId: string, _p: FormState, fd: For
   return change(quoteId, (a) => quotes.updateQuoteHeader(a, quoteId, form(fd)), "Saved.");
 }
 
+export async function setContactAction(quoteId: string, _p: FormState, fd: FormData) {
+  const contactId = String(fd.get("contactId") ?? "");
+  return change(quoteId, (a) => quotes.setQuoteContact(a, quoteId, contactId || null), "Saved. Address filled in from the contact's location.");
+}
+
+export async function updateAddressAction(quoteId: string, _p: FormState, fd: FormData) {
+  return change(quoteId, (a) => quotes.updateQuoteAddress(a, quoteId, form(fd)), "Saved.");
+}
+
 export async function setStatusAction(quoteId: string, to: QuoteStatus, _p: FormState, _fd: FormData) {
   return change(quoteId, (a) => quotes.setQuoteStatus(a, quoteId, to));
 }

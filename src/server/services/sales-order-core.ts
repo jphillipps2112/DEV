@@ -1,4 +1,5 @@
 import { tenantDb } from "../db/tenant";
+import { defaultShipTo, type Address } from "./customer-locations";
 import { UserFacingError } from "./errors";
 import { withNextNumber } from "./numbering";
 import type { AuthContext } from "../auth/sessions";
@@ -21,6 +22,8 @@ export type OrderHeader = {
   needBy?: Date | null;
   promiseDate?: Date | null;
   notes?: string | null;
+  /** Ship-to to use instead of the customer's default location (e.g. the won quote's address). */
+  shipTo?: Address | null;
 };
 
 export type OrderLineData = {
@@ -42,6 +45,7 @@ export async function createOrderRecord(ctx: Ctx, header: OrderHeader, lines: Or
   const customer = await t.customer.findFirst({ where: { id: header.customerId } });
   if (!customer) throw new UserFacingError("Customer not found.");
   if (!customer.active) throw new UserFacingError("That customer is archived.");
+  const to = header.shipTo ?? (await defaultShipTo(t, customer.id));
   return withNextNumber(
     async () => (await t.salesOrder.findFirst({ orderBy: { number: "desc" }, select: { number: true } }))?.number,
     FIRST_SO_NUMBER,
@@ -57,13 +61,13 @@ export async function createOrderRecord(ctx: Ctx, header: OrderHeader, lines: Or
             needBy: header.needBy ?? null,
             promiseDate: header.promiseDate ?? null,
             notes: header.notes ?? null,
-            shipToName: customer.name,
-            shipToLine1: customer.shippingLine1,
-            shipToLine2: customer.shippingLine2,
-            shipToCity: customer.shippingCity,
-            shipToState: customer.shippingState,
-            shipToPostal: customer.shippingPostalCode,
-            shipToCountry: customer.shippingCountry,
+            shipToName: to.name ?? customer.name,
+            shipToLine1: to.line1,
+            shipToLine2: to.line2,
+            shipToCity: to.city,
+            shipToState: to.state,
+            shipToPostal: to.postalCode,
+            shipToCountry: to.country,
             paymentTerms: customer.paymentTerms,
             enteredByName: ctx.userName ?? null,
           },

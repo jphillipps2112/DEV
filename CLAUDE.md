@@ -604,6 +604,19 @@ Online customers, invoices and items later.
   outside services together in step order, like the part master; the add row picks "In-house work center" or "Outside
   service"), **Miscellaneous charges**. Part master order: header, **revisions**, routing, bill of materials, all levels,
   used in, stock.
+- **Customer locations + quote contact and address** (branch `quote-screen-cleanup`, piece 2 of the quote plan). Customers
+  have **Locations** (ship-to addresses: name, address, one **Default**) in a grid on the customer page: typed in place,
+  last row adds one, "Make default", Remove (not the default, not while contacts work there). A new customer's shipping
+  address (billing if none) becomes its first location "Main"; editing a customer no longer shows a shipping address (the
+  locations replace it; the old shipping columns are kept, unused after creation). Each **contact has a Location** (new
+  contacts start at the default). New sales orders and shipments ship to the **default location** (fallback: the old
+  shipping, then billing address). **Quotes**: header **Contact** picker (a new quote starts with the primary contact, or
+  the only one) and an **address** filled from the contact's location (the default location if they have none), editable
+  on the quote only; printed as the "Prepared for" block with "Attn:". A won quote's sales order ships to the quote's
+  address. Deleting a contact keeps their name on quotes. Table `CustomerLocation`, `Contact.locationId`, `Quote.contactId`,
+  `contactName`, `address*`; **migration** gives every customer a default "Main" location (shipping, else billing address)
+  and puts its contacts there (tested on a scratch database, safe to run twice). Logic in `services/customer-locations.ts`.
+  279 logic + 52 browser tests.
 - **Quotes vs engineering (owner 2026-12-11, "Quote copy + send back")**: a quote line holds its **own editable copy** of
   the part's routing, outside services and materials; editing it never changes the part master. A changed line shows
   "differs from part master". After a quote is won, **"Update part master from this quote"** makes a new **draft
@@ -691,6 +704,11 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 - **Database hosting for one database per customer:** how many customer databases share a server, which
   provider/plan, backup schedule and retention, and whether any customer can buy a server of their own.
   Claude to bring options with monthly costs at the start of the platform piece.
+
+- **Form and report editor (owner asked 2026-12-11)**: whether shops can change their printed forms and reports
+  themselves. Claude's suggestion: no full drag-and-drop designer for now; instead (1) settings per form (logo, which
+  columns and fields show, terms text, footer notes), (2) saved views and exports (CSV/Excel) on every list table,
+  (3) a small report builder later if pilots ask. Revisit after pilot shops say what they change most.
 
 - **Footer discount.** Shops that keep the "is a WorkingMan Shop" footer on printed forms
   will get a subscription discount (amount and terms to decide with Stripe billing, Phase 3).

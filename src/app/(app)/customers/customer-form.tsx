@@ -26,10 +26,13 @@ export function CustomerForm({
   action,
   values = {},
   submitLabel,
+  showShipping = true,
 }: {
   action: (prev: FormState, fd: FormData) => Promise<FormState>;
   values?: CustomerValues;
   submitLabel: string;
+  /** New customers only: the shipping address becomes their first location, "Main". */
+  showShipping?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, undefined);
   const sameInitially =
@@ -56,6 +59,7 @@ export function CustomerForm({
             <Field key={f} label={label} name={`billing${f}`} defaultValue={v(`billing${f}`)} error={err(`billing${f}`)} />
           ))}
         </fieldset>
+        {showShipping ? (
         <fieldset className="space-y-3">
           <legend className="mb-2 font-semibold">Shipping address</legend>
           <CheckboxField
@@ -68,7 +72,14 @@ export function CustomerForm({
             ADDRESS.map(([f, label]) => (
               <Field key={f} label={label} name={`shipping${f}`} defaultValue={v(`shipping${f}`)} error={err(`shipping${f}`)} />
             ))}
+          <p className="text-sm text-steel">This becomes the customer&apos;s first location, &ldquo;Main&rdquo;. Add more locations on the customer&apos;s page.</p>
         </fieldset>
+        ) : (
+          <div className="text-sm text-steel">
+            <div className="mb-2 font-semibold text-charcoal">Ship-to addresses</div>
+            Kept as <strong>Locations</strong> below: add a plant or dock there and pick which one is the default.
+          </div>
+        )}
       </section>
       <TextAreaField label="Notes" name="notes" defaultValue={v("notes")} error={err("notes")} />
       <div className="max-w-xs">

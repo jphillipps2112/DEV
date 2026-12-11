@@ -41,6 +41,7 @@ model Company {
   memberships          Membership[]
   sessions             Session[]
   customers            Customer[]
+  customerLocations    CustomerLocation[]
   contacts             Contact[]
   workCenters          WorkCenter[]
   parts                Part[]
@@ -175,8 +176,9 @@ model Customer {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company     Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
   contacts    Contact[]
+  locations   CustomerLocation[]
   parts       Part[]
   quotes      Quote[]
   jobs        Job[]
@@ -187,11 +189,38 @@ model Customer {
   @@unique([companyId, id]) // lets child rows prove they belong to the same company
 }
 
+/// One of a customer's places (a plant, a warehouse): a ship-to address. Contacts belong to a location.
+model CustomerLocation {
+  id         String   @id @default(cuid())
+  companyId  String
+  customerId String
+  name       String // e.g. "Main plant", "Dayton warehouse"
+  line1      String?
+  line2      String?
+  city       String?
+  state      String?
+  postalCode String?
+  country    String?
+  /// The customer's usual ship-to (orders and shipments start with it). One per customer.
+  isDefault  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  company  Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer Customer  @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: Cascade)
+  contacts Contact[]
+
+  @@unique([companyId, id])
+  @@index([companyId, customerId])
+}
+
 /// A person at a customer.
 model Contact {
   id         String   @id @default(cuid())
   companyId  String
   customerId String
+  /// Where this person works (their location's address fills in a quote). Null = not set.
+  locationId String?
   name       String
   title      String?
   email      String?
@@ -200,10 +229,13 @@ model Contact {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company  Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
   // Composite key: the database itself refuses a contact whose customer belongs to another company.
-  customer Customer @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: Cascade)
+  customer Customer          @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: Cascade)
+  location CustomerLocation? @relation(fields: [companyId, locationId], references: [companyId, id], onDelete: NoAction)
+  quotes   Quote[]
 
+  @@unique([companyId, id])
   @@index([companyId, customerId])
 }
 
@@ -642,23 +674,35 @@ enum QuoteStatus {
 /// A price quote to a customer. Only editable while DRAFT, so a sent quote
 /// stays exactly as the customer saw it.
 model Quote {
-  id            String      @id @default(cuid())
-  companyId     String
-  number        Int // per-company sequence: Q-1001, Q-1002, ...
-  customerId    String
-  status        QuoteStatus @default(DRAFT)
-  validUntil    DateTime?   @db.Date
-  notes         String? // printed on the quote
-  internalNotes String? // never printed
-  sentAt        DateTime?
-  decidedAt     DateTime?
+  id             String      @id @default(cuid())
+  companyId      String
+  number         Int // per-company sequence: Q-1001, Q-1002, ...
+  customerId     String
+  status         QuoteStatus @default(DRAFT)
+  validUntil     DateTime?   @db.Date
+  notes          String? // printed on the quote
+  internalNotes  String? // never printed
+  sentAt         DateTime?
+  decidedAt      DateTime?
   /// Billing rate used to price in-house steps; null = the Standard rate.
-  billingRateId String?
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
+  billingRateId  String?
+  /// The customer's contact for this quote; their name is copied so the quote keeps it.
+  contactId      String?
+  contactName    String?
+  /// Address on the quote: filled from the contact's location, editable, printed.
+  addressName    String?
+  addressLine1   String?
+  addressLine2   String?
+  addressCity    String?
+  addressState   String?
+  addressPostal  String?
+  addressCountry String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
 
   company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
   customer    Customer     @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
+  contact     Contact?     @relation(fields: [companyId, contactId], references: [companyId, id], onDelete: NoAction)
   billingRate BillingRate? @relation(fields: [companyId, billingRateId], references: [companyId, id], onDelete: NoAction)
   lines       QuoteLine[]
   jobs        Job[]

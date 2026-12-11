@@ -12,6 +12,8 @@ import { Badge, NoAccess, PageHeader } from "@/components/ui";
 import { CustomerForm } from "../customer-form";
 import { setCustomerActiveAction, updateCustomerAction } from "../actions";
 import { AddContactForm, ContactRow } from "./contacts";
+import { LocationsGrid } from "./locations";
+import { addressSummary } from "@/server/services/customer-locations";
 
 export const metadata = { title: "Customer — WorkingMan ERP" };
 
@@ -34,7 +36,9 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   }
   const parts = await listParts(auth, { customerId: id, includeArchived: true });
   const picture = await imageFor(auth, "CUSTOMER", id);
-  const { contacts, createdAt, updatedAt, active, companyId, ...values } = customer;
+  const { contacts, locations, createdAt, updatedAt, active, companyId, ...values } = customer;
+  const locationOptions = locations.map((l) => ({ value: l.id, label: [l.name, addressSummary(l)].filter(Boolean).join(" — ") }));
+  const contactCount = (locId: string) => contacts.filter((c) => c.locationId === locId).length;
   void createdAt; void updatedAt; void active; void companyId;
 
   return (
@@ -74,17 +78,22 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           action={updateCustomerAction.bind(null, id)}
           values={values}
           submitLabel="Save changes"
+          showShipping={false}
         />
+      </section>
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">Locations</h2>
+        <LocationsGrid customerId={id} locations={locations.map((l) => ({ ...l, contacts: contactCount(l.id) }))} />
       </section>
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Contacts</h2>
         {contacts.length === 0 && <p className="text-sm text-slate-600">No contacts yet.</p>}
         <ul className="space-y-2">
           {contacts.map((c) => (
-            <ContactRow key={`${c.id}-${c.updatedAt.toISOString()}`} customerId={id} contact={c} />
+            <ContactRow key={`${c.id}-${c.updatedAt.toISOString()}`} customerId={id} contact={c} locations={locationOptions} />
           ))}
         </ul>
-        <AddContactForm customerId={id} />
+        <AddContactForm customerId={id} locations={locationOptions} />
       </section>
       <section className="space-y-3">
         <div className="flex items-center justify-between">

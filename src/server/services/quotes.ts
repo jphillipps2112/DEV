@@ -4,6 +4,7 @@ import { Prisma, QuoteStatus } from "@/generated/prisma/client";
 import { tenantDb } from "../db/tenant";
 import { requireRole } from "../auth/permissions";
 import type { AuthContext } from "../auth/sessions";
+import { addressForContact, type Address } from "./customer-locations";
 import { UserFacingError } from "./errors";
 import { decimalField, optionalDateField, optionalText } from "./validation";
 import { priceQuantity, type QuantityPrice } from "./quote-pricing";
@@ -108,7 +109,14 @@ export async function getQuote(ctx: Ctx, id: string) {
   const q = await tenantDb(ctx.companyId).quote.findFirst({
     where: { id },
     include: {
-      customer: true,
+      customer: {
+        include: {
+          contacts: {
+            orderBy: [{ isPrimary: "desc" }, { name: "asc" }],
+            select: { id: true, name: true, isPrimary: true, location: { select: { name: true } } },
+          },
+        },
+      },
       billingRate: { select: { id: true, name: true, active: true } },
       lines: { orderBy: { sortOrder: "asc" }, include: lineInclude },
     },
@@ -173,8 +181,77 @@ export async function createQuote(ctx: Ctx, customerId: string) {
   return withNextNumber(
     async () => (await db.quote.findFirst({ orderBy: { number: "desc" }, select: { number: true } }))?.number,
     FIRST_QUOTE_NUMBER,
-    (number) => db.quote.create({ data: { companyId: ctx.companyId, customerId, number } }),
+    async (number) => {
+      // Start with the primary contact (or the only one) and their location's address.
+      const contacts = await db.contact.findMany({ where: { customerId }, orderBy: [{ isPrimary: "desc" }, { name: "asc" }], take: 2 });
+      const contact = contacts[0]?.isPrimary || contacts.length === 1 ? contacts[0] : null;
+      const address = await addressForContact(db, customerId, contact?.locationId ?? null);
+      return db.quote.create({
+        data: { companyId: ctx.companyId, customerId, number, contactId: contact?.id ?? null, contactName: contact?.name ?? null, ...quoteAddress(address) },
+      });
+    },
   );
+}
+
+function quoteAddress(a: Address) {
+  return {
+    addressName: a.name,
+    addressLine1: a.line1,
+    addressLine2: a.line2,
+    addressCity: a.city,
+    addressState: a.state,
+    addressPostal: a.postalCode,
+    addressCountry: a.country,
+  };
+}
+
+/** The quote's address as a ship-to for its sales order; null when the quote has none. */
+export function quoteShipTo(q: {
+  addressName: string | null; addressLine1: string | null; addressLine2: string | null; addressCity: string | null;
+  addressState: string | null; addressPostal: string | null; addressCountry: string | null;
+}): Address | null {
+  if (!q.addressLine1 && !q.addressCity) return null;
+  return {
+    name: q.addressName, line1: q.addressLine1, line2: q.addressLine2, city: q.addressCity,
+    state: q.addressState, postalCode: q.addressPostal, country: q.addressCountry,
+  };
+}
+
+/**
+ * Picks the customer's contact for the quote (blank = none). Their name is copied onto the quote and
+ * the address is replaced with their location's (the customer's default location if they have none).
+ */
+export async function setQuoteContact(ctx: Ctx, quoteId: string, contactId: string | null) {
+  const q = await getDraftQuote(ctx, quoteId);
+  const db = tenantDb(ctx.companyId);
+  if (!contactId) {
+    await db.quote.update({ where: { id: quoteId }, data: { contactId: null, contactName: null } });
+    return;
+  }
+  const contact = await db.contact.findFirst({ where: { id: contactId, customerId: q.customerId } });
+  if (!contact) throw new UserFacingError("That contact isn't one of this customer's.");
+  const address = await addressForContact(db, q.customerId, contact.locationId);
+  await db.quote.update({
+    where: { id: quoteId },
+    data: { contactId: contact.id, contactName: contact.name, ...quoteAddress(address) },
+  });
+}
+
+export const quoteAddressSchema = z.object({
+  addressName: optionalText(100),
+  addressLine1: optionalText(),
+  addressLine2: optionalText(),
+  addressCity: optionalText(100),
+  addressState: optionalText(100),
+  addressPostal: optionalText(20),
+  addressCountry: optionalText(100),
+});
+
+/** The address printed on the quote, typed over on this quote only (the customer's locations don't change). */
+export async function updateQuoteAddress(ctx: Ctx, quoteId: string, input: z.input<typeof quoteAddressSchema>) {
+  const data = quoteAddressSchema.parse(input);
+  await getDraftQuote(ctx, quoteId);
+  await tenantDb(ctx.companyId).quote.update({ where: { id: quoteId }, data });
 }
 
 async function getDraftQuote(ctx: Ctx, quoteId: string) {
