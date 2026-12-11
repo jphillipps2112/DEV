@@ -13,7 +13,7 @@ export type BomPart = {
   unitCost: Prisma.Decimal | string | null; // cost per buy unit (purchased parts)
 };
 
-export type BomEdge = { parentPartId: string; componentPartId: string; quantityPer: Prisma.Decimal | string };
+export type BomEdge = { parentPartId: string; componentPartId: string; quantityPer: Prisma.Decimal | string; operationId?: string | null };
 
 export type ExplodedRow = {
   level: number; // 1 = directly in the top part
@@ -21,6 +21,7 @@ export type ExplodedRow = {
   parentPartId: string;
   quantityPer: Prisma.Decimal; // per one of its parent
   quantityPerTop: Prisma.Decimal; // per one of the top part
+  operationId: string | null; // the parent's routing step that uses it
   /** Purchased parts only: cost for one of the top part; null when the part has no cost yet. */
   extendedCost: Prisma.Decimal | null;
 };
@@ -74,7 +75,7 @@ export function explode(
           materialCost = materialCost.add(extendedCost);
         }
       }
-      rows.push({ level, partId: part.id, parentPartId: parentId, quantityPer: qtyPer, quantityPerTop: qtyTop, extendedCost });
+      rows.push({ level, partId: part.id, parentPartId: parentId, quantityPer: qtyPer, quantityPerTop: qtyTop, extendedCost, operationId: e.operationId ?? null });
       if (part.type === "MANUFACTURED") {
         path.add(part.id);
         walk(part.id, qtyTop, level + 1, path);

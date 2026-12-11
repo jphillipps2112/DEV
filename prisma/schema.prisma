@@ -204,6 +204,13 @@ enum PartType {
   PURCHASED // bought in: bar stock, sheet, hardware, ...
 }
 
+/// How a material comes out of stock for a job: recorded by hand, or used up automatically
+/// ("backflushed") when the routing step it is linked to is completed.
+enum IssueMethod {
+  MANUAL
+  BACKFLUSH
+}
+
 model Part {
   id          String   @id @default(cuid())
   companyId   String
@@ -217,13 +224,14 @@ model Part {
   active      Boolean  @default(true)
 
   // Units and quantities (exact decimals)
-  stockUnit        String   @default("ea") // the unit it is counted and used in
+  stockUnit        String      @default("ea") // the unit it is counted and used in
   buyUnit          String? // purchased parts: the unit it is bought in (e.g. "bar")
-  buyToStockFactor Decimal  @default(1) @db.Decimal(14, 6) // stock units in one buy unit (e.g. 144 in per bar)
-  minOrderQty      Decimal? @db.Decimal(14, 4) // purchased: smallest order, in buy units
-  makeLotQty       Decimal? @db.Decimal(14, 4) // manufactured: standard quantity made at a time, in stock units
-  reorderPoint     Decimal? @db.Decimal(14, 4) // reorder when stock falls to this, in stock units
-  unitCost         Decimal? @db.Decimal(12, 4) // purchased: current cost per buy unit
+  buyToStockFactor Decimal     @default(1) @db.Decimal(14, 6) // stock units in one buy unit (e.g. 144 in per bar)
+  minOrderQty      Decimal?    @db.Decimal(14, 4) // purchased: smallest order, in buy units
+  makeLotQty       Decimal?    @db.Decimal(14, 4) // manufactured: standard quantity made at a time, in stock units
+  reorderPoint     Decimal?    @db.Decimal(14, 4) // reorder when stock falls to this, in stock units
+  unitCost         Decimal?    @db.Decimal(12, 4) // purchased: current cost per buy unit
+  issueMethod      IssueMethod @default(MANUAL) // when used as a material: issued by hand or backflushed
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -264,6 +272,9 @@ model PartOperation {
   part       Part        @relation(fields: [companyId, partId], references: [companyId, id], onDelete: Cascade)
   workCenter WorkCenter? @relation(fields: [companyId, workCenterId], references: [companyId, id], onDelete: NoAction)
 
+  bomLines BomLine[] // materials used at this step
+
+  @@unique([companyId, id])
   @@index([companyId, partId])
 }
 
@@ -277,6 +288,7 @@ model BomLine {
   componentPartId String
   sequence        Int
   quantityPer     Decimal  @db.Decimal(14, 6)
+  operationId     String? // the parent's routing step that uses it (for backflush); null = first step
   notes           String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -284,6 +296,8 @@ model BomLine {
   company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
   parent    Part    @relation("BomParent", fields: [companyId, parentPartId], references: [companyId, id], onDelete: Cascade)
   component Part    @relation("BomComponent", fields: [companyId, componentPartId], references: [companyId, id], onDelete: NoAction)
+
+  operation PartOperation? @relation(fields: [companyId, operationId], references: [companyId, id], onDelete: NoAction)
 
   @@unique([companyId, parentPartId, componentPartId])
   @@index([companyId, componentPartId])
@@ -487,6 +501,9 @@ model JobOperation {
   job        Job         @relation(fields: [companyId, jobId], references: [companyId, id], onDelete: Cascade)
   workCenter WorkCenter? @relation(fields: [companyId, workCenterId], references: [companyId, id], onDelete: NoAction)
 
+  materials JobMaterial[] // materials used at this step
+
+  @@unique([companyId, id])
   @@index([companyId, jobId])
   @@index([companyId, workCenterId, status])
 }
@@ -494,23 +511,27 @@ model JobOperation {
 /// A material a job uses: its own bill of materials, copied from the part's (so later changes to
 /// the part don't change the job) or typed in. Quantity is per piece of the job.
 model JobMaterial {
-  id          String   @id @default(cuid())
+  id          String      @id @default(cuid())
   companyId   String
   jobId       String
   sequence    Int
   partId      String? // a part record; null for a typed-in material
   description String // copied from the part, or typed
-  quantityPer Decimal  @db.Decimal(14, 6) // per piece of the job, in `unit`
+  quantityPer Decimal     @db.Decimal(14, 6) // per piece of the job, in `unit`
   unit        String
-  unitCost    Decimal? @db.Decimal(12, 4) // planned cost per `unit`; null = not known
+  unitCost    Decimal?    @db.Decimal(12, 4) // planned cost per `unit`; null = not known
   forPart     String? // one-job assemblies: the component it goes into, e.g. "PART-B Rev A"
+  operationId String? // the step that uses it; null = the first step
+  issueMethod IssueMethod @default(MANUAL) // copied from the part when added
   notes       String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
   job     Job     @relation(fields: [companyId, jobId], references: [companyId, id], onDelete: Cascade)
   part    Part?   @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
+
+  operation JobOperation? @relation(fields: [companyId, operationId], references: [companyId, id], onDelete: NoAction)
 
   @@index([companyId, jobId])
 }

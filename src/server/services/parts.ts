@@ -53,6 +53,7 @@ export const partSchema = z
     makeLotQty: optionalQty("standard make quantity"),
     reorderPoint: optionalQty("reorder point"),
     unitCost: optionalQty("cost"),
+    issueMethod: z.enum(["MANUAL", "BACKFLUSH"]).default("MANUAL"),
   })
   .superRefine((p, ctx) => {
     if (p.type === "PURCHASED") {
@@ -80,6 +81,8 @@ export const partSchema = z
       makeLotQty: purchased ? null : p.makeLotQty,
     };
   });
+
+export const ISSUE_METHOD_LABELS = { MANUAL: "Issue by hand", BACKFLUSH: "Backflush (use up when its step is done)" } as const;
 
 export const PART_TYPE_LABELS: Record<PartType, string> = { MANUFACTURED: "Manufactured", PURCHASED: "Purchased" };
 
@@ -235,6 +238,7 @@ export async function createRevision(ctx: Ctx, id: string, revision: string) {
     makeLotQty: s(part.makeLotQty),
     reorderPoint: s(part.reorderPoint),
     unitCost: s(part.unitCost),
+    issueMethod: part.issueMethod,
   });
   await copyStructure(ctx, part.id, created.id);
   return created;

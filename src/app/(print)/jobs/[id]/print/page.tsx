@@ -70,7 +70,7 @@ export default async function TravelerPage({ params }: { params: Promise<{ id: s
         <table className="w-full border-collapse text-left" data-testid="traveler-materials">
           <thead className="bg-slate-100">
             <tr>
-              <th className={cell}>Material</th><th className={`${cell} text-right`}>Per piece</th>
+              <th className={cell}>Material</th><th className={cell}>Step</th><th className={`${cell} text-right`}>Per piece</th>
               <th className={`${cell} text-right`}>Total needed</th><th className={`${cell} w-28`}>Issued</th>
             </tr>
           </thead>
@@ -82,6 +82,7 @@ export default async function TravelerPage({ params }: { params: Promise<{ id: s
                   {m.forPart ? ` (for ${m.forPart})` : ""}
                   {m.notes ? ` · ${m.notes}` : ""}
                 </td>
+                <td className={cell}>{m.madeInHouse ? "" : `${m.step ?? "first"}${m.issueMethod === "BACKFLUSH" ? " (auto)" : ""}`}</td>
                 <td className={`${cell} text-right`}>{m.quantityPer} {m.unit}</td>
                 <td className={`${cell} text-right`}>{m.required} {m.unit}</td>
                 <td className={cell} />

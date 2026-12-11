@@ -32,6 +32,8 @@ export type PlanStep = {
   outsideCostPerPiece: Prisma.Decimal;
   outsideLotCharge: Prisma.Decimal;
   forPart: string | null;
+  /** The part routing step it was copied from (null for quoted or typed steps). */
+  sourceOpId: string | null;
 };
 
 export type PlanMaterial = {
@@ -43,6 +45,9 @@ export type PlanMaterial = {
   forPart: string | null;
   /** Made on a sub-job: index into `subs` (0-based). */
   madeOnSub: number | null;
+  /** The part routing step that uses it (BOM link); null = the job's first step. */
+  sourceOpId: string | null;
+  issueMethod: "MANUAL" | "BACKFLUSH";
 };
 
 export type PlanSub = {
@@ -93,6 +98,7 @@ async function routings(ctx: Ctx, partIds: string[]) {
       outsideCostPerPiece: o.costPerPiece,
       outsideLotCharge: o.lotCharge,
       forPart,
+      sourceOpId: o.id,
     }));
 }
 
@@ -112,6 +118,8 @@ export async function buildJobPlan(ctx: Ctx, partId: string, mode: AssemblyMode,
     unitCost: r.part.type === "PURCHASED" ? (costPerStockUnit(r.part as BomPart)?.toDecimalPlaces(4) ?? null) : null,
     forPart,
     madeOnSub,
+    sourceOpId: r.operationId,
+    issueMethod: r.part.issueMethod,
   });
   // Rows are in depth-first order; a row's children follow it, one level deeper.
   const childrenOf = (i: number) => {

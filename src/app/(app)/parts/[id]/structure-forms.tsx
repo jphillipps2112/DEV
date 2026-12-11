@@ -61,7 +61,11 @@ export function AddRoutingStepForm({ partId, workCenters }: { partId: string; wo
 
 export type ComponentOption = { id: string; label: string; unit: string };
 
-export function AddComponentForm({ partId, components }: { partId: string; components: ComponentOption[] }) {
+export type StepOption = { value: string; label: string };
+
+const stepOptions = (steps: StepOption[]) => [{ value: "", label: "First step" }, ...steps];
+
+export function AddComponentForm({ partId, components, steps }: { partId: string; components: ComponentOption[]; steps: StepOption[] }) {
   const [state, action, pending] = useActionState(addBomLineAction.bind(null, partId), undefined);
   const [componentId, setComponentId] = useState("");
   const unit = components.find((c) => c.id === componentId)?.unit;
@@ -91,14 +95,19 @@ export function AddComponentForm({ partId, components }: { partId: string; compo
         />
         <Field label="Note" name="notes" placeholder="e.g. cut length 6.0 in" error={err("notes")} />
       </div>
+      {steps.length > 0 && (
+        <div className="max-w-xs">
+          <SelectField label="Used at step" name="operationId" defaultValue="" error={err("operationId")} options={stepOptions(steps)} />
+        </div>
+      )}
       <div className="w-44"><SubmitButton pending={pending}>Add component</SubmitButton></div>
     </form>
   );
 }
 
 export function ComponentQuantityForm({
-  partId, lineId, quantityPer, notes, unit,
-}: { partId: string; lineId: string; quantityPer: string; notes: string; unit: string }) {
+  partId, lineId, quantityPer, notes, unit, operationId, steps,
+}: { partId: string; lineId: string; quantityPer: string; notes: string; unit: string; operationId: string | null; steps: StepOption[] }) {
   const [state, action, pending] = useActionState(updateBomLineAction.bind(null, partId, lineId), undefined);
   return (
     <form action={action} className="flex flex-wrap items-start gap-2">
@@ -114,6 +123,14 @@ export function ComponentQuantityForm({
       <span className="py-1 text-sm text-steel">{unit}</span>
       <label className="sr-only" htmlFor={`n-${lineId}`}>Note</label>
       <input id={`n-${lineId}`} name="notes" defaultValue={notes} placeholder="Note" className="w-40 rounded-md border border-slate-300 bg-white px-2 py-1" />
+      {steps.length > 0 && (
+        <>
+          <label className="sr-only" htmlFor={`s-${lineId}`}>Used at step</label>
+          <select id={`s-${lineId}`} name="operationId" defaultValue={operationId ?? ""} className="rounded-md border border-slate-300 bg-white px-2 py-1">
+            {stepOptions(steps).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </>
+      )}
       <button disabled={pending} className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm hover:bg-slate-100 disabled:opacity-60">Save</button>
       {state?.fields?.quantityPer && <p role="alert" className="w-full text-sm text-red-700">{state.fields.quantityPer}</p>}
       {state?.error && !state.fields && <p role="alert" className="w-full text-sm text-red-700">{state.error}</p>}
