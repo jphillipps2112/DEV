@@ -35,6 +35,7 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   "PoReceipt",
   "PoLineAllocation",
   "JobRequirement",
+  "RecordImage",
   "Shipment",
   "ShipmentLine",
 ]);

@@ -5,6 +5,8 @@ import { shopFloorQueue, shopFloorStations, STEP_STATUS_LABELS } from "@/server/
 import { PageHeader } from "@/components/ui";
 import { fmtDue, LateBadge } from "../jobs/job-badges";
 import { StepControls } from "./step-controls";
+import { imagesFor } from "@/server/services/images";
+import { RecordPicture } from "@/components/record-picture";
 
 export const metadata = { title: "Shop floor — WorkingMan ERP" };
 
@@ -15,6 +17,7 @@ export default async function ShopFloorPage({ searchParams }: { searchParams: Pr
   const current = list.find((s) => s.key === at);
   const atStation = (key: string, i: (typeof all)[number]) => (key === "OUTSIDE" ? i.kind === "OUTSIDE" : i.workCenter?.id === key);
   const items = current ? all.filter((i) => atStation(current.key, i)) : all;
+  const pictures = await imagesFor(auth, "PART", [...new Set(items.flatMap((i) => (i.job.partId ? [i.job.partId] : [])))]);
 
   const chip = (active: boolean) =>
     `rounded-lg px-4 py-2.5 text-base ${active ? "bg-charcoal text-offwhite" : "bg-white text-slate-800 border border-slate-300 hover:bg-slate-100"}`;
@@ -46,6 +49,10 @@ export default async function ShopFloorPage({ searchParams }: { searchParams: Pr
               className={`rounded-lg border bg-white p-4 ${i.waitingOn ? "border-slate-200 opacity-75" : "border-slate-300"} ${i.status === "IN_PROGRESS" ? "border-l-4 border-l-blue-600" : ""}`}
             >
               <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="flex items-start gap-3">
+                {i.job.partId && pictures.get(i.job.partId) && (
+                  <RecordPicture image={pictures.get(i.job.partId)!} alt={`${partLabel(i.job.part)} picture`} size="sm" />
+                )}
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link href={`/jobs/${i.job.id}`} className="text-lg font-semibold text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">
@@ -77,6 +84,7 @@ export default async function ShopFloorPage({ searchParams }: { searchParams: Pr
                       </span>
                     )}
                   </p>
+                </div>
                 </div>
                 <StepControls key={`${i.id}-${i.status}-${i.quantityDone}`} jobId={i.job.id} step={i} />
               </div>

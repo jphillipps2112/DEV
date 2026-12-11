@@ -375,6 +375,21 @@ Online customers, invoices and items later.
   Tables inside detail pages that hold forms (job steps/materials, quote lines, PO lines, shipment lines, pull
   screen) keep their own layout. Browser tests open menus with `goMenu(page, group, item)`. 211 logic + 42
   browser tests.
+- **Pictures on records** (branch `record-images`, on the test site; owner request). Customers and suppliers (logos),
+  parts, employees and work centers can have a picture: **Add / Change / Remove picture** on their page (Admin + Office
+  for customers, suppliers and parts; Admin for employees and work centers). Shown small on the record's page, as a
+  tiny picture in the list tables, next to the title on the job page and on shop floor cards (the part's picture);
+  **click to enlarge** to a comfortable size (up to 1600 px, fits the screen), click again or press Esc to shrink.
+  PNG, JPEG or WebP up to 10 MB; the server checks it really is a picture, turns it upright, and stores a small
+  copy (240 px) and a viewing copy (1600 px) as WebP in the database (table `RecordImage`), served only to the
+  company's own signed-in users at `/api/images/<kind>/<id>`. A new part revision starts with the old revision's
+  picture. Logic in `services/images.ts` (resizing uses the `sharp` library, which Next.js already relies on);
+  component `src/components/record-picture.tsx`. Browser tests now reopen a top menu if a click lands while the
+  page is still loading. 216 logic + 43 browser tests. Known: in about one full browser run in seven during
+  development the company-settings test failed once locally; it passed when rerun (CI retries once).
+- **Next, in this order (owner 2026-12-11):** **revisions** (one active revision per part, see decision log);
+  **shop floor labor** (labor step 2 with the shop floor rules below; step controls leave the job page); then the
+  rest of the receiving/issuing request; then the alternates change.
 - **Still to build from the same request:** (3) "Receiving" and "Issue Material" menu screens, with per-user
   permission so chosen Shop Floor users can use them. Then: **alternates change** (owner 2026-12-11, see
   decision log): replace work center groups with per-machine alternate lists (one direction) plus a
@@ -466,4 +481,7 @@ Online customers, invoices and items later.
 | 2026-12-11 | Owner: alternates are per machine, not groups ("Lathe 2 is an alternate for Lathe 1"), and each work center chooses whether its work moves to alternates automatically or manually. Owner: one direction only (Lathe 2 an alternate for Lathe 1 does not make Lathe 1 one for Lathe 2; add both if wanted). Replaces the groups decision above. |
 | 2026-12-11 | Pulling material for a job takes it out of stock by default (oldest lot first); per line the user can buy it instead (job requirement) or leave it; stock shortfalls become requirements. Pull tickets list lot, bin and quantity per material, without prices, for everyone. |
 | 2026-12-11 | Top menu follows quote to cash (Sales → Engineering → Purchasing → Production → Inventory → Shipping, then Setup). List tables sort, filter and group (pivot style) in the browser, remembered per user's browser; totals are exact. |
+| 2026-12-11 | Pictures on customers, suppliers, parts, employees and work centers: small on screen, click to enlarge, click to shrink; stored in the database (no paid file service yet), resized on upload. A new part revision copies the picture. |
+| 2026-12-11 | Part revisions: **one active revision at a time** per part number. Each revision keeps its own BOM and routing; old revisions stay viewable but read-only. Only the active revision goes on new quotes, sales orders and jobs; the BOM and routing follow the part onto them. |
+| 2026-12-11 | Labor is recorded only on the shop floor screen (not the job page). Operators choose Setup or Production. Owner said yes to five shop floor rules: (1) on stopping setup the operator ticks "Setup 100% complete" or leaves it to finish later; production can't start until setup is done, unless the step has no planned setup; (2) each entry records good and scrap pieces; scrap needs a reason (setup piece, machining error, material defect, other + note); a quality non-conformance / corrective action section comes later; (3) the first step may go over the job quantity after a "you're over by X" confirmation; later steps can't report more good pieces than came out of the step before; (4) a step can be completed short; the next step then expects the lower count and the job shows a red "Short X pcs" flag; (5) only Admin and Office can undo a finished step or correct a time entry. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

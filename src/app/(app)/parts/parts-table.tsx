@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { DataTable } from "@/components/data-table";
 import { Badge } from "@/components/ui";
+import { RecordPicture, type PictureRef } from "@/components/record-picture";
 import { PART_TYPE_LABELS } from "@/server/services/parts";
 
 export function PartsTable({
   parts,
   showCustomer,
+  pictures = {},
 }: {
   parts: {
     id: string;
@@ -19,11 +21,13 @@ export function PartsTable({
     customer: { id: string; name: string } | null;
   }[];
   showCustomer?: boolean;
+  pictures?: Record<string, PictureRef>;
 }) {
   return (
     <DataTable
       id={showCustomer ? "parts" : "customer-parts"}
       columns={[
+        { key: "pic", label: "", plain: true, className: "w-12" },
         { key: "number", label: "Part number" },
         { key: "rev", label: "Rev" },
         { key: "description", label: "Description" },
@@ -37,6 +41,7 @@ export function PartsTable({
         id: p.id,
         testId: "part-row",
         values: {
+          pic: null,
           number: p.partNumber,
           rev: p.revision || null,
           description: p.description,
@@ -47,6 +52,7 @@ export function PartsTable({
           state: p.active ? "Active" : "Archived",
         },
         cells: {
+          pic: pictures[p.id] ? <RecordPicture image={pictures[p.id]} alt={`${p.partNumber} picture`} size="xs" /> : null,
           number: (
             <>
               <Link href={`/parts/${p.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{p.partNumber}</Link>

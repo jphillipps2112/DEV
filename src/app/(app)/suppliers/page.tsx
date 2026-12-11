@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { imagesFor } from "@/server/services/images";
+import { RecordPicture } from "@/components/record-picture";
 import { DataTable } from "@/components/data-table";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
@@ -13,6 +15,7 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
   if (!hasRole(auth, "ADMIN", "OFFICE")) return <NoAccess />;
   const { q = "", archived } = await searchParams;
   const suppliers = await listSuppliers(auth, { search: q, includeArchived: archived === "1" });
+  const pictures = await imagesFor(auth, "SUPPLIER", suppliers.map((s) => s.id));
   return (
     <div className="space-y-5">
       <PageHeader title="Suppliers" actions={<ButtonLink href="/suppliers/new">New supplier</ButtonLink>} />
@@ -29,6 +32,7 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
         <DataTable
           id="suppliers"
           columns={[
+            { key: "pic", label: "", plain: true, className: "w-12" },
             { key: "name", label: "Name" },
             { key: "contact", label: "Contact" },
             { key: "phone", label: "Phone" },
@@ -38,8 +42,9 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
           rows={suppliers.map((s) => ({
             id: s.id,
             testId: "supplier-row",
-            values: { name: s.name, contact: s.contactName ?? null, phone: s.phone ?? null, terms: PAYMENT_TERMS_LABELS[s.paymentTerms], state: s.active ? "Active" : "Archived" },
+            values: { pic: null, name: s.name, contact: s.contactName ?? null, phone: s.phone ?? null, terms: PAYMENT_TERMS_LABELS[s.paymentTerms], state: s.active ? "Active" : "Archived" },
             cells: {
+              pic: pictures.get(s.id) ? <RecordPicture image={pictures.get(s.id)!} alt={`${s.name} logo`} size="xs" /> : null,
               name: (
                 <>
                   <Link href={`/suppliers/${s.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{s.name}</Link>

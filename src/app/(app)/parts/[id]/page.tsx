@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { canEditImage, imageFor } from "@/server/services/images";
+import { RecordPicture } from "@/components/record-picture";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { listCustomers } from "@/server/services/customers";
@@ -92,12 +94,14 @@ export default async function PartPage({
   }
   const customers = await listCustomers(auth, { includeArchived: true });
   const { quote: quoteId, job: jobCustomerId } = await searchParams;
+  const picture = await imageFor(auth, "PART", id);
 
   return (
     <div className="max-w-5xl space-y-6">
       <Link href="/parts" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Parts</Link>
       <PageHeader
         title={partLabel(part)}
+        picture={<RecordPicture image={picture} alt={`${partLabel(part)} picture`} edit={canEditImage(auth, "PART") ? { kind: "parts", recordId: id, path: `/parts/${id}` } : undefined} />}
         actions={
           <form action={setPartActiveAction.bind(null, id, !part.active)}>
             {!part.active && <span className="mr-3"><Badge tone="amber">Archived</Badge></span>}

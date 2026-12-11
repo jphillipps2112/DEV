@@ -12,6 +12,8 @@ import { AddStepForm, JobDetailsForm, JobStatusButtons, MoveStepForm, RemoveStep
 import { FreeformJobTools } from "./freeform-job-tools";
 import { AddMaterialForm, BuyForJobForm, IssueMaterialForm, RemoveMaterialButton } from "./job-materials";
 import { materialSupply } from "@/server/services/requirements";
+import { imageFor } from "@/server/services/images";
+import { RecordPicture } from "@/components/record-picture";
 import { openLotsFor } from "@/server/services/inventory";
 import { StepControls } from "../../shop-floor/step-controls";
 import { STEP_STATUS_LABELS, suggestedQuantity } from "@/server/services/shop-floor";
@@ -47,6 +49,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       workCenters.filter((x) => x.id !== w.id && w.groupId !== null && x.groupId === w.groupId).map((x) => ({ value: x.id, label: x.name })),
     ]),
   );
+  const partPicture = job.part.id ? await imageFor(auth, "PART", job.part.id) : null;
   const supply = canManage ? await materialSupply(auth, job.id) : new Map<string, { toBuy: string; onOrder: string; pos: { id: string; label: string }[] }>();
   const lotsByPart = await openLotsFor(auth, job.materials.flatMap((m) => (m.partId && !m.madeInHouse ? [m.partId] : [])));
   const isSubJob = job.parentJob !== null;
@@ -58,6 +61,8 @@ export default async function JobPage({ params, searchParams }: { params: Promis
     <div className="space-y-6">
       <Link href="/jobs" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Jobs</Link>
       <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex items-start gap-4">
+        {partPicture && <RecordPicture image={partPicture} alt={`${partLabel(job.part)} picture`} />}
         <div className="space-y-1">
           <h1 className="flex flex-wrap items-center gap-3 text-2xl font-semibold">
             {job.label} <JobStatusBadge status={job.status} /> {job.late && <LateBadge />}
@@ -80,6 +85,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
               <> · from <Link href={`/quotes/${job.quote.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{quoteNumberLabel(job.quote.number)}</Link></>
             )}
           </p>
+        </div>
         </div>
         <div className="flex flex-wrap items-start gap-2">
           <Link href={`/jobs/${job.id}/print`} target="_blank" className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">

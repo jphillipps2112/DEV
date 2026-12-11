@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { canEditImage, imageFor } from "@/server/services/images";
+import { RecordPicture } from "@/components/record-picture";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { getSupplier } from "@/server/services/suppliers";
@@ -26,12 +28,14 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
     throw e;
   }
   const orders = await listPurchaseOrders(auth, { supplierId: id });
+  const picture = await imageFor(auth, "SUPPLIER", id);
   const v = (x: string | null) => x ?? "";
   return (
     <div className="space-y-8">
       <Link href="/suppliers" className={`text-sm ${link}`}>← Suppliers</Link>
       <PageHeader
         title={s.name}
+        picture={<RecordPicture image={picture} alt={`${s.name} logo`} placeholder="No logo" edit={canEditImage(auth, "SUPPLIER") ? { kind: "suppliers", recordId: id, path: `/suppliers/${id}` } : undefined} />}
         actions={
           <div className="flex items-center gap-2">
             {s.active && (

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { imagesFor } from "@/server/services/images";
+import { RecordPicture } from "@/components/record-picture";
 import { DataTable } from "@/components/data-table";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
@@ -17,6 +19,7 @@ export default async function WorkCentersPage() {
   if (!hasRole(auth, "ADMIN", "OFFICE")) return <NoAccess />;
   const isAdmin = auth.role === "ADMIN";
   const [centers, groups] = await Promise.all([listWorkCenters(auth, { includeInactive: isAdmin }), listWorkCenterGroups(auth)]);
+  const pictures = await imagesFor(auth, "WORK_CENTER", centers.map((w) => w.id));
   const groupOptions = groups.map((g) => ({ value: g.id, label: g.name }));
 
   return (
@@ -31,6 +34,7 @@ export default async function WorkCentersPage() {
         <DataTable
           id="work-centers"
           columns={[
+            { key: "pic", label: "", plain: true, className: "w-12" },
             { key: "name", label: "Name" },
             { key: "description", label: "Description" },
             { key: "group", label: "Alternates group" },
@@ -42,8 +46,9 @@ export default async function WorkCentersPage() {
           rows={centers.map((w) => ({
             id: w.id,
             testId: "work-center-row",
-            values: { name: w.name, description: w.description ?? null, group: w.groupName ?? null, rate: w.hourlyRate, machine: w.machineRate ?? null, state: w.active ? "Active" : "Inactive", actions: null },
+            values: { pic: null, name: w.name, description: w.description ?? null, group: w.groupName ?? null, rate: w.hourlyRate, machine: w.machineRate ?? null, state: w.active ? "Active" : "Inactive", actions: null },
             cells: {
+              pic: pictures.get(w.id) ? <RecordPicture image={pictures.get(w.id)!} alt={`${w.name} photo`} size="xs" /> : null,
               name: (
                 <span className="font-medium">
                   {w.name}

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { imagesFor } from "@/server/services/images";
+import { RecordPicture } from "@/components/record-picture";
 import { DataTable } from "@/components/data-table";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
@@ -16,6 +18,7 @@ export default async function EmployeesPage() {
   if (!hasRole(auth, "ADMIN", "OFFICE")) return <NoAccess />;
   const isAdmin = auth.role === "ADMIN";
   const employees = await listEmployees(auth, { includeInactive: isAdmin });
+  const pictures = await imagesFor(auth, "EMPLOYEE", employees.map((e) => e.id));
 
   return (
     <div className="space-y-6">
@@ -38,6 +41,7 @@ export default async function EmployeesPage() {
         <DataTable
           id="employees"
           columns={[
+            { key: "pic", label: "", plain: true, className: "w-12" },
             { key: "badge", label: "Badge" },
             { key: "name", label: "Name" },
             { key: "centers", label: "Work centers" },
@@ -48,7 +52,7 @@ export default async function EmployeesPage() {
           rows={employees.map((e) => ({
             id: e.id,
             testId: "employee-row",
-            values: {
+            values: { pic: null,
               badge: e.number,
               name: e.name,
               centers: e.workCenters.map((w) => w.name).join(", ") || null,
@@ -58,6 +62,7 @@ export default async function EmployeesPage() {
               actions: null,
             },
             cells: {
+              pic: pictures.get(e.id) ? <RecordPicture image={pictures.get(e.id)!} alt={`${e.name} photo`} size="xs" /> : null,
               name: (
                 <span className="font-medium">
                   {e.name}
