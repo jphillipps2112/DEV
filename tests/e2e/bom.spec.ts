@@ -64,7 +64,18 @@ test("build a multi-level assembly with routing; loops are refused", async ({ br
   // The next step starts as an in-house work center again.
   await expect(formWith(page, "Add step").getByLabel("In-house work center")).toBeChecked();
   await page.getByTestId("routing-row").filter({ visible: true }).nth(1).getByRole("button", { name: "Move up" }).click();
-  await expect(page.getByTestId("routing-row").filter({ visible: true }).first()).toContainText("Black oxide");
+  const routing = page.getByTestId("routing-row").filter({ visible: true });
+  await expect(routing.first().getByLabel("Service")).toHaveValue("Black oxide");
+  // Edit in place: the mill's run time 12 → 10, the outside cost 0.85 → 0.9
+  await routing.nth(1).getByLabel("Run min/pc").fill("10");
+  await routing.nth(1).getByLabel("Run min/pc").press("Enter");
+  await expect(routing.nth(1).getByRole("status")).toHaveText("Saved.");
+  await routing.first().getByLabel("Cost/pc ($)").fill("0.9");
+  await routing.first().getByLabel("Cost/pc ($)").press("Tab");
+  await expect(routing.first().getByRole("status")).toHaveText("Saved.");
+  await page.reload();
+  await expect(routing.nth(1).getByLabel("Run min/pc")).toHaveValue("10");
+  await expect(routing.first().getByLabel("Cost/pc ($)")).toHaveValue("0.9");
 
   // All levels: 6 in bar under B, 0.5 sheet under C; $3.60 + $60.00 = $63.60
   const rows = page.getByTestId("exploded-row").filter({ visible: true });
@@ -73,11 +84,12 @@ test("build a multi-level assembly with routing; loops are refused", async ({ br
   await expect(rows.nth(1)).toContainText("6 in");
   await expect(rows.nth(3)).toContainText("0.5 sheet");
   await expect(page.getByTestId("material-cost").filter({ visible: true })).toHaveText("$63.60");
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/part.png`, fullPage: true });
 
   // Change a quantity: 3 brackets → 0.75 sheet → $90 + $3.60
   const cRow = page.getByTestId("bom-row").filter({ visible: true }).filter({ hasText: "PART-C" });
   await cRow.getByLabel("Quantity per").fill("3");
-  await cRow.getByRole("button", { name: "Save" }).click();
+  await cRow.getByLabel("Quantity per").press("Enter");
   await expect(page.getByTestId("material-cost").filter({ visible: true })).toHaveText("$93.60");
 
   // B is used in A; putting A inside B would be a loop

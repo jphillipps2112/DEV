@@ -5,7 +5,7 @@ import { createPart, createRevision, setPartActive, updatePart } from "@/server/
 import { createWorkCenter } from "@/server/services/work-centers";
 import {
   addBomLine, addPartOperation, explodePart, getPartStructure, movePartOperation,
-  removeBomLine, removePartOperation, updateBomLine,
+  removeBomLine, removePartOperation, updateBomLine, updatePartOperation,
 } from "@/server/services/bom";
 import { explode, wouldCreateLoop, type BomPart } from "@/server/services/bom-math";
 import { ForbiddenError } from "@/server/auth/permissions";
@@ -184,6 +184,24 @@ describe("standard routing", () => {
     await expect(addPartOperation(a, p.id, { kind: "OUTSIDE", setupHours: "", runMinutesPerPiece: "" })).rejects.toThrow();
   });
 
+  it("edits steps in place: only the fields sent, only fields of that kind; inactive revisions are locked", async () => {
+    const a = await makeCompany();
+    const wc = await createWorkCenter(a, { name: "Mill", hourlyRate: "95" });
+    const p = await createPart(a, { partNumber: "E-1", revision: "A", description: "Edited" });
+    const mill = await addPartOperation(a, p.id, { kind: "WORK_CENTER", workCenterId: wc.id, description: "Rough", setupHours: "1", runMinutesPerPiece: "4" });
+    const out = await addPartOperation(a, p.id, { kind: "OUTSIDE", description: "Anodize", costPerPiece: "1", lotCharge: "50", setupHours: "", runMinutesPerPiece: "" });
+    await updatePartOperation(a, mill.id, { runMinutesPerPiece: "3.5", costPerPiece: "9" }); // cost is ignored on an in-house step
+    await updatePartOperation(a, out.id, { vendor: "Acme Plating", costPerPiece: "1.2345", setupHours: "2" }); // setup ignored
+    const [m, o] = (await getPartStructure(a, p.id)).operations;
+    expect([m.description, m.setupHours.toString(), m.runMinutesPerPiece.toString(), m.costPerPiece.toString()]).toEqual(["Rough", "1", "3.5", "0"]);
+    expect([o.vendor, o.costPerPiece.toString(), o.lotCharge.toString(), o.setupHours.toString()]).toEqual(["Acme Plating", "1.2345", "50", "0"]);
+    await expect(updatePartOperation(a, out.id, { description: "" })).rejects.toThrow("Describe the service");
+    await expect(updatePartOperation(a, mill.id, { setupHours: "x" })).rejects.toThrow();
+    // An inactive revision is read-only
+    await db.part.update({ where: { id: p.id }, data: { revisionStatus: "INACTIVE" } });
+    await expect(updatePartOperation(a, mill.id, { setupHours: "2" })).rejects.toThrow(UserFacingError);
+  });
+
   it("purchased parts have no routing", async () => {
     const a = await makeCompany();
     const p = await createPart(a, { type: "PURCHASED", partNumber: "B", description: "Bought" });
@@ -231,6 +249,7 @@ describe("routing and BOM data isolation", () => {
     await expect(removeBomLine(other, line.id)).rejects.toThrow(UserFacingError);
     await expect(removePartOperation(other, step.id)).rejects.toThrow(UserFacingError);
     await expect(movePartOperation(other, step.id, "down")).rejects.toThrow(UserFacingError);
+    await expect(updatePartOperation(other, step.id, { setupHours: "9" })).rejects.toThrow(UserFacingError);
     expect((await getPartStructure(a, A.id)).bomLines).toHaveLength(3);
     expect((await getPartStructure(a, A.id)).operations).toHaveLength(1);
   });

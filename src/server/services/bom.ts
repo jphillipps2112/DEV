@@ -100,6 +100,41 @@ export async function addPartOperation(ctx: Ctx, partId: string, input: z.input<
   });
 }
 
+const opDec = (label: string, places: number, max: number) => decimalField(label, { places, max, allowBlankAsZero: true }).optional();
+
+export const partOperationUpdateSchema = z.object({
+  description: optionalText(200),
+  vendor: optionalText(200),
+  setupHours: opDec("setup hours", 2, 9999),
+  runMinutesPerPiece: opDec("run minutes per piece", 2, 99_999),
+  costPerPiece: opDec("cost per piece", 4, 99_999_999),
+  lotCharge: opDec("lot charge", 2, 99_999_999),
+});
+
+/**
+ * Edits a routing step in place. Only the fields sent change, and only those of the step's kind
+ * (in-house: description, setup hours, run minutes; outside: service, vendor, cost per piece, lot charge).
+ */
+export async function updatePartOperation(ctx: Ctx, operationId: string, input: z.input<typeof partOperationUpdateSchema>) {
+  requireRole(ctx, ...CAN_USE);
+  const parsed = partOperationUpdateSchema.parse(input);
+  const db = tenantDb(ctx.companyId);
+  const op = await db.partOperation.findFirst({ where: { id: operationId } });
+  if (!op) throw new UserFacingError("Step not found.");
+  await editablePart(ctx, op.partId);
+  const allowed =
+    op.kind === "OUTSIDE"
+      ? (["description", "vendor", "costPerPiece", "lotCharge"] as const)
+      : (["description", "setupHours", "runMinutesPerPiece"] as const);
+  const data: Record<string, unknown> = {};
+  for (const k of allowed) if (k in input) data[k] = parsed[k];
+  if (op.kind === "OUTSIDE" && "description" in data && !data.description) {
+    throw new UserFacingError("Describe the service, e.g. Anodize.");
+  }
+  await db.partOperation.update({ where: { id: operationId, companyId: ctx.companyId }, data });
+  return op.partId;
+}
+
 export async function removePartOperation(ctx: Ctx, operationId: string) {
   requireRole(ctx, ...CAN_USE);
   const db = tenantDb(ctx.companyId);
