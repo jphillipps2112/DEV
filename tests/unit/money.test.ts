@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, normalizeMoney } from "@/lib/money";
+import { formatMoney, normalizeMoney, priceText } from "@/lib/money";
 
 describe("money", () => {
   it("normalizes typed amounts to exact two-decimal strings", () => {
@@ -20,5 +20,9 @@ describe("money", () => {
     expect(formatMoney("1095.5")).toBe("$1,095.50");
     expect(formatMoney("0.10")).toBe("$0.10");
     expect(formatMoney("12345678.99")).toBe("$12,345,678.99");
+  });
+
+  it("shows prices with at least two decimals, keeping extra places", () => {
+    expect(["8", "86.4", "38.50", "0.0125"].map(priceText)).toEqual(["8.00", "86.40", "38.50", "0.0125"]);
   });
 });
