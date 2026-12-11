@@ -4,18 +4,15 @@ import { hasRole } from "@/server/auth/permissions";
 import { listCustomers } from "@/server/services/customers";
 import { getPart, partLabel, PART_TYPE_LABELS } from "@/server/services/parts";
 import { UserFacingError } from "@/server/services/errors";
+import { formatQty } from "@/lib/quantity";
+import { PartStructure } from "./part-structure";
 import { Badge, NoAccess, PageHeader } from "@/components/ui";
 import { PartForm, RevisionForm } from "../part-form";
 import { createRevisionAction, setPartActiveAction, updatePartAction } from "../actions";
 
 export const metadata = { title: "Part — WorkingMan ERP" };
 
-/** Decimal -> plain string without trailing zeros ("12.5000" -> "12.5"). */
-function dec(v: { toString(): string } | null) {
-  if (v === null) return null;
-  const s = v.toString();
-  return s.includes(".") ? s.replace(/\.?0+$/, "") : s;
-}
+const dec = (v: { toString(): string } | null) => (v === null ? null : formatQty(v));
 
 export default async function PartPage({ params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAuth();
@@ -37,7 +34,7 @@ export default async function PartPage({ params }: { params: Promise<{ id: strin
   const customers = await listCustomers(auth, { includeArchived: true });
 
   return (
-    <div className="max-w-2xl space-y-6">
+    <div className="max-w-5xl space-y-6">
       <Link href="/parts" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Parts</Link>
       <PageHeader
         title={partLabel(part)}
@@ -75,7 +72,7 @@ export default async function PartPage({ params }: { params: Promise<{ id: strin
           ))}
         </p>
       )}
-      <section className="rounded-lg border border-slate-200 bg-white p-5">
+      <section className="max-w-2xl rounded-lg border border-slate-200 bg-white p-5">
         <PartForm
           action={updatePartAction.bind(null, id)}
           customers={customers.map((c) => ({ id: c.id, name: c.name }))}
@@ -98,7 +95,8 @@ export default async function PartPage({ params }: { params: Promise<{ id: strin
           submitLabel="Save changes"
         />
       </section>
-      <RevisionForm action={createRevisionAction.bind(null, id)} />
+      <div className="max-w-2xl"><RevisionForm action={createRevisionAction.bind(null, id)} /></div>
+      <PartStructure auth={auth} part={part} />
     </div>
   );
 }
