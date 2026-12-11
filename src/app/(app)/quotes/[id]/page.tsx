@@ -11,6 +11,7 @@ import { NoAccess } from "@/components/ui";
 import { QuoteStatusBadge } from "../status-badge";
 import { HeaderForm, LineCard, QuoteRateForm, StatusButtons } from "./quote-editor";
 import { billingRateGrid, listBillingRates } from "@/server/services/billing-rates";
+import { listMiscCharges } from "@/server/services/misc-charges";
 import { AddLineForm } from "./add-line";
 import { itemOf } from "@/lib/items";
 import { ConvertQuoteForm } from "./convert-form";
@@ -47,6 +48,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
     : [[], []];
   const [allRates, grid] = await Promise.all([listBillingRates(auth, { includeInactive: true }), billingRateGrid(auth)]);
   const standard = allRates.find((r) => r.isStandard);
+  const chargeOptions = editable ? await listMiscCharges(auth) : [];
   const quoteRateName = quote.billingRate?.name ?? standard?.name ?? "Standard";
   // Rates that can be picked: those in use, plus any this quote already has.
   const inQuote = new Set([quote.billingRate?.id, ...quote.lines.map((l) => l.billingRate?.id)]);
@@ -149,6 +151,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
               workCenters={centerOptions(line.billingRate?.id ?? quote.billingRate?.id)}
               rates={rateOptions}
               quoteRateName={quoteRateName}
+              chargeOptions={chargeOptions}
             />
           </div>
         ))}

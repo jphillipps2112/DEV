@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createCustomer } from "@/server/services/customers";
 import { createPart } from "@/server/services/parts";
 import { addPartOperation } from "@/server/services/bom";
-import { createWorkCenter, updateWorkCenter } from "@/server/services/work-centers";
+import { createWorkCenter, setWorkCenterActive, updateWorkCenter } from "@/server/services/work-centers";
 import {
-  billingRateGrid, createBillingRate, listBillingRates, renameBillingRate, setBillingRateActive, workCenterRates,
+  billingRateGrid, createBillingRate, listBillingRates, renameBillingRate, setBillingRateActive, setRateOnAllWorkCenters,
+  workCenterRates,
 } from "@/server/services/billing-rates";
 import {
   addLine, addOperation, addQuantity, createQuote, getQuote, setLineBillingRate, setQuoteBillingRate, setQuoteStatus,
@@ -67,6 +68,27 @@ describe("prices per work center", () => {
     grid = await billingRateGrid(s.ctx);
     expect(grid.rows[1].prices).toEqual(["100.00", null, "90.00"]);
     await expect(updateWorkCenter(s.ctx, s.mill.id, { name: "Mill", hourlyRate: "100", rates: { [s.best.id]: "abc" } })).rejects.toThrow("Best customer");
+  });
+
+  it("a new rate can be priced on every work center at once, then changed on one; an existing rate can be reset on all", async () => {
+    const s = await shop();
+    const inactive = await createWorkCenter(s.ctx, { name: "Old lathe", hourlyRate: "50" });
+    await setWorkCenterActive(s.ctx, inactive.id, false);
+
+    expect((await createBillingRate(s.ctx, { name: "Weekend", amount: "125" })).count).toBe(2);
+    const weekend = (await listBillingRates(s.ctx)).find((r) => r.name === "Weekend")!;
+    await updateWorkCenter(s.ctx, s.deburr.id, { name: "Deburr", hourlyRate: "40", rates: { [weekend.id]: "70" } });
+    let grid = await billingRateGrid(s.ctx);
+    expect(grid.rows.map((w) => w.prices[3])).toEqual(["70.00", "125.00"]); // Deburr, Mill
+    expect((await workCenterRates(s.ctx, inactive.id)).find((r) => r.name === "Weekend")!.rate).toBeNull(); // inactive left out
+
+    expect(await setRateOnAllWorkCenters(s.ctx, s.best.id, "88")).toBe(2);
+    grid = await billingRateGrid(s.ctx);
+    expect(grid.rows.map((w) => w.prices[2])).toEqual(["88.00", "88.00"]);
+    await expect(setRateOnAllWorkCenters(s.ctx, s.standard.id, "88")).rejects.toThrow("own hourly rate");
+    await expect(setRateOnAllWorkCenters(s.ctx, s.best.id, "lots")).rejects.toThrow("dollar amount");
+    await expect(createBillingRate(s.ctx, { name: "Bad", amount: "x" })).rejects.toThrow("dollar amount");
+    await expect(setRateOnAllWorkCenters({ ...s.ctx, role: "OFFICE" }, s.best.id, "1")).rejects.toThrow(ForbiddenError);
   });
 
   it("won't take another company's rate", async () => {

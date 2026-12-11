@@ -24,6 +24,21 @@ test("billing rates: names, a price per work center, a quote at Rush and one lin
   await expect(page.getByTestId("billing-grid-row").filter({ hasText: "Mill" })).toContainText("$140.00");
   await expect(page.getByTestId("billing-grid-row").filter({ hasText: "Deburr" })).toContainText("same");
 
+  // A new rate priced on every work center at once
+  const add2 = page.getByTestId("add-billing-rate");
+  await add2.getByLabel("New billing rate").fill("Weekend");
+  await add2.getByLabel("Price on every work center ($/h)").fill("125");
+  await add2.getByRole("button", { name: "Add billing rate" }).click();
+  await expect(add2.getByRole("status")).toContainText("Weekend added at $125/h on 2 work centers");
+  await expect(page.getByTestId("billing-grid-row").filter({ hasText: "Deburr" })).toContainText("$125.00");
+  // …and an existing rate set on every work center
+  page.once("dialog", (d) => d.accept());
+  const rushRow = page.getByTestId("billing-rate-row").filter({ has: page.getByLabel("Name of the Rush rate") });
+  await rushRow.getByLabel("Rush price for every work center").fill("150");
+  await rushRow.getByRole("button", { name: "Set on all" }).click();
+  await expect(rushRow.getByRole("status")).toHaveText("Set on 2 work centers.");
+  await expect(page.getByTestId("billing-grid-row").filter({ hasText: "Mill" })).toContainText("$150.00");
+
   // A quote at Rush
   await page.goto("/quotes/new");
   await formWith(page, "Start quote").getByLabel("Customer").selectOption({ label: "Dayton Hydraulics" });
@@ -40,11 +55,11 @@ test("billing rates: names, a price per work center, a quote at Rush and one lin
   const line = page.getByTestId("quote-line");
   await expect(line).toHaveCount(1);
   const op = formWith(page, "Add step");
-  await op.getByLabel("Work center").selectOption({ label: "Mill ($140.00/h)" });
+  await op.getByLabel("Work center").selectOption({ label: "Mill ($150.00/h)" });
   await op.getByLabel("Setup hours").fill("1");
   await op.getByRole("button", { name: "Add step" }).click();
   await expect(line.getByTestId("operation-row")).toHaveCount(1);
-  await expect(line.getByTestId("operation-row")).toContainText("$140.00");
+  await expect(line.getByTestId("operation-row")).toContainText("$150.00");
 
   // This line at Standard: the step is re-priced
   const lineRate = line.getByTestId("line-rate");

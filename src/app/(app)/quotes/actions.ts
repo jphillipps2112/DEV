@@ -126,3 +126,15 @@ export async function setLineRateAction(quoteId: string, lineId: string, _p: For
   const id = String(fd.get("billingRateId") ?? "");
   return change(quoteId, (a) => quotes.setLineBillingRate(a, lineId, id || null), "Billing rate changed; steps re-priced.");
 }
+
+export async function addQuoteChargeAction(quoteId: string, lineId: string, _p: FormState, fd: FormData) {
+  return change(quoteId, (a) => quotes.addQuoteLineCharge(a, lineId, form(fd)), "Charge added.");
+}
+
+export async function updateQuoteChargeAction(quoteId: string, id: string, _p: FormState, fd: FormData) {
+  return change(quoteId, (a) => quotes.updateQuoteLineCharge(a, id, form(fd)), "Saved.");
+}
+
+export async function removeQuoteChargeAction(quoteId: string, id: string, _p: FormState, _fd: FormData) {
+  return change(quoteId, (a) => quotes.removeQuoteLineCharge(a, id));
+}

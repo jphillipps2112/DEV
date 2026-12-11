@@ -508,7 +508,21 @@ Online customers, invoices and items later.
   `WorkCenterRate`, `Quote.billingRateId`, `QuoteLine.billingRateId`; logic in `services/billing-rates.ts` and
   `services/quotes.ts`. No data conversion (Standard is set up the first time it's needed). Also: **"Add a step"** on part
   routings and jobs now goes back to "In-house work center" after each step is added (it used to stay on "Outside
-  service"). 256 logic + 49 browser tests.
+  service"). 256 logic + 49 browser tests. Later in the same piece (owner request): **"Price on every work center"** when
+  adding a rate, and **"Set every work center to $…"** on each existing rate (replaces their prices for it; not for
+  Standard, which is each machine's own hourly rate); single machines are then changed on their own pages.
+- **Miscellaneous charges** (branch `misc-charges`, on the test site). **Setup → Miscellaneous charges** (Admin changes,
+  Office views): charges such as One-time tooling or Handling fee, each with a usual amount; renamed, changed, stopped.
+  **Quote lines** and **sales order lines** take any number of charges: picked from the list (usual amount filled in,
+  can be changed) or typed in. A charge is a **flat amount per line**, whatever the quantity; it is not part of the piece
+  price. Name and amount are copied onto the line, so changing the list never alters a quote or order. Draft quotes only;
+  order lines while the order isn't cancelled. Printed as rows under the part on the **quote** ("one-time charge") and the
+  **order acknowledgment**, only when a line has charges. A won quote's charges are copied onto the sales order. Order
+  totals include charges. **Jobs**: an order line's charges count once, on the line's first job that isn't cancelled
+  (never sub-jobs): shown on the job page's money box and added to revenue on the job cost summary; never on the
+  traveler. The dashboard's open order value still counts pieces only. Tables `MiscCharge`, `QuoteLineCharge`,
+  `SalesOrderLineCharge`; logic in `services/misc-charges.ts`; component `src/components/line-charges.tsx`.
+  261 logic + 50 browser tests.
 - **Work center and estimating plan (owner 2026-12-11, "go with your recommendations on all four")**, in this order,
   each to the test site when done: (1) alternates per machine (done, above); (2) **availability calendar** (done, above): a company
   calendar (hours per weekday + holidays/shutdowns), each work center uses it unless its own weekly hours or specific
@@ -521,7 +535,15 @@ Online customers, invoices and items later.
   services; every row shows its profit. Labor cost for estimating = a **standard labor cost per hour** on each work
   center (burden its own row). Then the rest of the receiving/issuing request: "Receiving" and "Issue Material" menu
   screens, with per-user permission so chosen Shop Floor users can use them.
-- **RFQs to suppliers (owner request 2026-12-11, "eventually"; order to be agreed)**: an RFQ area under Purchasing, also
+- **Next pieces (owner: "go with your recommendations and that order", 2026-12-11)**: (1) miscellaneous charges (done,
+  above); (2) **build to order + stock on one job**: job has "For the order" + "For stock" quantities, make quantity =
+  both; releasing an order line suggests a stock quantity from the part's standard make (lot) qty and reorder point
+  (editable); stock-only jobs (no customer order) allowed; on finishing the last step, good pieces fill the order first,
+  the rest (including any over-run) go into stock at the job's actual cost per piece (Standard-cost companies: the
+  standard, with the variance recorded); fewer made = less to stock; undoing the step reverses it while the stock is
+  unused; part records only; on assemblies the stock quantity is on the main job; (3) pricing worksheet; (4) RFQs;
+  (5) Receiving / Issue Material screens.
+- **RFQs to suppliers (owner request 2026-12-11, "eventually"; after the worksheet)**: an RFQ area under Purchasing, also
   reachable while estimating when choosing material (e.g. bar stock) or an outside service (e.g. heat treat); choose how
   many suppliers to ask; a print/send RFQ button; a printable RFQ form.
 - **Piece 5 plan (owner answers 2026-12-11)**, each to the test site when done: (5a) the
@@ -649,4 +671,7 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | Calendar (owner: "go ahead"): hours per weekday (decimal hours, not shift times) for the shop, holidays/special days as dates or ranges; each work center may have its own week and its own dates; most specific wins (machine date → shop date → machine week → shop week). New work centers are Finite by default. |
 | 2026-12-11 | Billing rates (owner: "go ahead"): a Standard rate that every work center has (its hourly rate) plus optional named rates priced per work center, falling back to Standard; picking a rate on a draft quote or line re-prices its in-house steps. |
 | 2026-12-11 | Owner: a new routing step defaults to an in-house work center. |
+| 2026-12-11 | Miscellaneous charges (owner: "go with your recommendations"): a company list with usual amounts; several per quote/order line; flat per line, printed separately from the piece price, only when present; copied from quote to order; on jobs only as revenue (first live job of the order line), never on the traveler. |
+| 2026-12-11 | Build to order and to stock on one job (owner: "go with your recommendations"): see "Next pieces" above. Order of work: charges → build to stock → worksheet → RFQs → receiving/issue screens. |
+| 2026-12-11 | Billing rates: a rate's price can be pushed to every work center at once (owner request), then changed per machine. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

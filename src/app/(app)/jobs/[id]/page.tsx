@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { chargesForJob } from "@/server/services/misc-charges";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { getJob } from "@/server/services/jobs";
@@ -58,6 +59,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const supply = canManage ? await materialSupply(auth, job.id) : new Map<string, { toBuy: string; onOrder: string; pos: { id: string; label: string }[] }>();
   const lotsByPart = await openLotsFor(auth, job.materials.flatMap((m) => (m.partId && !m.madeInHouse ? [m.partId] : [])));
   const isSubJob = job.parentJob !== null;
+  const charges = canManage ? await chargesForJob(auth, job.id) : { charges: [], chargesTotal: "0.00" };
   const canShip = canManage && !isSubJob && ["OPEN", "IN_PROGRESS", "COMPLETE"].includes(job.status);
   // Steps are worked on the Shop floor screen; here Admin and Office can undo a finished step (rule 5).
   const workable = job.status !== "SHIPPED" && job.status !== "CANCELLED";
@@ -386,6 +388,12 @@ export default async function JobPage({ params, searchParams }: { params: Promis
               Labor and machine so far: <span className="font-semibold">{formatMoney(actualLabor.labor.add(actualLabor.machine).toFixed(2))}</span>
               <span className="text-slate-600"> (labor {formatMoney(actualLabor.labor.toFixed(2))} + machine {formatMoney(actualLabor.machine.toFixed(2))}; planned {formatMoney(job.plannedCost.labor)})</span>
               {actualLabor.missing > 0 && <span className="text-amber-700"> · {actualLabor.missing} time {actualLabor.missing === 1 ? "entry has" : "entries have"} no pay or machine rate</span>}
+            </p>
+          )}
+          {charges.charges.length > 0 && (
+            <p data-testid="job-charges">
+              Order line charges (billed on the order):{" "}
+              {charges.charges.map((c, i) => <span key={c.id}>{i > 0 && ", "}{c.description} <span className="font-semibold">{formatMoney(c.amount)}</span></span>)}
             </p>
           )}
           <p>

@@ -12,6 +12,7 @@ import { defaultMarkupPercent } from "./company";
 import { assertUsableRevision, partFitsCustomer, partLabel } from "./parts";
 import { explodePart } from "./bom";
 import { checkPickedRate, hourlyRateFor } from "./billing-rates";
+import { chargeViews, lineChargeUpdateSchema, resolveCharge, type lineChargeSchema } from "./misc-charges";
 
 type Ctx = Pick<AuthContext, "companyId" | "userId" | "role">;
 
@@ -50,6 +51,7 @@ const lineInclude = {
   outside: { orderBy: [{ sequence: "asc" as const }, { createdAt: "asc" as const }] },
   quantities: { orderBy: { quantity: "asc" as const } },
   billingRate: { select: { id: true, name: true, active: true } },
+  charges: { orderBy: { createdAt: "asc" as const } },
 } satisfies Prisma.QuoteLineInclude;
 
 type LineRow = Prisma.QuoteLineGetPayload<{ include: typeof lineInclude }>;
@@ -69,6 +71,8 @@ function lineView(line: LineRow) {
     markupPercent: line.markupPercent.toString(),
     /** This line's own billing rate; null = the quote's. */
     billingRate: line.billingRate,
+    /** Flat charges (tooling, handling…), the same at every quantity. */
+    ...chargeViews(line.charges),
     operations: line.operations.map((o) => ({
       id: o.id,
       sequence: o.sequence,
@@ -406,6 +410,33 @@ export async function setLineBillingRate(ctx: Ctx, lineId: string, billingRateId
     await tx.quoteLine.update({ where: { id: lineId, companyId: ctx.companyId }, data: { billingRateId: rateId } });
     await repriceLines(tx, ctx.companyId, line.quote.billingRateId, [lineId]);
   });
+}
+
+// ---------- miscellaneous charges ----------
+
+export async function addQuoteLineCharge(ctx: Ctx, lineId: string, input: z.input<typeof lineChargeSchema>) {
+  await getDraftLine(ctx, lineId);
+  const c = await resolveCharge(ctx, input);
+  return tenantDb(ctx.companyId).quoteLineCharge.create({ data: { companyId: ctx.companyId, quoteLineId: lineId, ...c } });
+}
+
+async function getDraftCharge(ctx: Ctx, id: string) {
+  requireRole(ctx, ...CAN_USE);
+  const c = await tenantDb(ctx.companyId).quoteLineCharge.findFirst({ where: { id } });
+  if (!c) throw new UserFacingError("Charge not found.");
+  await getDraftLine(ctx, c.quoteLineId);
+  return c;
+}
+
+export async function updateQuoteLineCharge(ctx: Ctx, id: string, input: z.input<typeof lineChargeUpdateSchema>) {
+  const data = lineChargeUpdateSchema.parse(input);
+  await getDraftCharge(ctx, id);
+  await tenantDb(ctx.companyId).quoteLineCharge.update({ where: { id }, data });
+}
+
+export async function removeQuoteLineCharge(ctx: Ctx, id: string) {
+  await getDraftCharge(ctx, id);
+  await tenantDb(ctx.companyId).quoteLineCharge.delete({ where: { id } });
 }
 
 // ---------- operations ----------

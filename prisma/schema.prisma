@@ -79,6 +79,9 @@ model Company {
   workCenterDays       WorkCenterDay[]
   billingRates         BillingRate[]
   workCenterRates      WorkCenterRate[]
+  miscCharges          MiscCharge[]
+  quoteLineCharges     QuoteLineCharge[]
+  orderLineCharges     SalesOrderLineCharge[]
 }
 
 /// A person who can sign in. A user reaches company data only through a Membership.
@@ -265,6 +268,60 @@ model BillingRate {
 
   @@unique([companyId, name])
   @@unique([companyId, id])
+}
+
+/// A miscellaneous charge the company offers on quote and order lines (e.g. One-time tooling, Handling fee):
+/// a flat amount per line, whatever the quantity. The name and usual amount are copied onto each line.
+model MiscCharge {
+  id            String   @id @default(cuid())
+  companyId     String
+  name          String
+  defaultAmount Decimal  @default(0) @db.Decimal(12, 2)
+  sortOrder     Int      @default(0)
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  company   Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  quoteUses QuoteLineCharge[]
+  orderUses SalesOrderLineCharge[]
+
+  @@unique([companyId, name])
+  @@unique([companyId, id])
+}
+
+/// A flat charge on one quote line (printed under the part).
+model QuoteLineCharge {
+  id           String   @id @default(cuid())
+  companyId    String
+  quoteLineId  String
+  miscChargeId String? // the company list entry it came from; null = typed in
+  description  String
+  amount       Decimal  @db.Decimal(12, 2)
+  createdAt    DateTime @default(now())
+
+  company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  line       QuoteLine   @relation(fields: [companyId, quoteLineId], references: [companyId, id], onDelete: Cascade)
+  miscCharge MiscCharge? @relation(fields: [companyId, miscChargeId], references: [companyId, id], onDelete: NoAction)
+
+  @@index([companyId, quoteLineId])
+}
+
+/// A flat charge on one sales order line (printed on the acknowledgment; what a future invoice bills).
+model SalesOrderLineCharge {
+  id               String   @id @default(cuid())
+  companyId        String
+  salesOrderLineId String
+  miscChargeId     String?
+  description      String
+  amount           Decimal  @db.Decimal(12, 2)
+  createdAt        DateTime @default(now())
+
+  company    Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  line       SalesOrderLine @relation(fields: [companyId, salesOrderLineId], references: [companyId, id], onDelete: Cascade)
+  miscCharge MiscCharge?    @relation(fields: [companyId, miscChargeId], references: [companyId, id], onDelete: NoAction)
+
+  @@index([companyId, salesOrderLineId])
 }
 
 /// A work center's price per hour for one billing rate.
@@ -635,6 +692,7 @@ model QuoteLine {
   operations      QuoteOperation[]
   outside         QuoteOutsideService[]
   quantities      QuoteQuantity[]
+  charges         QuoteLineCharge[]
   salesOrderLines SalesOrderLine[]
 
   @@unique([companyId, id])
@@ -808,11 +866,12 @@ model SalesOrderLine {
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
-  company    Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  salesOrder SalesOrder @relation(fields: [companyId, salesOrderId], references: [companyId, id], onDelete: Cascade)
-  part       Part?      @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
-  quoteLine  QuoteLine? @relation(fields: [companyId, quoteLineId], references: [companyId, id], onDelete: NoAction)
+  company    Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  salesOrder SalesOrder             @relation(fields: [companyId, salesOrderId], references: [companyId, id], onDelete: Cascade)
+  part       Part?                  @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
+  quoteLine  QuoteLine?             @relation(fields: [companyId, quoteLineId], references: [companyId, id], onDelete: NoAction)
   jobs       Job[]
+  charges    SalesOrderLineCharge[]
 
   @@unique([companyId, salesOrderId, lineNumber])
   @@unique([companyId, id])

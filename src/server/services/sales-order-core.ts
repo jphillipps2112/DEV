@@ -33,6 +33,8 @@ export type OrderLineData = {
   needBy?: Date | null;
   promiseDate?: Date | null;
   notes?: string | null;
+  /** Flat charges copied from the quote line. */
+  charges?: { miscChargeId: string | null; description: string; amount: string }[];
 };
 
 export async function createOrderRecord(ctx: Ctx, header: OrderHeader, lines: OrderLineData[]) {
@@ -68,8 +70,7 @@ export async function createOrderRecord(ctx: Ctx, header: OrderHeader, lines: Or
         });
         const created = [];
         for (const [i, l] of lines.entries()) {
-          created.push(
-            await tx.salesOrderLine.create({
+          const line = await tx.salesOrderLine.create({
               data: {
                 companyId: ctx.companyId,
                 salesOrderId: order.id,
@@ -84,8 +85,13 @@ export async function createOrderRecord(ctx: Ctx, header: OrderHeader, lines: Or
                 promiseDate: l.promiseDate ?? header.promiseDate ?? null,
                 notes: l.notes ?? null,
               },
-            }),
-          );
+            });
+          if (l.charges?.length) {
+            await tx.salesOrderLineCharge.createMany({
+              data: l.charges.map((c) => ({ companyId: ctx.companyId, salesOrderLineId: line.id, ...c })),
+            });
+          }
+          created.push(line);
         }
         return { order, lines: created };
       }),

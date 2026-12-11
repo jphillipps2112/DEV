@@ -9,6 +9,7 @@ import { decimalField } from "./validation";
 type Ctx = Pick<AuthContext, "companyId" | "userId" | "role">;
 type Db = ReturnType<typeof tenantDb>;
 type Tx = Parameters<Parameters<Db["$transaction"]>[0]>[0];
+const priceField = decimalField("a rate", { places: 2, max: 100000 });
 
 // Office quotes with the rates, so it can see them; only Admins change them.
 const CAN_VIEW = ["ADMIN", "OFFICE"] as const;
@@ -49,18 +50,58 @@ export async function listBillingRates(ctx: Ctx, opts: { includeInactive?: boole
   return rows.map((r) => ({ id: r.id, name: r.name, isStandard: r.isStandard, active: r.active }));
 }
 
-export async function createBillingRate(ctx: Ctx, input: z.input<typeof billingRateSchema>) {
+/** Adds a rate; with `amount`, every active work center gets that price for it straight away. */
+export async function createBillingRate(ctx: Ctx, input: z.input<typeof billingRateSchema> & { amount?: string }) {
   requireRole(ctx, "ADMIN");
   const data = billingRateSchema.parse(input);
+  const amount = input.amount?.trim() ? parseAmount(input.amount) : null;
   const db = tenantDb(ctx.companyId);
   await ensureStandard(db, ctx.companyId);
   const last = await db.billingRate.aggregate({ _max: { sortOrder: true } });
   try {
-    await db.billingRate.create({ data: { companyId: ctx.companyId, name: data.name, sortOrder: (last._max.sortOrder ?? 0) + 1 } });
+    return await db.$transaction(async (tx) => {
+      const rate = await tx.billingRate.create({
+        data: { companyId: ctx.companyId, name: data.name, sortOrder: (last._max.sortOrder ?? 0) + 1 },
+      });
+      const count = amount ? await priceEverywhere(tx, ctx.companyId, rate.id, amount) : 0;
+      return { id: rate.id, count };
+    });
   } catch (e) {
     if (duplicate(e)) throw new UserFacingError("A billing rate with that name already exists.");
     throw e;
   }
+}
+
+function parseAmount(raw: string) {
+  const parsed = priceField.safeParse(raw.trim());
+  if (!parsed.success) throw new UserFacingError("Enter the rate as a dollar amount like 140 or 140.50.");
+  return parsed.data;
+}
+
+async function priceEverywhere(tx: Tx, companyId: string, billingRateId: string, amount: string) {
+  const centers = await tx.workCenter.findMany({ where: { companyId, active: true }, select: { id: true } });
+  for (const w of centers) {
+    await tx.workCenterRate.upsert({
+      where: { companyId_workCenterId_billingRateId: { companyId, workCenterId: w.id, billingRateId } },
+      create: { companyId, workCenterId: w.id, billingRateId, rate: amount },
+      update: { rate: amount },
+    });
+  }
+  return centers.length;
+}
+
+/**
+ * Sets one price for a rate on every active work center (overwriting their prices for it); single machines can
+ * be changed afterwards on their own pages. Not for the Standard rate: that is each machine's own hourly rate.
+ */
+export async function setRateOnAllWorkCenters(ctx: Ctx, id: string, amount: string) {
+  requireRole(ctx, "ADMIN");
+  const price = parseAmount(amount);
+  const db = tenantDb(ctx.companyId);
+  const r = await db.billingRate.findFirst({ where: { id } });
+  if (!r) throw new UserFacingError("Billing rate not found.");
+  if (r.isStandard) throw new UserFacingError(`${r.name} is each work center's own hourly rate; change it on each work center.`);
+  return db.$transaction((tx) => priceEverywhere(tx, ctx.companyId, id, price));
 }
 
 export async function renameBillingRate(ctx: Ctx, id: string, input: z.input<typeof billingRateSchema>) {
@@ -117,7 +158,6 @@ export async function workCenterRates(ctx: Ctx, workCenterId: string) {
     .map((r) => ({ ...r, rate: byRate.get(r.id) ?? null }));
 }
 
-const priceField = decimalField("a rate", { places: 2, max: 100000 });
 
 /** Checks a work center's prices per rate id; blank = use the standard price. */
 export async function parseWorkCenterRates(ctx: Ctx, input: Record<string, string>) {

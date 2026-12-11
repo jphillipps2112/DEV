@@ -8,9 +8,11 @@ import { formatMoney } from "@/lib/money";
 import type { QuoteLineView } from "@/server/services/quotes";
 import Link from "next/link";
 import { FreeformLineTools } from "./add-line";
+import { LineCharges } from "@/components/line-charges";
 import {
   addOperationAction, addOutsideAction, addQuantityAction, removeLineAction,
   removeOperationAction, removeOutsideAction, removeQuantityAction, setOverrideAction,
+  addQuoteChargeAction, removeQuoteChargeAction, updateQuoteChargeAction,
   setLineRateAction, setQuoteRateAction, setStatusAction, updateHeaderAction, updateLineCostsAction,
 } from "../actions";
 
@@ -83,8 +85,11 @@ function LineRateForm({ quoteId, line, rates, quoteRateName }: { quoteId: string
 // ---------- one line ----------
 
 export function LineCard({
-  quoteId, line, workCenters, editable, rates, quoteRateName,
-}: { quoteId: string; line: QuoteLineView; workCenters: Option[]; editable: boolean; rates: Option[]; quoteRateName: string }) {
+  quoteId, line, workCenters, editable, rates, quoteRateName, chargeOptions,
+}: {
+  quoteId: string; line: QuoteLineView; workCenters: Option[]; editable: boolean; rates: Option[]; quoteRateName: string;
+  chargeOptions: { id: string; name: string; defaultAmount: string }[];
+}) {
   const number = line.part.partNumber || "No part no.";
   const label = line.part.revision ? `${number} Rev ${line.part.revision}` : number;
   return (
@@ -120,6 +125,17 @@ export function LineCard({
       <Operations quoteId={quoteId} line={line} workCenters={workCenters} editable={editable} />
       <OutsideServices quoteId={quoteId} line={line} editable={editable} />
       <Pricing quoteId={quoteId} line={line} editable={editable} />
+      <LineCharges
+        editable={editable}
+        total={line.chargesTotal}
+        options={chargeOptions}
+        add={addQuoteChargeAction.bind(null, quoteId, line.id)}
+        charges={line.charges.map((c) => ({
+          ...c,
+          update: updateQuoteChargeAction.bind(null, quoteId, c.id),
+          remove: removeQuoteChargeAction.bind(null, quoteId, c.id),
+        }))}
+      />
     </article>
   );
 }

@@ -61,9 +61,9 @@ export default async function PrintQuotePage({ params }: { params: Promise<{ id:
           </tr>
         </thead>
         <tbody>
-          {q.lines.map((line) =>
-            line.quantities.map((qty, i) => (
-              <tr key={qty.id} className={i === line.quantities.length - 1 ? "border-b border-slate-300" : ""} data-testid="print-row">
+          {q.lines.map((line) => [
+            ...line.quantities.map((qty, i) => (
+              <tr key={qty.id} className={i === line.quantities.length - 1 && line.charges.length === 0 ? "border-b border-slate-300" : ""} data-testid="print-row">
                 <td className="py-2 pr-2 align-top font-medium">{i === 0 ? partLabel(line.part) : ""}</td>
                 <td className="py-2 pr-2 align-top">
                   {i === 0 ? <>{line.part.description}{line.part.material && <span className="block text-slate-600">{line.part.material}</span>}</> : ""}
@@ -73,11 +73,22 @@ export default async function PrintQuotePage({ params }: { params: Promise<{ id:
                 <td className="py-2 text-right align-top tabular-nums">{formatMoney(qty.price.total)}</td>
               </tr>
             )),
-          )}
+            ...line.charges.map((c, i) => (
+              <tr key={c.id} className={i === line.charges.length - 1 ? "border-b border-slate-300" : ""} data-testid="print-charge-row">
+                <td />
+                <td className="py-1 pr-2 align-top">{c.description}</td>
+                <td colSpan={2} className="py-1 pr-2 text-right align-top text-slate-600">one-time charge</td>
+                <td className="py-1 text-right align-top tabular-nums">{formatMoney(c.amount)}</td>
+              </tr>
+            )),
+          ])}
         </tbody>
       </table>
       {q.lines.some((l) => l.quantities.length > 1) && (
         <p className="text-slate-600">Prices are shown for each quantity requested; order the quantity that suits you.</p>
+      )}
+      {q.lines.some((l) => l.charges.length > 0) && (
+        <p className="text-slate-600">One-time charges are added once to the order, whatever the quantity.</p>
       )}
       {q.notes && (
         <section>

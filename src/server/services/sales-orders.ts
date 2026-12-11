@@ -14,6 +14,7 @@ import {
   assemblyModeField, createJobsWithOps, jobNumberLabel, planToJob, quantityField, quotedSteps, type NewJob,
 } from "./jobs";
 import { createOrderRecord, discardOrderRecord, salesOrderLabel } from "./sales-order-core";
+import { chargeViews, lineChargeUpdateSchema, resolveCharge, type lineChargeSchema } from "./misc-charges";
 
 export { salesOrderLabel } from "./sales-order-core";
 
@@ -35,6 +36,7 @@ const orderInclude = {
     include: {
       part: { select: { id: true, partNumber: true, revision: true, description: true, active: true } },
       quoteLine: { select: { id: true } },
+      charges: { orderBy: { createdAt: "asc" as const } },
       jobs: {
         orderBy: { number: "asc" as const },
         select: {
@@ -81,7 +83,11 @@ function lineView(o: OrderRow, l: OrderRow["lines"][number], today: Date) {
     fromQuote: l.quoteLineId !== null,
     quantity: l.quantity,
     unitPrice: l.unitPrice.toFixed(2),
-    total: l.unitPrice.mul(l.quantity).toFixed(2),
+    /** Parts only: quantity × unit price. */
+    partsTotal: l.unitPrice.mul(l.quantity).toFixed(2),
+    ...chargeViews(l.charges),
+    /** Parts plus the line's charges. */
+    total: l.unitPrice.mul(l.quantity).add(l.charges.reduce((t, c) => t.add(c.amount), new Prisma.Decimal(0))).toFixed(2),
     needBy: l.needBy ?? o.needBy,
     promiseDate,
     ownNeedBy: l.needBy,
@@ -105,7 +111,10 @@ function lineView(o: OrderRow, l: OrderRow["lines"][number], today: Date) {
 function orderView(ctx: Ctx, o: OrderRow) {
   const today = todayIn(ctx.timeZone ?? "UTC");
   const lines = o.lines.map((l) => lineView(o, l, today));
-  const total = o.lines.reduce((s, l) => s.add(l.unitPrice.mul(l.quantity)), new Prisma.Decimal(0));
+  const total = o.lines.reduce(
+    (s, l) => s.add(l.unitPrice.mul(l.quantity)).add(l.charges.reduce((t, c) => t.add(c.amount), new Prisma.Decimal(0))),
+    new Prisma.Decimal(0),
+  );
   const status =
     o.status === "CANCELLED"
       ? "Cancelled"
@@ -355,6 +364,33 @@ export async function removeSalesOrderLine(ctx: Ctx, lineId: string) {
   await t.salesOrderLine.delete({ where: { id: lineId } });
 }
 
+// ---------- miscellaneous charges ----------
+
+export async function addSalesOrderLineCharge(ctx: Ctx, lineId: string, input: z.input<typeof lineChargeSchema>) {
+  await getLine(ctx, lineId);
+  const c = await resolveCharge(ctx, input);
+  return tenantDb(ctx.companyId).salesOrderLineCharge.create({ data: { companyId: ctx.companyId, salesOrderLineId: lineId, ...c } });
+}
+
+async function getCharge(ctx: Ctx, id: string) {
+  requireRole(ctx, ...CAN_USE);
+  const c = await tenantDb(ctx.companyId).salesOrderLineCharge.findFirst({ where: { id } });
+  if (!c) throw new UserFacingError("Charge not found.");
+  await getLine(ctx, c.salesOrderLineId);
+  return c;
+}
+
+export async function updateSalesOrderLineCharge(ctx: Ctx, id: string, input: z.input<typeof lineChargeUpdateSchema>) {
+  const data = lineChargeUpdateSchema.parse(input);
+  await getCharge(ctx, id);
+  await tenantDb(ctx.companyId).salesOrderLineCharge.update({ where: { id }, data });
+}
+
+export async function removeSalesOrderLineCharge(ctx: Ctx, id: string) {
+  await getCharge(ctx, id);
+  await tenantDb(ctx.companyId).salesOrderLineCharge.delete({ where: { id } });
+}
+
 export const releaseSchema = z.object({
   quantity: quantityField,
   dueDate: dateField("due date"),
@@ -428,7 +464,7 @@ export async function createSalesOrderFromQuote(ctx: Ctx, quoteId: string, input
   const t = tenantDb(ctx.companyId);
   const quote = await t.quote.findFirst({
     where: { id: quoteId },
-    include: { lines: { include: { quantities: true, operations: true, outside: true } } },
+    include: { lines: { include: { quantities: true, operations: true, outside: true, charges: { orderBy: { createdAt: "asc" } } } } },
   });
   if (!quote) throw new UserFacingError("Quote not found.");
   if (quote.status !== "WON") throw new UserFacingError("Only won quotes can become sales orders.");
@@ -445,6 +481,7 @@ export async function createSalesOrderFromQuote(ctx: Ctx, quoteId: string, input
       quantity: chosen.quantity,
       unitPrice: priceQuantity(line, chosen.quantity, brk?.unitPriceOverride ?? null).unitPrice,
       promiseDate: chosen.dueDate,
+      charges: line.charges.map((c) => ({ miscChargeId: c.miscChargeId, description: c.description, amount: c.amount.toFixed(2) })),
     };
   });
   const { order, lines: created } = await createOrderRecord(
