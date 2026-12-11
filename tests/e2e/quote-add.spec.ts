@@ -55,9 +55,21 @@ test("quote: QUICK QUOTE with quantity and price, PART SEARCH by words, filters 
   await dialog.getByLabel("Whose parts").selectOption({ label: "Dayton Hydraulics’s parts and shop parts" });
   await dialog.getByLabel("Search for a part").fill("zzz");
   await expect(dialog).toContainText("No parts match.");
+  // Columns sort (click again to reverse); parts already added keep "Added ✓" whatever the order
+  await dialog.getByLabel("Search for a part").fill("");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("SP-10"); // best match / part number order
+  await dialog.getByRole("button", { name: "Description" }).click();
+  await expect(rows.nth(0)).toContainText("Aluminum spacer");
+  await dialog.getByRole("button", { name: "Customer" }).click();
+  await expect(rows.nth(0)).toContainText("VB-1 Rev A"); // "Dayton Hydraulics" before "Shop part"
+  await dialog.getByRole("button", { name: "Customer" }).click();
+  await expect(rows.nth(0)).toContainText("SP-10");
+  await dialog.getByRole("button", { name: "Add SP-10", exact: true }).click();
+  await expect(dialog.getByRole("status")).toHaveText("SP-10 added to the quote.");
+  await dialog.getByRole("button", { name: "Part" , exact: true }).click();
+  await expect(rows.filter({ hasText: "SP-10" })).toContainText("Added ✓");
   if (process.env.SHOT) {
-    await dialog.getByLabel("Search for a part").fill("");
-    await expect(rows).toHaveCount(2);
     await page.screenshot({ path: `${process.env.SHOT}/part-search.png` });
   }
 
@@ -73,5 +85,5 @@ test("quote: QUICK QUOTE with quantity and price, PART SEARCH by words, filters 
   await dialog.getByRole("button", { name: "Add VB-1 Rev A", exact: true }).click();
   await expect(dialog.getByRole("status")).toHaveText("VB-1 Rev A added to the quote.");
   await dialog.getByRole("button", { name: "Done" }).click();
-  await expect(page.getByTestId("quote-line")).toHaveCount(3);
+  await expect(page.getByTestId("quote-line")).toHaveCount(4);
 });

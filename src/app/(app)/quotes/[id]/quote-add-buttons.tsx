@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
-import { Field, FormError, FormSuccess, SubmitButton } from "@/components/form";
+import { useActionState, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Field, FormError, SubmitButton } from "@/components/form";
 import {
   addQuickQuoteAction, addSearchedPartAction, searchQuotePartsAction, type PartSearchResult,
 } from "../actions";
@@ -21,6 +21,7 @@ export function QuoteAddButtons({
   quoteId, customerId, customerName, productClasses,
 }: { quoteId: string; customerId: string; customerName: string; productClasses: { id: string; name: string }[] }) {
   const [quick, setQuick] = useState(false);
+  const closeQuick = useCallback(() => setQuick(false), []);
   const [search, setSearch] = useState(false);
   return (
     <div className="space-y-3" data-testid="quote-add">
@@ -35,7 +36,7 @@ export function QuoteAddButtons({
           New part (set up its routing and materials first)
         </Link>
       </div>
-      {quick && <QuickQuoteForm quoteId={quoteId} onClose={() => setQuick(false)} />}
+      {quick && <QuickQuoteForm quoteId={quoteId} onClose={closeQuick} />}
       <PartSearchDialog
         open={search}
         onClose={() => setSearch(false)}
@@ -60,15 +61,13 @@ function SearchIcon() {
 
 function QuickQuoteForm({ quoteId, onClose }: { quoteId: string; onClose: () => void }) {
   const [state, action, pending] = useActionState(addQuickQuoteAction.bind(null, quoteId), undefined);
-  const formRef = useRef<HTMLFormElement>(null);
-  // After a line is added the boxes clear for the next one (a failed add keeps what was typed).
+  // Once the line is on the quote the box closes (a failed add keeps it open with what was typed).
   useEffect(() => {
-    if (state?.ok) formRef.current?.reset();
-  }, [state]);
+    if (state?.ok) onClose();
+  }, [state, onClose]);
   const err = (k: string) => state?.fields?.[k];
   return (
     <form
-      ref={formRef}
       action={action}
       className="space-y-3 rounded-lg border border-safety/60 bg-white p-4 shadow-sm"
       data-testid="quick-quote"
@@ -78,7 +77,6 @@ function QuickQuoteForm({ quoteId, onClose }: { quoteId: string; onClose: () => 
         <p className="text-xs text-steel">For something not in the part master. Steps and materials can be added on the line; save it as a part later if it’s won.</p>
       </div>
       <FormError message={state?.fields ? undefined : state?.error} />
-      <FormSuccess message={state?.ok ? "Line added. Add another, or close." : undefined} />
       <div className="grid gap-3 sm:grid-cols-[1fr_2fr_7rem_9rem]">
         <Field label="Customer part number" name="freeformNumber" placeholder="Optional" error={err("freeformNumber")} />
         <Field label="What is being made" name="freeformDescription" required placeholder="e.g. Bracket per sketch, 1/4 in steel" error={err("freeformDescription")} />
@@ -94,6 +92,26 @@ function QuickQuoteForm({ quoteId, onClose }: { quoteId: string; onClose: () => 
 }
 
 // ---------- PART SEARCH ----------
+
+type SortKey = "part" | "description" | "customer" | "class" | "steps" | "components" | "onHand";
+const COLUMNS: { key: SortKey; label: string; right?: boolean }[] = [
+  { key: "part", label: "Part" },
+  { key: "description", label: "Description" },
+  { key: "customer", label: "Customer" },
+  { key: "class", label: "Product class" },
+  { key: "steps", label: "Steps", right: true },
+  { key: "components", label: "Components", right: true },
+  { key: "onHand", label: "On hand", right: true },
+];
+const SORTS: Record<SortKey, (r: Row) => string | number> = {
+  part: (r) => r.label,
+  description: (r) => r.description,
+  customer: (r) => r.customerName ?? "Shop part", // sorted by what the column shows
+  class: (r) => r.productClass ?? "",
+  steps: (r) => r.steps,
+  components: (r) => r.components,
+  onHand: (r) => Number(r.onHand),
+};
 
 function PartSearchDialog({
   open, onClose, quoteId, customerName, productClasses,
@@ -150,7 +168,22 @@ function PartSearchBody({
     return () => clearTimeout(t);
   }, [quoteId, q, scope, productClassId]);
 
-  const rows = result && "rows" in result ? result.rows : [];
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>(null);
+  const found = useMemo(() => (result && "rows" in result ? result.rows : []), [result]);
+  // Sorting only reorders what was found; parts already added keep their "Added ✓" (it follows the part, not the row).
+  const rows = useMemo(() => {
+    if (!sort) return found;
+    const val = SORTS[sort.key];
+    return [...found].sort((a, b) => {
+      const x = val(a), y = val(b);
+      const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: "base" });
+      return c * sort.dir;
+    });
+  }, [found, sort]);
+  function sortBy(key: SortKey) {
+    setSort((s) => (s?.key === key ? (s.dir === 1 ? { key, dir: -1 } : null) : { key, dir: 1 }));
+    setHighlight(0);
+  }
 
   function add(row: Row) {
     startAdding(async () => {
@@ -214,9 +247,21 @@ function PartSearchBody({
         <table className="w-full text-left text-sm">
           <thead className="sticky top-0">
             <tr className="border-b-[3px] border-safety bg-charcoal text-offwhite">
-              {["", "Part", "Description", "Customer", "Product class", "Steps", "Components", "On hand", ""].map((h, i) => (
-                <th key={i} scope="col" className={`whitespace-nowrap px-2 py-2 font-semibold ${i >= 5 && i <= 7 ? "text-right" : ""}`}>{h}</th>
+              <th scope="col" className="w-12 px-2 py-2" />
+              {COLUMNS.map((c) => (
+                <th
+                  key={c.key}
+                  scope="col"
+                  aria-sort={sort?.key === c.key ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
+                  className={`whitespace-nowrap px-2 py-2 font-semibold ${c.right ? "text-right" : ""}`}
+                >
+                  <button type="button" onClick={() => sortBy(c.key)} className="hover:text-safety" title="Sort (click again to reverse, a third time for best match)">
+                    {c.label}
+                    <span aria-hidden="true" className="ml-1 text-xs">{sort?.key === c.key ? (sort.dir === 1 ? "▲" : "▼") : "↕"}</span>
+                  </button>
+                </th>
               ))}
+              <th scope="col" className="px-2 py-2" />
             </tr>
           </thead>
           <tbody>

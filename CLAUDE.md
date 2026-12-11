@@ -691,17 +691,29 @@ Online customers, invoices and items later.
 - **Quote add buttons + part search** (branch `quote-part-search`, owner request: "a button for QUICK QUOTE … and another
   button for PART SEARCH … more robust than the simple dropdown"). Under a draft quote's lines (the add row with its drop-down
   is gone): **QUICK QUOTE** opens a small form: customer part number (optional), what is being made, quantity and your price
-  each, added in one step (a price needs a quantity; nothing is saved if anything is wrong; the form clears for the next one).
+  each, added in one step (a price needs a quantity; nothing is saved if anything is wrong; the box closes once the line is on
+  the quote, owner's fix).
   **PART SEARCH** opens a search window over the quote: type any words of the part number, description, customer or product
   class, in any order (searches as you type); filters "whose parts" (the customer's and shop parts / only the customer's /
   only shop parts) and product class; results show picture, part and revision, description, customer, class, routing steps,
-  components and stock on hand; part numbers starting with what was typed come first; at most 50 shown ("type more to narrow
+  components and stock on hand; part numbers starting with what was typed come first; **click a column title to sort**
+  (again to reverse, a third time back to best match; sorting never loses the "Added ✓" marks); at most 50 shown ("type more to narrow
   it down"); ↑ ↓ and Enter add the highlighted part, or click Add; "Copy each part's routing and materials" (ticked); the window
   stays open to add several ("Added ✓"). Only parts that can be quoted are listed (manufactured, active revision, not archived,
   the customer's or shop parts). **New part** link next to them (set the part up first, as before). Services `searchParts`
   (`services/parts.ts`, reusable for orders and jobs) and `addQuickQuoteLine` (`services/quotes.ts`); screen
   `quotes/[id]/quote-add-buttons.tsx`. Browser-test helpers `addPartToQuote` / `addQuickQuoteLine` use the new buttons.
   313 logic + 57 browser tests.
+- **"Start from either end" plan (owner 2026-12-11, "go with your recommendations in that order")**, each to the test
+  site when done: (1) **sales order from a quote, starting in Sales orders**: New sales order searches Sent and Won quotes not
+  yet on an order; picking one fills the order (a Sent quote becomes Won); "Create sales order" on a won quote stays;
+  (2) **jobs from sales orders both ways**: "Create jobs" on the order (every line not yet released) and New job "From a sales
+  order" (search open order lines); (3) **part screen buttons**: Create quote, Create sales order, Create stock job, Create
+  purchase order (shop parts ask for the customer; the PO asks for the supplier); (4) **part type = how we usually get it**:
+  manufactured parts can be bought on POs (received to stock or a job at the price paid); purchased parts can be made (a
+  routing and optional BOM; a job needs at least one step; finished pieces go into stock at the job's actual cost);
+  (5) **supplier screen buttons**: Create PO, Receive material (the supplier's open PO lines on one screen, first part of
+  the Receiving screen), Create RFQ (after RFQs are built).
 - **Quotes vs engineering (owner 2026-12-11, "Quote copy + send back")**: a quote line holds its **own editable copy** of
   the part's routing, outside services and materials; editing it never changes the part master. A changed line shows
   "differs from part master". After a quote is won, **"Update part master from this quote"** makes a new **draft
@@ -888,4 +900,5 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | No separate setup vs run billing rate for now (owner); an optional setup rate per work center can come if a pilot asks. Setup screens (company, work centers) follow the record-screen layout; suppliers get several contacts, the primary one printed on POs. Product class next (owner). |
 | 2026-12-11 | Product class: a company list kept by Admin + Office; switched off, never deleted; replaces Material on screens and printouts (old text kept, hidden). Quote add buttons QUICK QUOTE + PART SEARCH next (owner). |
 | 2026-12-11 | Quotes: QUICK QUOTE (freeform with quantity + price) and PART SEARCH (word search, filters, keyboard, several at once) replace the add row's drop-down (owner). Sales orders and jobs keep their drop-downs for now; the same search can be added there. |
+| 2026-12-11 | Start from either end (owner): quote ↔ sales order, sales order ↔ job, part and supplier screen buttons; part type becomes "how we usually get it", so manufactured parts can be bought and purchased parts made. Order: see the plan above. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |
