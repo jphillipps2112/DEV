@@ -8,11 +8,12 @@ import {
   setQuoteStatus, updateLineCosts,
 } from "@/server/services/quotes";
 import {
-  addJobOperation, cancelJob, createJob, createJobsFromQuote, getJob, isLate, jobsForQuote, listJobs,
+  addJobOperation, cancelJob, createJob, getJob, isLate, jobsForQuote, listJobs,
   removeJobOperation, reopenJob, updateJobDetails,
 } from "@/server/services/jobs";
 import { ForbiddenError } from "@/server/auth/permissions";
 import { UserFacingError } from "@/server/services/errors";
+import { createJobsFromQuote } from "@/server/services/sales-orders";
 import { makeCompany, resetDb } from "./helpers";
 
 beforeEach(resetDb);

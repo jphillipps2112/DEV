@@ -5,7 +5,7 @@ import { createWorkCenter } from "@/server/services/work-centers";
 import { addBomLine, addPartOperation } from "@/server/services/bom";
 import { addLine, addQuantity, createQuote, setQuoteStatus } from "@/server/services/quotes";
 import {
-  addJobMaterial, addJobOperation, cancelJob, createJob, createJobsFromQuote, getJob, jobNumberLabel, listJobs,
+  addJobMaterial, addJobOperation, cancelJob, createJob, getJob, jobNumberLabel, listJobs,
   removeJobMaterial, reopenJob, updateJobMaterial,
 } from "@/server/services/jobs";
 import { createShipment, shippingCandidates } from "@/server/services/shipping";
@@ -17,6 +17,7 @@ import { subJobQuantity } from "@/server/services/job-plan";
 import { Prisma } from "@/generated/prisma/client";
 import { ForbiddenError } from "@/server/auth/permissions";
 import { UserFacingError } from "@/server/services/errors";
+import { createJobsFromQuote } from "@/server/services/sales-orders";
 import { makeCompany, resetDb } from "./helpers";
 
 beforeEach(resetDb);

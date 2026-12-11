@@ -70,15 +70,19 @@ test("one quote with several lines: each priced on its own, printed together, an
 
   // Won: one job per line ordered
   await page.getByRole("button", { name: "Mark won" }).click();
-  const convert = formWith(page, "Create jobs");
+  const convert = formWith(page, "Create sales order");
   const conv = convert.getByTestId("convert-line");
   await expect(conv).toHaveCount(3);
   for (let i = 0; i < 3; i++) {
-    await conv.nth(i).getByLabel(/^Due date for/).fill("2099-02-01");
+    await conv.nth(i).getByLabel(/^Promise date for/).fill("2099-02-01");
   }
-  await convert.getByRole("button", { name: "Create jobs" }).click();
-  // Several jobs at once land on the jobs list
-  await expect(page.getByRole("heading", { name: "Jobs", level: 1 })).toBeVisible();
+  await convert.getByRole("button", { name: "Create sales order" }).click();
+  // One sales order with three lines, each with its job
+  await expect(page.getByRole("heading", { name: /SO-1001/ })).toBeVisible();
+  await expect(page.getByTestId("so-line")).toHaveCount(3);
+  await expect(page.getByTestId("so-total")).toContainText("$850.00");
+  await expect(page.getByTestId("so-line-progress").first()).toHaveText("Released");
+  await page.goto("/jobs");
   await expect(page.getByTestId("job-row")).toHaveCount(3);
   await expect(page.getByTestId("job-row").filter({ hasText: "VB-1" })).toContainText("10");
   await expect(page.getByTestId("job-row").filter({ hasText: "VB-2" })).toContainText("$100.00");

@@ -7,11 +7,14 @@ test("turn a won quote into a job, adjust its routing and print the traveler", a
   await buildWonQuote(page);
 
   // Create the job from the quote
-  const convert = formWith(page, "Create jobs");
+  const convert = formWith(page, "Create sales order");
   await convert.getByLabel("Customer PO").fill("PO-778");
   await convert.getByLabel("Order quantity for VB-1 Rev A").fill("10");
-  await convert.getByLabel("Due date for VB-1 Rev A").fill("2099-01-15");
-  await convert.getByRole("button", { name: "Create jobs" }).click();
+  await convert.getByLabel("Promise date for VB-1 Rev A").fill("2099-01-15");
+  await convert.getByRole("button", { name: "Create sales order" }).click();
+  // Lands on the new sales order; its job is listed under the line
+  await expect(page.getByRole("heading", { name: /SO-1001/ })).toBeVisible();
+  await page.getByTestId("so-line-jobs").getByRole("link", { name: "J-1001" }).click();
   await expect(page.getByRole("heading", { name: /J-1001/ })).toBeVisible();
   await expect(page.getByText("$58.56 each · $585.60")).toBeVisible();
 

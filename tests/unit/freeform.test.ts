@@ -7,9 +7,10 @@ import {
   addFreeformLine, addLine, addOperation, addOutsideService, addQuantity, createQuote, getQuote,
   setQuoteStatus, updateFreeformLine,
 } from "@/server/services/quotes";
-import { addJobOperation, createJob, createJobsFromQuote, getJob, listJobs, updateFreeformJob } from "@/server/services/jobs";
+import { addJobOperation, createJob, getJob, listJobs, updateFreeformJob } from "@/server/services/jobs";
 import { saveJobAsPart, saveQuoteLineAsPart } from "@/server/services/save-as-part";
 import { UserFacingError } from "@/server/services/errors";
+import { createJobsFromQuote } from "@/server/services/sales-orders";
 import { makeCompany, resetDb } from "./helpers";
 
 beforeEach(resetDb);

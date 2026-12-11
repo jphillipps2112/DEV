@@ -34,10 +34,13 @@ test("quick quote line → won → quick job with steps → saved as a part", as
 
   await page.getByRole("button", { name: "Mark as sent" }).click();
   await page.getByRole("button", { name: "Mark won" }).click();
-  const convert = formWith(page, "Create jobs");
+  const convert = formWith(page, "Create sales order");
   await convert.getByLabel("Order quantity for CUST-77").fill("50");
-  await convert.getByLabel("Due date for CUST-77").fill("2099-01-15");
-  await convert.getByRole("button", { name: "Create jobs" }).click();
+  await convert.getByLabel("Promise date for CUST-77").fill("2099-01-15");
+  await convert.getByRole("button", { name: "Create sales order" }).click();
+  // Lands on the new sales order; its job is listed under the line
+  await expect(page.getByRole("heading", { name: /SO-1001/ })).toBeVisible();
+  await page.getByTestId("so-line-jobs").getByRole("link", { name: "J-1001" }).click();
   await expect(page.getByRole("heading", { name: /J-1001/ })).toBeVisible();
   await expect(page.getByText("Quick job")).toBeVisible();
 

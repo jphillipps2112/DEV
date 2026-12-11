@@ -5,10 +5,13 @@ import { addUserAndLogIn, buildWonQuote, formWith, setUpShop, signUpCompany } fr
 async function makeJob(page: Page) {
   await setUpShop(page);
   await buildWonQuote(page);
-  const convert = formWith(page, "Create jobs");
+  const convert = formWith(page, "Create sales order");
   await convert.getByLabel("Order quantity for VB-1 Rev A").fill("10");
-  await convert.getByLabel("Due date for VB-1 Rev A").fill("2099-01-15");
-  await convert.getByRole("button", { name: "Create jobs" }).click();
+  await convert.getByLabel("Promise date for VB-1 Rev A").fill("2099-01-15");
+  await convert.getByRole("button", { name: "Create sales order" }).click();
+  // Lands on the new sales order; its job is listed under the line
+  await expect(page.getByRole("heading", { name: /SO-1001/ })).toBeVisible();
+  await page.getByTestId("so-line-jobs").getByRole("link", { name: "J-1001" }).click();
   await expect(page.getByRole("heading", { name: /J-1001/ })).toBeVisible();
 }
 

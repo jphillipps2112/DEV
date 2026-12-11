@@ -36,39 +36,6 @@ async function change(jobId: string, fn: (a: Auth) => Promise<unknown>, ok?: str
 
 const form = <T,>(fd: FormData) => Object.fromEntries(fd) as T;
 
-export async function createJobsFromQuoteAction(quoteId: string, lineIds: string[], _p: FormState, fd: FormData): Promise<FormState> {
-  const auth = await requireAuth();
-  const lines = lineIds
-    .filter((id) => fd.get(`include_${id}`) === "on")
-    .map((id) => ({
-      lineId: id,
-      quantity: String(fd.get(`quantity_${id}`) ?? ""),
-      dueDate: String(fd.get(`dueDate_${id}`) ?? ""),
-      assemblyMode: (fd.get(`assemblyMode_${id}`) ?? undefined) as "ONE_JOB" | "SUB_JOBS" | undefined,
-    }));
-  let created;
-  try {
-    created = await jobs.createJobsFromQuote(auth, quoteId, { customerPo: String(fd.get("customerPo") ?? ""), lines });
-  } catch (e) {
-    if (e instanceof ZodError) {
-      // Map "lines.0.dueDate" style errors back to the row the user filled in.
-      const fields: Record<string, string> = {};
-      for (const issue of e.issues) {
-        const [first, idx, field] = issue.path;
-        if (first === "lines" && typeof idx === "number" && field) fields[`${String(field)}_${lines[idx].lineId}`] ??= issue.message;
-        else fields[String(first ?? "form")] ??= issue.message;
-      }
-      return { fields, error: fields.lines ?? "Please check the highlighted fields." };
-    }
-    const k = known(e);
-    if (k) return k;
-    throw e;
-  }
-  revalidatePath(`/quotes/${quoteId}`);
-  revalidatePath("/jobs");
-  redirect(created.length === 1 ? `/jobs/${created[0].id}` : "/jobs");
-}
-
 export async function createJobAction(_p: FormState, fd: FormData): Promise<FormState> {
   const auth = await requireAuth();
   let id: string;
@@ -117,6 +84,10 @@ export async function reopenJobAction(jobId: string, _p: FormState, _fd: FormDat
 
 export async function addJobOperationAction(jobId: string, _p: FormState, fd: FormData) {
   return change(jobId, (a) => jobs.addJobOperation(a, jobId, form(fd)));
+}
+
+export async function moveJobOperationAction(jobId: string, opId: string, _p: FormState, fd: FormData) {
+  return change(jobId, (a) => jobs.moveJobOperation(a, opId, String(fd.get("workCenterId") ?? "")), "Moved.");
 }
 
 export async function removeJobOperationAction(jobId: string, opId: string, _p: FormState, _fd: FormData) {

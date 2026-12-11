@@ -8,7 +8,7 @@ import { listWorkCenters } from "@/server/services/work-centers";
 import { UserFacingError } from "@/server/services/errors";
 import { formatMoney } from "@/lib/money";
 import { fmtDue, JobStatusBadge, LateBadge } from "../job-badges";
-import { AddStepForm, JobDetailsForm, JobStatusButtons, RemoveStepButton } from "./job-editor";
+import { AddStepForm, JobDetailsForm, JobStatusButtons, MoveStepForm, RemoveStepButton } from "./job-editor";
 import { FreeformJobTools } from "./freeform-job-tools";
 import { AddMaterialForm, IssueMaterialForm, RemoveMaterialButton } from "./job-materials";
 import { openLotsFor } from "@/server/services/inventory";
@@ -38,6 +38,13 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
     shipmentsForJob(auth, job.id),
     changeable ? listParts(auth) : [],
   ]);
+  // Alternates for each work center: the other active machines in its group.
+  const alternatesOf = new Map(
+    workCenters.map((w) => [
+      w.id,
+      workCenters.filter((x) => x.id !== w.id && w.groupId !== null && x.groupId === w.groupId).map((x) => ({ value: x.id, label: x.name })),
+    ]),
+  );
   const lotsByPart = await openLotsFor(auth, job.materials.flatMap((m) => (m.partId && !m.madeInHouse ? [m.partId] : [])));
   const isSubJob = job.parentJob !== null;
   const canShip = canManage && !isSubJob && ["OPEN", "IN_PROGRESS", "COMPLETE"].includes(job.status);
@@ -83,6 +90,24 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
 
       {canManage && job.freeform && (
         <FreeformJobTools jobId={job.id} number={job.part.partNumber} description={job.part.description} canEdit={changeable} />
+      )}
+
+      {job.salesOrder && (
+        <dl className="grid gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm sm:grid-cols-5" data-testid="job-sales-order">
+          <div>
+            <dt className="text-slate-500">Sales order</dt>
+            <dd className="font-semibold">
+              {canManage ? (
+                <Link href={`/sales-orders/${job.salesOrder.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{job.salesOrder.label}</Link>
+              ) : job.salesOrder.label}
+              <span className="font-normal text-slate-600"> · line {job.salesOrder.lineNumber}</span>
+            </dd>
+          </div>
+          <div><dt className="text-slate-500">Customer PO</dt><dd className="font-semibold">{job.salesOrder.customerPo ?? "—"}</dd></div>
+          <div><dt className="text-slate-500">Entered</dt><dd>{fmtDue(job.salesOrder.enteredAt)}</dd></div>
+          <div><dt className="text-slate-500">Need by</dt><dd>{job.salesOrder.needBy ? fmtDue(job.salesOrder.needBy) : "—"}</dd></div>
+          <div><dt className="text-slate-500">Promised</dt><dd>{job.salesOrder.promiseDate ? fmtDue(job.salesOrder.promiseDate) : "—"}</dd></div>
+        </dl>
       )}
 
       <dl className="grid gap-4 rounded-lg border border-slate-200 bg-white p-5 sm:grid-cols-4">
@@ -146,7 +171,14 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                       )}
                     </td>
                     {changeable && (
-                      <td className="px-4 py-2 text-right">{o.status === "PENDING" && <RemoveStepButton jobId={job.id} opId={o.id} />}</td>
+                      <td className="px-4 py-2 text-right">
+                        <div className="flex flex-col items-end gap-1">
+                          {o.kind === "WORK_CENTER" && o.status !== "DONE" && o.workCenter && (alternatesOf.get(o.workCenter.id)?.length ?? 0) > 0 && (
+                            <MoveStepForm jobId={job.id} opId={o.id} alternates={alternatesOf.get(o.workCenter.id)!} />
+                          )}
+                          {o.status === "PENDING" && <RemoveStepButton jobId={job.id} opId={o.id} />}
+                        </div>
+                      </td>
                     )}
                   </tr>
                 ))}

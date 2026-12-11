@@ -8,14 +8,14 @@ import { hasRole, requireRole } from "../auth/permissions";
 import type { AuthContext } from "../auth/sessions";
 import { UserFacingError } from "./errors";
 import { dateField, decimalField, optionalText } from "./validation";
-import { priceQuantity } from "./quote-pricing";
 import { withNextNumber } from "./numbering";
 import { partFitsCustomer, partLabel } from "./parts";
 import { costPerStockUnit } from "./bom-math";
 import { buildJobPlan, subJobQuantity, type JobPlan, type PlanMaterial, type PlanStep } from "./job-plan";
+import { createOrderRecord, discardOrderRecord, salesOrderLabel } from "./sales-order-core";
 import { todayIn } from "@/lib/dates";
 
-type Ctx = Pick<AuthContext, "companyId" | "userId" | "role"> & { timeZone?: string };
+type Ctx = Pick<AuthContext, "companyId" | "userId" | "role"> & { timeZone?: string; userName?: string };
 
 const CAN_MANAGE = ["ADMIN", "OFFICE"] as const;
 const CAN_VIEW = ["ADMIN", "OFFICE", "SHOP_FLOOR"] as const;
@@ -76,6 +76,15 @@ const jobInclude = {
     },
   },
   parentJob: { select: { id: true, number: true, subNumber: true } },
+  salesOrderLine: {
+    select: {
+      id: true,
+      lineNumber: true,
+      needBy: true,
+      promiseDate: true,
+      salesOrder: { select: { id: true, number: true, customerPo: true, needBy: true, promiseDate: true, enteredAt: true } },
+    },
+  },
 } satisfies Prisma.JobInclude;
 
 type JobRow = Prisma.JobGetPayload<{ include: typeof jobInclude }>;
@@ -121,6 +130,18 @@ function jobView(ctx: Ctx, j: JobRow) {
     total: showPrices ? j.unitPrice.mul(j.quantity).toFixed(2) : null,
     dueDate: j.dueDate,
     customerPo: j.customerPo,
+    /** The sales order line this job makes (main jobs). */
+    salesOrder: j.salesOrderLine
+      ? {
+          id: j.salesOrderLine.salesOrder.id,
+          label: salesOrderLabel(j.salesOrderLine.salesOrder.number),
+          lineNumber: j.salesOrderLine.lineNumber,
+          customerPo: j.salesOrderLine.salesOrder.customerPo,
+          enteredAt: j.salesOrderLine.salesOrder.enteredAt,
+          needBy: j.salesOrderLine.needBy ?? j.salesOrderLine.salesOrder.needBy,
+          promiseDate: j.salesOrderLine.promiseDate ?? j.salesOrderLine.salesOrder.promiseDate,
+        }
+      : null,
     notes: j.notes,
     createdAt: j.createdAt,
     stepsDone: j.operations.filter((o) => o.status === "DONE").length,
@@ -293,7 +314,7 @@ export async function jobsForQuote(ctx: Ctx, quoteId: string) {
 
 // ---------- creating ----------
 
-const quantityField = z
+export const quantityField = z
   .string()
   .trim()
   .regex(/^\d+$/, { error: "Enter a whole number." })
@@ -316,8 +337,8 @@ type NewMaterial = Omit<Prisma.JobMaterialUncheckedCreateInput, "companyId" | "j
   /** The part routing step that uses it; becomes the matching job step. */
   sourceOpId?: string | null;
 };
-type NewJobData = Omit<Prisma.JobUncheckedCreateInput, "companyId" | "number" | "subNumber" | "parentJobId">;
-type NewJob = {
+export type NewJobData = Omit<Prisma.JobUncheckedCreateInput, "companyId" | "number" | "subNumber" | "parentJobId">;
+export type NewJob = {
   data: NewJobData;
   ops: NewOp[];
   materials?: NewMaterial[];
@@ -352,7 +373,7 @@ const toNewMaterial = (m: PlanMaterial): NewMaterial => ({
 });
 
 /** A plan (steps, materials, sub-jobs) as jobs to create; sub-jobs are internal (no price). */
-function planToJob(plan: JobPlan, data: NewJobData): NewJob {
+export function planToJob(plan: JobPlan, data: NewJobData): NewJob {
   return {
     data,
     ops: plan.steps.map(stepToOp),
@@ -374,7 +395,7 @@ function planToJob(plan: JobPlan, data: NewJobData): NewJob {
 }
 
 /** Creates jobs (and their sub-jobs), numbered one after another, all-or-nothing. */
-async function createJobsWithOps(ctx: Ctx, jobs: NewJob[]) {
+export async function createJobsWithOps(ctx: Ctx, jobs: NewJob[]) {
   const db = tenantDb(ctx.companyId);
   const write = async (tx: Tx, jobId: string, number: number, ops: NewOp[], materials: NewMaterial[] = []) => {
     const jobOpFor = new Map<string, string>();
@@ -419,114 +440,50 @@ async function createJobsWithOps(ctx: Ctx, jobs: NewJob[]) {
   );
 }
 
-const assemblyModeField = z.enum(["ONE_JOB", "SUB_JOBS"]).optional();
+export const assemblyModeField = z.enum(["ONE_JOB", "SUB_JOBS"]).optional();
 
-export const convertQuoteSchema = z.object({
-  customerPo: optionalText(100),
-  lines: z
-    .array(
-      z.object({
-        lineId: z.string().min(1),
-        quantity: quantityField,
-        dueDate: dateField("due date"),
-        /** For assemblies: one job for everything (default), or a main job plus sub-jobs. */
-        assemblyMode: assemblyModeField,
-      }),
-    )
-    .min(1, { error: "Choose at least one part to make." }),
-});
+type QuotedLine = Prisma.QuoteLineGetPayload<{
+  include: { operations: true; outside: true };
+}>;
 
-/**
- * Turns a won quote into jobs: one per chosen line, with the quote's steps and outside services
- * (at the quoted rates and costs) and the quoted price for that quantity. For a part, its bill of
- * materials becomes the job's materials; assemblies get their components' steps, or sub-jobs.
- */
-export async function createJobsFromQuote(
-  ctx: Ctx,
-  quoteId: string,
-  input: z.input<typeof convertQuoteSchema>,
-) {
-  requireRole(ctx, ...CAN_MANAGE);
-  const data = convertQuoteSchema.parse(input);
-  const quote = await tenantDb(ctx.companyId).quote.findFirst({
-    where: { id: quoteId },
-    include: {
-      lines: {
-        include: {
-          part: true,
-          operations: { orderBy: { sequence: "asc" } },
-          outside: { orderBy: [{ sequence: "asc" }, { createdAt: "asc" }] },
-          quantities: true,
-        },
+/** A quote line's steps and outside services, in step order, at the quoted rates and costs. */
+export function quotedSteps(line: QuotedLine): PlanStep[] {
+  return [
+    ...line.operations.map((o) => ({
+      order: o.sequence,
+      step: {
+        kind: JobOperationKind.WORK_CENTER,
+        workCenterId: o.workCenterId,
+        vendor: null,
+        description: o.description,
+        setupHours: o.setupHours,
+        runMinutesPerPiece: o.runMinutesPerPiece,
+        hourlyRate: o.hourlyRate,
+        outsideCostPerPiece: new Prisma.Decimal(0),
+        outsideLotCharge: new Prisma.Decimal(0),
+        forPart: null,
+        sourceOpId: null,
       },
-    },
-  });
-  if (!quote) throw new UserFacingError("Quote not found.");
-  if (quote.status !== "WON")
-    throw new UserFacingError("Only won quotes can be turned into jobs.");
-
-  const jobs: NewJob[] = [];
-  for (const chosen of data.lines) {
-    const line = quote.lines.find((l) => l.id === chosen.lineId);
-    if (!line) throw new UserFacingError("That part is not on this quote.");
-    // The quoted price for this quantity (including any override); otherwise price it fresh.
-    const brk = line.quantities.find((q) => q.quantity === chosen.quantity);
-    const unitPrice = priceQuantity(line, chosen.quantity, brk?.unitPriceOverride ?? null).unitPrice;
-    // The quoted steps and outside services, in step order, at the quoted rates and costs.
-    const quoted: PlanStep[] = [
-      ...line.operations.map((o) => ({
-        order: o.sequence,
-        step: {
-          kind: JobOperationKind.WORK_CENTER,
-          workCenterId: o.workCenterId,
-          vendor: null,
-          description: o.description,
-          setupHours: o.setupHours,
-          runMinutesPerPiece: o.runMinutesPerPiece,
-          hourlyRate: o.hourlyRate,
-          outsideCostPerPiece: new Prisma.Decimal(0),
-          outsideLotCharge: new Prisma.Decimal(0),
-          forPart: null,
-          sourceOpId: null,
-        },
-      })),
-      ...line.outside.map((o) => ({
-        order: o.sequence,
-        step: {
-          kind: JobOperationKind.OUTSIDE,
-          workCenterId: null,
-          vendor: o.vendor,
-          description: o.description,
-          setupHours: new Prisma.Decimal(0),
-          runMinutesPerPiece: new Prisma.Decimal(0),
-          hourlyRate: null,
-          outsideCostPerPiece: o.costPerPiece,
-          outsideLotCharge: o.lotCharge,
-          forPart: null,
-          sourceOpId: null,
-        },
-      })),
-    ]
-      .sort((a, b) => a.order - b.order)
-      .map((x) => x.step);
-    const plan: JobPlan = line.partId
-      ? await buildJobPlan(ctx, line.partId, chosen.assemblyMode ?? "ONE_JOB", quoted)
-      : { steps: quoted, materials: [], subs: [] };
-    jobs.push(
-      planToJob(plan, {
-        customerId: quote.customerId,
-        partId: line.partId,
-        freeformNumber: line.partId ? null : line.freeformNumber,
-        freeformDescription: line.partId ? null : line.freeformDescription,
-        quoteId: quote.id,
-        quantity: chosen.quantity,
-        unitPrice,
-        dueDate: chosen.dueDate,
-        customerPo: data.customerPo,
-      }),
-    );
-  }
-  return createJobsWithOps(ctx, jobs);
+    })),
+    ...line.outside.map((o) => ({
+      order: o.sequence,
+      step: {
+        kind: JobOperationKind.OUTSIDE,
+        workCenterId: null,
+        vendor: o.vendor,
+        description: o.description,
+        setupHours: new Prisma.Decimal(0),
+        runMinutesPerPiece: new Prisma.Decimal(0),
+        hourlyRate: null,
+        outsideCostPerPiece: o.costPerPiece,
+        outsideLotCharge: o.lotCharge,
+        forPart: null,
+        sourceOpId: null,
+      },
+    })),
+  ]
+    .sort((a, b) => a.order - b.order)
+    .map((x) => x.step);
 }
 
 export const newJobSchema = z
@@ -549,9 +506,9 @@ export const newJobSchema = z
   });
 
 /**
- * A job without a quote, e.g. a repeat order. For a part record, its routing becomes the job's
- * steps and its bill of materials the job's materials (assemblies: one job or sub-jobs).
- * A freeform job starts empty.
+ * A job without a quote, e.g. a repeat order: a shortcut that also writes a one-line sales order
+ * for it. For a part record, its routing becomes the job's steps and its bill of materials the
+ * job's materials (assemblies: one job or sub-jobs). A freeform job starts empty.
  */
 export async function createJob(ctx: Ctx, input: z.input<typeof newJobSchema>) {
   requireRole(ctx, ...CAN_MANAGE);
@@ -568,15 +525,26 @@ export async function createJob(ctx: Ctx, input: z.input<typeof newJobSchema>) {
     plan = await buildJobPlan(ctx, part.id, data.assemblyMode ?? "ONE_JOB");
   }
   const { partId, freeformNumber, freeformDescription, assemblyMode: _mode, ...rest } = data;
-  const [job] = await createJobsWithOps(ctx, [
-    planToJob(plan, {
-      ...rest,
-      partId,
-      freeformNumber: partId ? null : freeformNumber,
-      freeformDescription: partId ? null : freeformDescription,
-    }),
-  ]);
-  return job;
+  const { order, lines } = await createOrderRecord(
+    ctx,
+    { customerId: data.customerId, customerPo: data.customerPo, promiseDate: data.dueDate },
+    [{ partId, freeformNumber, freeformDescription, quantity: data.quantity, unitPrice: data.unitPrice }],
+  );
+  try {
+    const [job] = await createJobsWithOps(ctx, [
+      planToJob(plan, {
+        ...rest,
+        partId,
+        freeformNumber: partId ? null : freeformNumber,
+        freeformDescription: partId ? null : freeformDescription,
+        salesOrderLineId: lines[0].id,
+      }),
+    ]);
+    return job;
+  } catch (e) {
+    await discardOrderRecord(ctx, order.id);
+    throw e;
+  }
 }
 
 export async function updateFreeformJob(ctx: Ctx, jobId: string, input: { freeformNumber?: string; freeformDescription?: string }) {
@@ -679,8 +647,18 @@ export async function updateJobDetails(
   input: z.input<typeof jobDetailsSchema>,
 ) {
   const data = jobDetailsSchema.parse(input);
-  await getOpenJob(ctx, id);
-  await tenantDb(ctx.companyId).job.update({ where: { id }, data });
+  const job = await getOpenJob(ctx, id);
+  // The customer PO belongs to the sales order: changing it here changes the order and all its jobs.
+  const { customerPo, ...rest } = data;
+  await tenantDb(ctx.companyId).$transaction(async (tx) => {
+    await tx.job.update({ where: { id, companyId: ctx.companyId }, data: { ...rest, customerPo } });
+    if (!job.salesOrderLineId) return;
+    const line = await tx.salesOrderLine.findFirstOrThrow({ where: { companyId: ctx.companyId, id: job.salesOrderLineId } });
+    await tx.salesOrder.update({ where: { id: line.salesOrderId, companyId: ctx.companyId }, data: { customerPo } });
+    const onOrder = { companyId: ctx.companyId, salesOrderLine: { salesOrderId: line.salesOrderId } };
+    await tx.job.updateMany({ where: onOrder, data: { customerPo } });
+    await tx.job.updateMany({ where: { companyId: ctx.companyId, parentJob: onOrder }, data: { customerPo } });
+  });
 }
 
 /** Cancelling a job also cancels its sub-jobs that aren't finished. */
@@ -792,6 +770,32 @@ export async function addJobOperation(
     await syncJobStatus(tx, ctx.companyId, jobId); // a new step on a finished job reopens it
     return op;
   });
+}
+
+/**
+ * Moves a step to an alternate work center: one in the same group (e.g. Lathe 1 → Lathe 2 in
+ * "Turning"). Any other machine is refused. The step's planned rate becomes the new machine's rate.
+ * Finished steps stay where they were done.
+ */
+export async function moveJobOperation(ctx: Ctx, operationId: string, workCenterId: string) {
+  requireRole(ctx, ...CAN_MANAGE);
+  const t = tenantDb(ctx.companyId);
+  const op = await t.jobOperation.findFirst({ where: { id: operationId }, include: { workCenter: { include: { group: true } } } });
+  if (!op) throw new UserFacingError("Step not found.");
+  await getOpenJob(ctx, op.jobId);
+  if (op.kind !== "WORK_CENTER" || !op.workCenter) throw new UserFacingError("Only in-house steps can move to another work center.");
+  if (op.status === "DONE") throw new UserFacingError("This step is done, so it stays on the machine it was done on.");
+  const target = await t.workCenter.findFirst({ where: { id: workCenterId } });
+  if (!target) throw new UserFacingError("Choose a work center from the list.");
+  if (target.id === op.workCenter.id) throw new UserFacingError(`This step is already on ${target.name}.`);
+  if (!target.active) throw new UserFacingError(`${target.name} is inactive.`);
+  const from = op.workCenter;
+  if (!from.groupId)
+    throw new UserFacingError(`${from.name} has no alternates. Put it in a group with its alternates on the Work centers page first.`);
+  if (target.groupId !== from.groupId)
+    throw new UserFacingError(`${target.name} is not an alternate for ${from.name}. This step can only move to another machine in ${from.group!.name}.`);
+  await t.jobOperation.update({ where: { id: operationId }, data: { workCenterId: target.id, hourlyRate: target.hourlyRate } });
+  return { from: from.name, to: target.name };
 }
 
 export async function removeJobOperation(ctx: Ctx, operationId: string) {

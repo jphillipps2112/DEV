@@ -23,6 +23,8 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   "QuoteOutsideService",
   "QuoteQuantity",
   "Job",
+  "SalesOrder",
+  "SalesOrderLine",
   "JobOperation",
   "JobMaterial",
   "InventoryLot",

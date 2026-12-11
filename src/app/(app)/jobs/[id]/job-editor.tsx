@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { ActionButton } from "@/components/action-button";
 import { Field, FormError, FormSuccess, SelectField, SubmitButton, TextAreaField } from "@/components/form";
-import { addJobOperationAction, cancelJobAction, removeJobOperationAction, reopenJobAction, updateJobDetailsAction } from "../actions";
+import { addJobOperationAction, cancelJobAction, moveJobOperationAction, removeJobOperationAction, reopenJobAction, updateJobDetailsAction } from "../actions";
 
 export function JobStatusButtons({ jobId, canCancel, canReopen }: { jobId: string; canCancel: boolean; canReopen: boolean }) {
   return (
@@ -30,6 +30,21 @@ export function JobDetailsForm({
       </div>
       <TextAreaField label="Notes (printed on the traveler)" name="notes" defaultValue={values.notes} error={state?.fields?.notes} />
       <div className="w-40"><SubmitButton pending={pending}>Save</SubmitButton></div>
+    </form>
+  );
+}
+
+/** Move a step to an alternate machine (same group only; the server checks it too). */
+export function MoveStepForm({ jobId, opId, alternates }: { jobId: string; opId: string; alternates: { value: string; label: string }[] }) {
+  const [state, action, pending] = useActionState(moveJobOperationAction.bind(null, jobId, opId), undefined);
+  return (
+    <form action={action} className="flex flex-wrap items-center justify-end gap-1" data-testid="move-step">
+      <select name="workCenterId" aria-label="Move to alternate" defaultValue="" className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm">
+        <option value="" disabled>Move to…</option>
+        {alternates.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
+      </select>
+      <button disabled={pending} className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm hover:bg-slate-100">Move</button>
+      {state?.error && <p role="alert" className="w-full text-right text-sm text-red-700">{state.error}</p>}
     </form>
   );
 }

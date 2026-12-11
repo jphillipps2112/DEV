@@ -14,6 +14,7 @@ import { itemOf } from "@/lib/items";
 import { ConvertQuoteForm } from "./convert-form";
 import { assemblyPartIds } from "@/server/services/job-plan";
 import { jobNumberLabel, jobsForQuote } from "@/server/services/jobs";
+import { salesOrdersForQuote } from "@/server/services/sales-orders";
 
 export const metadata = { title: "Quote — WorkingMan ERP" };
 
@@ -35,7 +36,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
     throw e;
   }
   const editable = quote.status === "DRAFT";
-  const jobs = quote.status === "WON" ? await jobsForQuote(auth, quote.id) : [];
+  const [jobs, orders] = quote.status === "WON" ? await Promise.all([jobsForQuote(auth, quote.id), salesOrdersForQuote(auth, quote.id)]) : [[], []];
   const assemblies =
     quote.status === "WON" ? await assemblyPartIds(auth, quote.lines.flatMap((l) => (l.part.id ? [l.part.id] : []))) : new Set<string>();
   const [parts, workCenters] = editable
@@ -76,7 +77,20 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
 
       {quote.status === "WON" && (
         <section className="space-y-4 rounded-lg border-2 border-green-200 bg-green-50/40 p-5">
-          <h2 className="text-lg font-semibold">Create jobs</h2>
+          <h2 className="text-lg font-semibold">Create sales order</h2>
+          {orders.length > 0 && (
+            <p className="text-sm" data-testid="quote-orders">
+              Sales orders from this quote:{" "}
+              {orders.map((o, i) => (
+                <span key={o.id}>
+                  {i > 0 && ", "}
+                  <Link href={`/sales-orders/${o.id}`} className="text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{o.label}</Link>
+                  {o.customerPo ? ` (PO ${o.customerPo})` : ""}
+                  {o.status === "CANCELLED" ? " (cancelled)" : ""}
+                </span>
+              ))}
+            </p>
+          )}
           {jobs.length > 0 && (
             <p className="text-sm" data-testid="quote-jobs">
               Jobs already created from this quote:{" "}
