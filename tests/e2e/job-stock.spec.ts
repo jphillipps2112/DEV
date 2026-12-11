@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addEmployee, clockOn, formWith, setUpShop, signUpCompany, stopTime } from "./helpers";
+import { addEmployee, clockOn, formWith, setUpShop, signUpCompany, stopTime, searchAndAdd } from "./helpers";
 
 const visible = (page: Page, id: string) => page.getByTestId(id).filter({ visible: true });
 
@@ -42,21 +42,20 @@ test("material is backflushed when its step is done, and issued and returned by 
   await step.getByRole("button", { name: "Add step" }).click();
   await expect(visible(page, "routing-row")).toHaveCount(1);
   for (const [num, qty] of [["BAR-1", "6"], ["SCR-1", "2"]]) {
-    const add = formWith(page, "Add component");
-    const select = add.getByLabel("Component");
-    await select.selectOption((await select.locator("option", { hasText: new RegExp(`^${num} —`) }).getAttribute("value"))!);
-    await add.getByLabel(/^Qty per/).fill(qty);
-    if (num === "BAR-1") await add.getByLabel("Used at step").selectOption({ label: "Step 10 · Mill" });
-    await add.getByRole("button", { name: "Add component" }).click();
-    await expect(visible(page, "bom-row").filter({ hasText: num })).toHaveCount(1);
+    await searchAndAdd(page, num, { button: "Add component", qty });
+    const bomRow = visible(page, "bom-row").filter({ hasText: num });
+    await expect(bomRow).toHaveCount(1);
+    if (num === "BAR-1") {
+      await bomRow.getByLabel("Used at step").selectOption({ label: "Step 10 · Mill" });
+      await expect(bomRow.getByText("Saved.")).toBeVisible();
+    }
   }
 
   // Job for 10
   await page.goto("/jobs/new");
   const jf = formWith(page, "Create job");
   await jf.getByLabel("Customer", { exact: true }).selectOption({ label: "Dayton Hydraulics" });
-  const part = jf.getByLabel("Part", { exact: true });
-  await part.selectOption((await part.locator("option", { hasText: /^PIN-9/ }).getAttribute("value"))!);
+  await searchAndAdd(page, "PIN-9", { within: jf, pick: true });
   await jf.getByLabel("Quantity").fill("10");
   await jf.getByLabel("Unit price ($)").fill("5");
   await jf.getByLabel("Due date").fill("2099-03-01");

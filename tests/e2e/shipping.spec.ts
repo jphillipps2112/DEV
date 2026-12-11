@@ -1,11 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addUserAndLogIn, formWith, setUpShop, signUpCompany } from "./helpers";
+import { addUserAndLogIn, formWith, setUpShop, signUpCompany, searchAndAdd } from "./helpers";
 
 async function newJob(page: Page, quantity: string, po: string) {
   await page.goto("/jobs/new");
   const f = formWith(page, "Create job");
   await f.getByLabel("Customer", { exact: true }).selectOption({ index: 1 });
-  await f.getByLabel("Part", { exact: true }).selectOption({ index: 1 });
+  await searchAndAdd(page, "VB-1", { within: f, pick: true });
   await f.getByLabel("Quantity").fill(quantity);
   await f.getByLabel("Unit price ($)").fill("40");
   await f.getByLabel("Due date").fill("2099-06-01");

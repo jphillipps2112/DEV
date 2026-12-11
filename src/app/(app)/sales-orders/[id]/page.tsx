@@ -2,7 +2,10 @@ import Link from "next/link";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { getSalesOrder, LINE_PROGRESS_LABELS } from "@/server/services/sales-orders";
-import { listParts, newerRevisions, partLabel } from "@/server/services/parts";
+import { newerRevisions, partLabel } from "@/server/services/parts";
+import { listProductClasses } from "@/server/services/product-classes";
+import { PartSearchButton } from "@/components/part-search";
+import { startingPart } from "../../parts/starting-part";
 import { NewerRevisionNote } from "@/components/revision-note";
 import { PAYMENT_TERMS_LABELS } from "@/server/services/customers";
 import { assemblyPartIds } from "@/server/services/job-plan";
@@ -13,7 +16,7 @@ import { formatMoney, priceText } from "@/lib/money";
 import { NoAccess } from "@/components/ui";
 import { LineCharges } from "@/components/line-charges";
 import { listMiscCharges } from "@/server/services/misc-charges";
-import { addOrderChargeAction, removeOrderChargeAction, updateOrderChargeAction, updateSalesOrderAction, updateSalesOrderLineAction } from "../actions";
+import { addSalesOrderPartAction, addOrderChargeAction, removeOrderChargeAction, updateOrderChargeAction, updateSalesOrderAction, updateSalesOrderLineAction } from "../actions";
 import { CancelReopenButton, CreateJobsButton, ReleaseForm, RemoveLineButton, SoAddRow } from "../so-forms";
 import { AutoSaveForm, CellHidden, CellInput, CellSelect, CellTextArea, EditableRow, HeaderField, LineGrid } from "@/components/line-grid";
 
@@ -37,9 +40,10 @@ export default async function SalesOrderPage({ params, searchParams }: { params:
   }
   const open = o.status === "OPEN";
   const newer = await newerRevisions(auth, o.lines.map((l) => l.partId));
-  const [parts, assemblies] = await Promise.all([
-    open ? listParts(auth, { customerId: o.customer.id, includeShopParts: true, type: "MANUFACTURED", usableOnly: true }) : Promise.resolve([]),
+  const [productClasses, assemblies, started] = await Promise.all([
+    open ? listProductClasses(auth) : Promise.resolve([]),
     assemblyPartIds(auth, o.lines.flatMap((l) => (l.partId ? [l.partId] : []))),
+    open ? startingPart(auth, startPart) : Promise.resolve(null),
   ]);
   const chargeOptions = open ? await listMiscCharges(auth) : [];
   // Suggested extra for stock when releasing a part line (from its make quantity and reorder point).
@@ -218,8 +222,27 @@ export default async function SalesOrderPage({ params, searchParams }: { params:
               />
             );
           })}
-          {open && <SoAddRow id={o.id} defaultPart={startPart} parts={parts.map((p) => ({ value: p.id, label: `${partLabel(p)} — ${p.description}` }))} />}
+          {open && <SoAddRow id={o.id} />}
         </LineGrid>
+        {open && (
+          <div className="flex flex-wrap items-center gap-3" data-testid="so-add">
+            <PartSearchButton
+              big
+              startOpen={!!started}
+              initialQuery={started?.partNumber}
+              purpose="SELL"
+              customerId={o.customer.id}
+              customerName={o.customer.name}
+              productClasses={productClasses.filter((c) => c.active).map((c) => ({ id: c.id, name: c.name }))}
+              intro={`Parts that can go on this order: ${o.customer.name}’s parts and shop parts, active revisions only. Type the quantity and price first; each Add makes a line.`}
+              quantityLabel="Quantity"
+              priceLabel="Unit price ($)"
+              addedTo="the order"
+              emptyHint="Try fewer words or another filter, or type a quick item in the last row."
+              onAdd={addSalesOrderPartAction.bind(null, o.id)}
+            />
+          </div>
+        )}
       </section>
     </div>
   );

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addPartToQuote, addQuoteQuantity, formWith, goMenu, lineRow, signUpCompany } from "./helpers";
+import { addPartToQuote, addQuoteQuantity, formWith, goMenu, lineRow, signUpCompany, searchAndAdd } from "./helpers";
 
 async function newPart(page: Page, p: { number: string; rev?: string; desc: string; purchased?: { stock: string; buy?: string; per?: string; cost?: string } }) {
   await page.goto("/parts/new");
@@ -40,11 +40,7 @@ test("a quoted part brings its materials; they are edited on the quote and go to
 
   await newPart(page, { number: "CRS-1.0", desc: "1 in cold rolled bar", purchased: { stock: "in", buy: "bar", per: "144", cost: "86.40" } });
   await newPart(page, { number: "ABC-123", rev: "A", desc: "TEST" });
-  const comp = formWith(page, "Add component");
-  const select = comp.getByLabel("Component");
-  await select.selectOption((await select.locator("option", { hasText: /^CRS-1\.0 —/ }).getAttribute("value"))!);
-  await comp.getByLabel(/^Qty per/).fill("6");
-  await comp.getByRole("button", { name: "Add component" }).click();
+  await searchAndAdd(page, "CRS-1.0", { button: "Add component", qty: "6" });
   await expect(page.getByTestId("bom-row").filter({ visible: true })).toHaveCount(1);
   const step = formWith(page, "Add step");
   await step.getByLabel("Work center", { exact: true }).selectOption({ label: "Lathe" });
@@ -76,7 +72,6 @@ test("a quoted part brings its materials; they are edited on the quote and go to
 
   // Add a typed-in material: 1 ea of saw blade wear at $0.25 → $4.80
   const add = line.getByTestId("add-quote-material");
-  await add.getByLabel("Material part").selectOption({ label: "Something else (type it in)" });
   await add.getByLabel("Material description").fill("Saw blade wear");
   await add.getByLabel("Qty per piece").fill("1");
   await add.getByLabel("Material unit cost ($)").fill("0.25");

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { formWith, setUpShop, signUpCompany } from "./helpers";
+import { formWith, setUpShop, signUpCompany, searchAndAdd } from "./helpers";
 
 const visible = (page: Page, id: string) => page.getByTestId(id).filter({ visible: true });
 
@@ -41,11 +41,7 @@ test("check stock & pull: bar from stock by lot and bin, screws to purchasing, p
   await jf.getByRole("button", { name: "Create job" }).click();
   await expect(page.getByRole("heading", { name: /J-1001/ })).toBeVisible();
   for (const [num, per] of [["BAR-7", "6"], ["SCR-7", "2"]]) {
-    const add = formWith(page, "Add material");
-    const part = add.getByLabel("Part", { exact: true });
-    await part.selectOption((await part.locator("option", { hasText: new RegExp(`^${num}`) }).getAttribute("value"))!);
-    await add.getByLabel(/^Qty per piece/).fill(per);
-    await add.getByRole("button", { name: "Add material" }).click();
+    await searchAndAdd(page, num, { within: page.getByTestId("material-add"), qty: per });
     await expect(visible(page, "job-material-row").filter({ hasText: num })).toHaveCount(1);
   }
 

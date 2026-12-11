@@ -100,10 +100,40 @@ export async function addPartToQuote(page: Page, label: string, { copy = true }:
 
 /** Opens the PART SEARCH window on the open draft quote. */
 export async function openPartSearch(page: Page) {
-  await page.getByRole("button", { name: "Part search" }).click();
-  const dialog = page.getByTestId("part-search");
+  await page.getByTestId("quote-add").getByRole("button", { name: "Part search" }).click();
+  const dialog = page.getByTestId("part-search").filter({ visible: true });
   await expect(dialog).toBeVisible();
   return dialog;
+}
+
+const escapeRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * PART SEARCH anywhere: clicks the search button (`button`, inside `within` when given), finds the part by its number,
+ * types the quantity (and price) into the window and adds it, then closes the window.
+ * `pick` = a form's part chooser (the window closes by itself).
+ */
+export async function searchAndAdd(
+  page: Page,
+  number: string,
+  { button = "Part search", within, qty, price, pick = false }: { button?: string; within?: Locator; qty?: string; price?: string; pick?: boolean } = {},
+) {
+  await (within ?? page).getByRole("button", { name: button, exact: true }).click();
+  const dialog = page.getByTestId("part-search").filter({ visible: true });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Search for a part").fill(number);
+  if (qty !== undefined) await dialog.getByLabel(/^(Quantity|Qty per piece|Qty per)$/).fill(qty);
+  if (price !== undefined) await dialog.getByLabel("Unit price ($)").fill(price);
+  const add = dialog.getByRole("button", { name: new RegExp(`^(Add|Choose) ${escapeRe(number)}( Rev .*)?$`) });
+  await expect(add).toHaveCount(1);
+  await add.click();
+  if (pick) {
+    await expect(dialog).toHaveCount(0);
+    return;
+  }
+  await expect(dialog.getByRole("status")).toContainText("added");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toHaveCount(0);
 }
 
 /** Adds a QUICK QUOTE line (not in the part master); optionally with its quantity and price. */

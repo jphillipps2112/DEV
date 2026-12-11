@@ -100,6 +100,11 @@ export async function removeJobOperationAction(jobId: string, opId: string, _p: 
   return change(jobId, (a) => jobs.removeJobOperation(a, opId));
 }
 
+/** PART SEARCH on a job: adds the part as a material with the quantity per piece typed in the search window. */
+export async function addJobMaterialPartAction(jobId: string, partId: string, extra: { quantity: string }): Promise<FormState> {
+  return change(jobId, (a) => jobs.addJobMaterial(a, jobId, { partId, quantityPer: extra.quantity }), "Added.");
+}
+
 export async function addJobMaterialAction(jobId: string, _p: FormState, fd: FormData) {
   return change(jobId, (a) => jobs.addJobMaterial(a, jobId, form(fd)), "Added.");
 }

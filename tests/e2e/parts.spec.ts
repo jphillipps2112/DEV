@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { formWith, signUpCompany, goMenu } from "./helpers";
+import { formWith, signUpCompany, goMenu, searchAndAdd } from "./helpers";
 
 /** Rows of the Revisions table on screen (a page being swapped in can briefly sit hidden in the document). */
 const revRows = (page: Page) => page.getByTestId("revision-row").filter({ visible: true });
@@ -131,9 +131,13 @@ test("purchased part with buy and stock units, and a shop part used on a job", a
   await page.goto("/jobs/new");
   const f = formWith(page, "Create job");
   await f.getByLabel("Customer", { exact: true }).selectOption({ label: "Dayton Hydraulics" });
-  const partSelect = f.getByLabel("Part", { exact: true });
-  await expect(partSelect.locator("option", { hasText: "6061-RB" })).toHaveCount(0);
-  await partSelect.selectOption({ label: "PIN-1 — Dowel pin (shop part)" });
+  await f.getByRole("button", { name: "Part search", exact: true }).click();
+  const dialog = page.getByTestId("part-search").filter({ visible: true });
+  await dialog.getByLabel("Search for a part").fill("6061-RB");
+  await expect(dialog.getByText("No parts match.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await searchAndAdd(page, "PIN-1", { within: f, pick: true });
+  await expect(f.getByTestId("job-part-chosen")).toHaveText("PIN-1 — Dowel pin (shop part)");
   await f.getByLabel("Quantity").fill("500");
   await f.getByLabel("Unit price ($)").fill("0.85");
   await f.getByLabel("Due date").fill("2099-06-01");
@@ -154,11 +158,7 @@ test("an assembly using an old component revision shows a warning and switches i
     await expect(page.getByRole("heading", { name: number })).toBeVisible();
     parts[number] = page.url();
   }
-  const add = formWith(page, "Add component");
-  const select = add.getByLabel("Component");
-  await select.selectOption((await select.locator("option", { hasText: /^SH-7 —/ }).getAttribute("value"))!);
-  await add.getByLabel(/^Qty per/).fill("2");
-  await add.getByRole("button", { name: "Add component" }).click();
+  await searchAndAdd(page, "SH-7", { button: "Add component", qty: "2" });
   await expect(page.getByTestId("bom-row")).toHaveCount(1);
 
   // Shaft Rev B: a draft can't be picked as a component; once active, the assembly is warned.

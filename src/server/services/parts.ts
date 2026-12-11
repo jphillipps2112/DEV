@@ -451,40 +451,63 @@ export type PartSearchRow = {
   revision: string;
   label: string;
   description: string;
+  type: PartType;
   customerName: string | null;
   productClass: string | null;
   stockUnit: string;
+  /** Purchased parts: cost per buy unit and the buy unit (for PO lines). */
+  unitCost: string | null;
+  buyUnit: string;
   onHand: string;
   steps: number;
   components: number;
 };
 
 /**
- * Finds parts that can go on a customer's quote (or order/job): active, manufactured, the active revision, and the
- * customer's own or a shop part. Every word typed must appear in the part number, description, customer name or
- * product class, in any order ("brk 6061" finds "BRK-100, 6061 bracket"). Part numbers starting with what was typed
- * come first. At most PART_SEARCH_LIMIT rows; `more` says there were others.
+ * What the search is for:
+ * - SELL: a customer's quote, sales order or job: manufactured parts, the customer's own or shop parts (`scope`).
+ * - MAKE: a stock job: manufactured parts, and purchased parts that have a routing (sometimes made).
+ * - ANY: material, BOM components, purchase orders: every part (optionally one `type`).
+ */
+export type PartSearchPurpose = "SELL" | "MAKE" | "ANY";
+
+/**
+ * Finds parts for one of the purposes above, always active and the active revision. Every word typed must appear in
+ * the part number, description, customer name or product class, in any order ("brk 6061" finds "BRK-100, 6061
+ * bracket"). Part numbers starting with what was typed come first. At most PART_SEARCH_LIMIT rows; `more` says there
+ * were others.
  */
 export async function searchParts(
   ctx: Ctx,
-  opts: { customerId: string; q?: string; scope?: PartSearchScope; productClassId?: string },
+  opts: {
+    purpose?: PartSearchPurpose; customerId?: string; q?: string; scope?: PartSearchScope; productClassId?: string;
+    type?: PartType | "";
+  },
 ): Promise<{ rows: PartSearchRow[]; more: boolean }> {
   requireRole(ctx, ...CAN_USE);
+  const purpose = opts.purpose ?? "SELL";
   const words = (opts.q ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 8);
   const scope = opts.scope ?? "ALL";
   const contains = (w: string) => ({ contains: w, mode: "insensitive" as const });
   const owner =
-    scope === "CUSTOMER" ? { customerId: opts.customerId }
+    purpose !== "SELL" ? (scope === "SHOP" ? { customerId: null } : {})
+    : !opts.customerId ? { customerId: null }
+    : scope === "CUSTOMER" ? { customerId: opts.customerId }
     : scope === "SHOP" ? { customerId: null }
     : { OR: [{ customerId: opts.customerId }, { customerId: null }] };
+  const kind =
+    purpose === "SELL" ? { type: "MANUFACTURED" as const }
+    : purpose === "MAKE" ? { OR: [{ type: "MANUFACTURED" as const }, { operations: { some: {} } }] }
+    : opts.type ? { type: opts.type }
+    : {};
   const found = await tenantDb(ctx.companyId).part.findMany({
     where: {
       active: true,
-      type: "MANUFACTURED",
       revisionStatus: "ACTIVE",
       ...(opts.productClassId ? { productClassId: opts.productClassId } : {}),
       AND: [
         owner,
+        kind,
         ...words.map((w) => ({
           OR: [
             { partNumber: contains(w) },
@@ -515,9 +538,12 @@ export async function searchParts(
       revision: p.revision,
       label: partLabel(p),
       description: p.description,
+      type: p.type,
       customerName: p.customer?.name ?? null,
       productClass: p.productClass?.name ?? null,
       stockUnit: p.stockUnit,
+      unitCost: p.unitCost === null ? null : p.unitCost.toString(),
+      buyUnit: p.buyUnit ?? p.stockUnit,
       onHand: p.onHand.toString(),
       steps: p._count.operations,
       components: p._count.bomLines,

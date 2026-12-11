@@ -5,73 +5,50 @@ import { ActionButton } from "@/components/action-button";
 import { AddInput, AddRow, AddSelect } from "@/components/line-grid";
 import { addJobMaterialAction, buyForJobAction, issueMaterialAction, removeJobMaterialAction, returnMaterialAction } from "../actions";
 
-export type MaterialPartOption = { id: string; label: string; unit: string };
-
 export function RemoveMaterialButton({ jobId, materialId }: { jobId: string; materialId: string }) {
   return (
     <ActionButton action={removeJobMaterialAction.bind(null, jobId, materialId)} tone="danger">Remove</ActionButton>
   );
 }
 
-/** Last row of the materials grid: one of the shop's parts, or anything typed in. */
+/** Last row of the materials grid: material typed in (not a part record). Parts come from PART SEARCH. */
 export function JobAddMaterialRow({
-  jobId, parts, steps, showCost,
-}: { jobId: string; parts: MaterialPartOption[]; steps: { value: string; label: string }[]; showCost: boolean }) {
+  jobId, steps, showCost,
+}: { jobId: string; steps: { value: string; label: string }[]; showCost: boolean }) {
   return (
     <AddRow
       action={addJobMaterialAction.bind(null, jobId)}
       button="Add material"
       testId="add-material"
-      cells={(formId) => <AddMaterialCells formId={formId} parts={parts} steps={steps} showCost={showCost} />}
-    />
-  );
-}
-
-const TYPED = "__typed";
-
-function AddMaterialCells({
-  formId, parts, steps, showCost,
-}: { formId: string; parts: MaterialPartOption[]; steps: { value: string; label: string }[]; showCost: boolean }) {
-  const [pick, setPick] = useState(parts.length ? "" : TYPED);
-  const typed = pick === TYPED;
-  const unit = parts.find((p) => p.id === pick)?.unit;
-  return (
-    <>
-      <td className="px-2 py-1.5">
-        <div className="space-y-1">
-          <AddSelect label="Part" value={pick} onChange={(e) => setPick(e.target.value)}
-            options={[{ value: "", label: "Choose a part…" }, ...parts.map((p) => ({ value: p.id, label: p.label })), { value: TYPED, label: "Something else (type it in)" }]} />
-          <input type="hidden" form={formId} name="partId" value={typed ? "" : pick} />
-          {typed && <AddInput label="Material" name="description" placeholder="e.g. 1/4 in 6061 plate" />}
-        </div>
-      </td>
-      <td className="px-2 py-1.5">
-        <div className="space-y-1">
-          {steps.length > 0 && (
-            <AddSelect label="Used at step" name="operationId" defaultValue="" options={[{ value: "", label: "First step" }, ...steps]} />
+      note="Typed-in material (not a part record, not stocked). For parts use Part search."
+      cells={() => (
+        <>
+          <td className="px-2 py-1.5"><AddInput label="Material" name="description" placeholder="Typed in, e.g. 1/4 in 6061 plate" /></td>
+          <td className="px-2 py-1.5">
+            <div className="space-y-1">
+              {steps.length > 0 && (
+                <AddSelect label="Used at step" name="operationId" defaultValue="" options={[{ value: "", label: "First step" }, ...steps]} />
+              )}
+              <AddSelect label="Issue" name="issueMethod" defaultValue=""
+                options={[{ value: "", label: "By hand" }, { value: "MANUAL", label: "By hand" }, { value: "BACKFLUSH", label: "Backflush when its step is done" }]} />
+            </div>
+          </td>
+          <td className="px-2 py-1.5">
+            <div className="flex items-center justify-end gap-1">
+              <AddInput label="Qty per piece" name="quantityPer" inputMode="decimal" placeholder="0" className="w-20 text-right" />
+              <AddInput label="Unit" name="unit" placeholder="ea" className="w-16" />
+            </div>
+          </td>
+          <td />
+          <td />
+          {showCost && (
+            <td className="px-2 py-1.5">
+              <AddInput label="Unit cost ($)" name="unitCost" inputMode="decimal" placeholder="0" className="w-24 text-right" />
+            </td>
           )}
-          <AddSelect label="Issue" name="issueMethod" defaultValue=""
-            options={[
-              { value: "", label: typed ? "By hand" : "As set on the part" },
-              { value: "MANUAL", label: "By hand" },
-              { value: "BACKFLUSH", label: "Backflush when its step is done" },
-            ]} />
-        </div>
-      </td>
-      <td className="px-2 py-1.5">
-        <div className="flex items-center justify-end gap-1">
-          <AddInput label={`Qty per piece${unit ? ` (${unit})` : ""}`} name="quantityPer" inputMode="decimal" placeholder="0" className="w-20 text-right" />
-          {typed ? <AddInput label="Unit" name="unit" placeholder="ea" className="w-16" /> : unit && <span className="text-slate-600">{unit}</span>}
-        </div>
-      </td>
-      <td />
-      <td />
-      {showCost && (
-        <td className="px-2 py-1.5">
-          <AddInput label={typed ? "Unit cost ($)" : "Unit cost ($, optional)"} name="unitCost" inputMode="decimal" placeholder={typed ? "0" : "part's cost"} className="w-24 text-right" />
-        </td>
+        </>
       )}
-    </>
+    />
   );
 }
 

@@ -4,7 +4,9 @@ import { producedForJob } from "@/server/services/job-finish";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { getJob } from "@/server/services/jobs";
-import { listParts, newerRevisions, partLabel } from "@/server/services/parts";
+import { newerRevisions, partLabel } from "@/server/services/parts";
+import { listProductClasses } from "@/server/services/product-classes";
+import { PartSearchButton } from "@/components/part-search";
 import { NewerRevisionNote } from "@/components/revision-note";
 import { quoteNumberLabel } from "@/server/services/quotes";
 import { listWorkCenters } from "@/server/services/work-centers";
@@ -13,7 +15,7 @@ import { formatMoney } from "@/lib/money";
 import { fmtDue, JobStatusBadge, LateBadge } from "../job-badges";
 import { JobAddStepRow, JobStatusButtons, MoveStepForm, RemoveStepButton } from "./job-editor";
 import { AutoSaveForm, CellInput, CellTextArea, EditableRow, HeaderField, LineGrid, type GridColumn } from "@/components/line-grid";
-import { updateJobDetailsAction, updateJobMaterialAction, updateJobOperationAction } from "../actions";
+import { addJobMaterialPartAction, updateJobDetailsAction, updateJobMaterialAction, updateJobOperationAction } from "../actions";
 import { FreeformJobTools } from "./freeform-job-tools";
 import { JobAddMaterialRow, BuyForJobForm, IssueMaterialForm, RemoveMaterialButton } from "./job-materials";
 import { materialSupply } from "@/server/services/requirements";
@@ -49,10 +51,10 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const canManage = hasRole(auth, "ADMIN", "OFFICE");
   const newer = job.part.id ? (await newerRevisions(auth, [job.part.id])).get(job.part.id) : undefined;
   const changeable = canManage && job.status !== "SHIPPED" && job.status !== "CANCELLED";
-  const [workCenters, shipping, parts] = await Promise.all([
+  const [workCenters, shipping, productClasses] = await Promise.all([
     changeable ? listWorkCenters(auth) : [],
     shipmentsForJob(auth, job.id),
-    changeable ? listParts(auth, { usableOnly: true }) : [],
+    changeable ? listProductClasses(auth) : [],
   ]);
   // Alternates for each work center: the active machines listed as able to take its work.
   const alternatesOf = new Map(
@@ -388,7 +390,6 @@ export default async function JobPage({ params, searchParams }: { params: Promis
             <JobAddMaterialRow
               jobId={job.id}
               showCost={showCosts}
-              parts={parts.map((p) => ({ id: p.id, label: `${partLabel(p)} — ${p.description}`, unit: p.stockUnit }))}
               steps={job.operations.map((o) => ({
                 value: o.id,
                 label: `Step ${o.sequence} · ${o.kind === "OUTSIDE" ? (o.description ?? "Outside") : (o.workCenter?.name ?? "")}`,
@@ -396,6 +397,19 @@ export default async function JobPage({ params, searchParams }: { params: Promis
             />
           )}
         </LineGrid>
+        {changeable && (
+          <div data-testid="material-add">
+            <PartSearchButton
+              purpose="ANY"
+              productClasses={productClasses.map((c) => ({ id: c.id, name: c.name }))}
+              intro="Any part, active revisions only (bar stock, hardware, made components). Type the quantity per piece first; each Add makes a material line at the part's cost."
+              quantityLabel="Qty per piece"
+              addedTo="the job's materials"
+              emptyHint="Try fewer words or another filter, or type the material in the last row."
+              onAdd={addJobMaterialPartAction.bind(null, job.id)}
+            />
+          </div>
+        )}
       </section>
 
       {job.subJobs.length > 0 && (

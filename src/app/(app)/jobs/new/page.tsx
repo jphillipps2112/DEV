@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { listProductClasses } from "@/server/services/product-classes";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { listCustomers } from "@/server/services/customers";
@@ -25,11 +26,12 @@ export default async function NewJobPage({
   if (!hasRole(auth, "ADMIN", "OFFICE")) return <NoAccess />;
   const { customer, part, q = "", for: forWhat } = await searchParams;
   const forStock = forWhat === "stock";
-  const [customers, madeParts, boughtParts, waiting] = await Promise.all([
+  const [customers, madeParts, boughtParts, waiting, productClasses] = await Promise.all([
     listCustomers(auth),
     listParts(auth, { type: "MANUFACTURED", usableOnly: true }),
     listParts(auth, { type: "PURCHASED", usableOnly: true }),
     linesToRelease(auth, { q }),
+    listProductClasses(auth),
   ]);
   // Purchased parts with a routing can be made too, for stock only.
   const parts = [...madeParts, ...boughtParts.filter((p) => p._count.operations > 0)];
@@ -131,6 +133,7 @@ export default async function NewJobPage({
             isAssembly: assemblies.has(p.id),
           }))}
           initial={{ customerId: customer, partId: part, forStock }}
+          productClasses={productClasses.map((c) => ({ id: c.id, name: c.name }))}
         />
       )}
       </div>

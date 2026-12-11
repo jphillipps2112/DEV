@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { formWith, setUpShop, signUpCompany } from "./helpers";
+import { formWith, setUpShop, signUpCompany, searchAndAdd } from "./helpers";
 
 const visible = (page: Page, testId: string) => page.getByTestId(testId).filter({ visible: true });
 
@@ -20,12 +20,7 @@ async function newPart(page: Page, p: { number: string; desc: string; purchased?
 }
 
 async function addComponent(page: Page, number: string, qty: string) {
-  const f = formWith(page, "Add component");
-  const select = f.getByLabel("Component");
-  const value = await select.locator("option", { hasText: new RegExp(`^${number} —`) }).getAttribute("value");
-  await select.selectOption(value!);
-  await f.getByLabel(/^Qty per/).fill(qty);
-  await f.getByRole("button", { name: "Add component" }).click();
+  await searchAndAdd(page, number, { button: "Add component", qty });
   await expect(visible(page, "bom-row").filter({ hasText: number })).toHaveCount(1);
 }
 
@@ -43,9 +38,7 @@ async function startJob(page: Page, mode: "One job for everything" | "Main job +
   await page.goto("/jobs/new");
   const f = formWith(page, "Create job");
   await f.getByLabel("Customer", { exact: true }).selectOption({ label: "Dayton Hydraulics" });
-  const part = f.getByLabel("Part", { exact: true });
-  const value = await part.locator("option", { hasText: /^PART-A/ }).getAttribute("value");
-  await part.selectOption(value!);
+  await searchAndAdd(page, "PART-A", { within: f, pick: true });
   await expect(f.getByText("This part is an assembly")).toBeVisible();
   await f.getByLabel(new RegExp(`^${mode.replace("+", "\\+")}`)).check();
   await f.getByLabel("Quantity").fill("10");
@@ -100,7 +93,6 @@ test("assembly jobs: main job with sub-jobs, or one job for everything", async (
 
   // Add a typed-in material, then remove it
   const m = formWith(page, "Add material");
-  await m.getByLabel("Part", { exact: true }).selectOption({ label: "Something else (type it in)" });
   await m.getByLabel("Material", { exact: true }).fill("Loctite 242");
   await m.getByLabel("Qty per piece").fill("0.01");
   await m.getByLabel("Unit", { exact: true }).fill("bottle");

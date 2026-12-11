@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { formWith, signUpCompany } from "./helpers";
+import { formWith, signUpCompany, searchAndAdd } from "./helpers";
 
 test("supplier screen: Create PO, then Receive material lists the supplier's open lines from every PO", async ({ browser }) => {
   const { page } = await signUpCompany(browser);
@@ -30,11 +30,7 @@ test("supplier screen: Create PO, then Receive material lists the supplier's ope
     await page.getByRole("link", { name: "Create PO" }).click();
     await formWith(page, "Start purchase order").getByRole("button", { name: "Start purchase order" }).click();
     await expect(page.getByRole("heading", { name: /PO-100/ })).toBeVisible();
-    const add = page.getByTestId("add-po-line").filter({ visible: true });
-    const item = add.getByLabel("Item");
-    await item.selectOption((await item.locator("option", { hasText: /^SHCS-1\/4/ }).getAttribute("value"))!);
-    await add.getByLabel("Quantity").fill(qty);
-    await add.getByRole("button", { name: "Add line" }).click();
+    await searchAndAdd(page, "SHCS-1/4", { within: page.getByTestId("po-add"), qty });
     await expect(page.getByTestId("po-line").filter({ visible: true })).toHaveCount(1);
     if (qty !== "7") await page.getByRole("button", { name: "Mark as ordered" }).click();
     if (qty !== "7") await expect(page.getByRole("button", { name: "Back to draft" })).toBeVisible();

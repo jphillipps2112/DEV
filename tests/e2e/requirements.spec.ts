@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { formWith, setUpShop, signUpCompany } from "./helpers";
+import { formWith, setUpShop, signUpCompany, searchAndAdd } from "./helpers";
 
 const visible = (page: Page, id: string) => page.getByTestId(id).filter({ visible: true });
 
@@ -35,11 +35,7 @@ test("buy for a job → requirement → PO with extra for stock → receiving pu
   await jf.getByLabel("Due date").fill("2099-03-01");
   await jf.getByRole("button", { name: "Create job" }).click();
   await expect(page.getByRole("heading", { name: /J-1001/ })).toBeVisible();
-  const add = formWith(page, "Add material");
-  const part = add.getByLabel("Part", { exact: true });
-  await part.selectOption((await part.locator("option", { hasText: /^BAR-7/ }).getAttribute("value"))!);
-  await add.getByLabel(/^Qty per piece/).fill("6");
-  await add.getByRole("button", { name: "Add material" }).click();
+  await searchAndAdd(page, "BAR-7", { within: page.getByTestId("material-add"), qty: "6" });
   const row = visible(page, "job-material-row").first();
   await expect(row).toContainText("60 in");
 
