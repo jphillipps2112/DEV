@@ -31,7 +31,9 @@ export const workCenterSchema = z.object({
     .transform((v) => (v?.trim() ? v : undefined))
     .pipe(decimalField("a machine and overhead rate", { places: 2, max: 100000 }).optional())
     .transform((v) => v ?? null),
-  groupId: optionalText(100),
+  reassignMode: z.enum(["MANUAL", "AUTOMATIC"]).default("MANUAL"),
+  /** Machines that can take this one's work. Left out = keep the current list. */
+  alternateIds: z.array(z.string().min(1).max(100)).max(200).optional(),
 });
 
 export type WorkCenterInput = z.input<typeof workCenterSchema>;
@@ -42,8 +44,9 @@ export type WorkCenterView = {
   description: string | null;
   hourlyRate: string; // exact decimal, e.g. "95.50"
   machineRate: string | null;
-  groupId: string | null;
-  groupName: string | null;
+  reassignMode: "MANUAL" | "AUTOMATIC";
+  /** Machines that can take this one's work (one direction), by name. */
+  alternates: { id: string; name: string; active: boolean }[];
   active: boolean;
 };
 
@@ -53,8 +56,8 @@ function toView(w: {
   description: string | null;
   hourlyRate: Prisma.Decimal;
   machineRate: Prisma.Decimal | null;
-  groupId: string | null;
-  group?: { name: string } | null;
+  reassignMode: "MANUAL" | "AUTOMATIC";
+  alternates?: { alternate: { id: string; name: string; active: boolean } }[];
   active: boolean;
 }): WorkCenterView {
   return {
@@ -63,16 +66,60 @@ function toView(w: {
     description: w.description,
     hourlyRate: w.hourlyRate.toFixed(2),
     machineRate: w.machineRate ? w.machineRate.toFixed(2) : null,
-    groupId: w.groupId,
-    groupName: w.group?.name ?? null,
+    reassignMode: w.reassignMode,
+    alternates: (w.alternates ?? []).map((a) => a.alternate).sort((x, y) => x.name.localeCompare(y.name)),
     active: w.active,
   };
 }
 
-async function checkGroup(ctx: Ctx, groupId: string | null) {
-  if (groupId && !(await tenantDb(ctx.companyId).workCenterGroup.findFirst({ where: { id: groupId } }))) {
-    throw new UserFacingError("Choose a group from the list.");
+export const REASSIGN_LABELS = {
+  MANUAL: "By hand: someone moves the work",
+  AUTOMATIC: "Automatically: the scheduler may move the work",
+} as const;
+
+const withAlternates = { alternates: { select: { alternate: { select: { id: true, name: true, active: true } } } } } as const;
+
+/** The alternates must be this company's other work centers; only active ones can be added. */
+async function checkAlternates(ctx: Ctx, selfId: string | null, ids: string[] | undefined) {
+  if (ids === undefined) return undefined;
+  const unique = [...new Set(ids)];
+  if (selfId && unique.includes(selfId)) throw new UserFacingError("A work center can't be its own alternate.");
+  const db = tenantDb(ctx.companyId);
+  const found = await db.workCenter.findMany({ where: { id: { in: unique } }, select: { id: true, name: true, active: true } });
+  if (found.length !== unique.length) throw new UserFacingError("Choose alternates from the list.");
+  const current = selfId
+    ? new Set((await db.workCenterAlternate.findMany({ where: { workCenterId: selfId } })).map((a) => a.alternateId))
+    : new Set<string>();
+  const newInactive = found.find((w) => !w.active && !current.has(w.id));
+  if (newInactive) throw new UserFacingError(`${newInactive.name} is inactive, so it can't be an alternate.`);
+  return unique;
+}
+
+type Tx = Parameters<Parameters<ReturnType<typeof tenantDb>["$transaction"]>[0]>[0];
+
+async function saveAlternates(tx: Tx, companyId: string, workCenterId: string, ids: string[]) {
+  await tx.workCenterAlternate.deleteMany({ where: { companyId, workCenterId, alternateId: { notIn: ids } } });
+  await tx.workCenterAlternate.createMany({
+    data: ids.map((alternateId) => ({ companyId, workCenterId, alternateId })),
+    skipDuplicates: true,
+  });
+}
+
+/**
+ * Where a job step on this work center may move: its active alternates (one direction: "Lathe 2 is an
+ * alternate for Lathe 1" doesn't make Lathe 1 one for Lathe 2).
+ */
+export async function alternatesFor(ctx: Ctx, workCenterId: string) {
+  requireRole(ctx, ...CAN_VIEW);
+  const db = tenantDb(ctx.companyId);
+  if (!(await db.workCenter.findFirst({ where: { id: workCenterId }, select: { id: true } }))) {
+    throw new UserFacingError("Work center not found.");
   }
+  const rows = await db.workCenterAlternate.findMany({
+    where: { workCenterId, alternate: { active: true } },
+    select: { alternate: { select: { id: true, name: true } } },
+  });
+  return rows.map((r) => r.alternate).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function duplicateName(e: unknown) {
@@ -83,7 +130,7 @@ export async function listWorkCenters(ctx: Ctx, opts: { includeInactive?: boolea
   requireRole(ctx, ...CAN_VIEW);
   const rows = await tenantDb(ctx.companyId).workCenter.findMany({
     where: opts.includeInactive ? {} : { active: true },
-    include: { group: { select: { name: true } } },
+    include: withAlternates,
     orderBy: { name: "asc" },
   });
   return rows.map(toView);
@@ -91,17 +138,22 @@ export async function listWorkCenters(ctx: Ctx, opts: { includeInactive?: boolea
 
 export async function getWorkCenter(ctx: Ctx, id: string) {
   requireRole(ctx, ...CAN_VIEW);
-  const w = await tenantDb(ctx.companyId).workCenter.findFirst({ where: { id }, include: { group: { select: { name: true } } } });
+  const w = await tenantDb(ctx.companyId).workCenter.findFirst({ where: { id }, include: withAlternates });
   if (!w) throw new UserFacingError("Work center not found.");
   return toView(w);
 }
 
 export async function createWorkCenter(ctx: Ctx, input: WorkCenterInput) {
   requireRole(ctx, "ADMIN");
-  const data = workCenterSchema.parse(input);
-  await checkGroup(ctx, data.groupId);
+  const { alternateIds, ...data } = workCenterSchema.parse(input);
+  const alternates = await checkAlternates(ctx, null, alternateIds);
   try {
-    return toView(await tenantDb(ctx.companyId).workCenter.create({ data: { ...data, companyId: ctx.companyId } }));
+    const id = await tenantDb(ctx.companyId).$transaction(async (tx) => {
+      const w = await tx.workCenter.create({ data: { ...data, companyId: ctx.companyId } });
+      if (alternates?.length) await saveAlternates(tx, ctx.companyId, w.id, alternates);
+      return w.id;
+    });
+    return await getWorkCenter(ctx, id);
   } catch (e) {
     if (duplicateName(e)) throw new UserFacingError("A work center with that name already exists.");
     throw e;
@@ -110,11 +162,15 @@ export async function createWorkCenter(ctx: Ctx, input: WorkCenterInput) {
 
 export async function updateWorkCenter(ctx: Ctx, id: string, input: WorkCenterInput) {
   requireRole(ctx, "ADMIN");
-  const data = workCenterSchema.parse(input);
+  const { alternateIds, ...data } = workCenterSchema.parse(input);
   await getWorkCenter(ctx, id);
-  await checkGroup(ctx, data.groupId);
+  const alternates = await checkAlternates(ctx, id, alternateIds);
   try {
-    return toView(await tenantDb(ctx.companyId).workCenter.update({ where: { id }, data }));
+    await tenantDb(ctx.companyId).$transaction(async (tx) => {
+      await tx.workCenter.update({ where: { id, companyId: ctx.companyId }, data });
+      if (alternates) await saveAlternates(tx, ctx.companyId, id, alternates);
+    });
+    return await getWorkCenter(ctx, id);
   } catch (e) {
     if (duplicateName(e)) throw new UserFacingError("A work center with that name already exists.");
     throw e;

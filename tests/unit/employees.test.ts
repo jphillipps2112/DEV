@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/server/db/client";
 import { addMember, removeMember } from "@/server/services/members";
-import { createWorkCenter, getWorkCenter, listWorkCenters, updateWorkCenter } from "@/server/services/work-centers";
+import { alternatesFor, createWorkCenter, getWorkCenter, listWorkCenters, setWorkCenterActive, updateWorkCenter } from "@/server/services/work-centers";
 import {
-  alternatesFor, createEmployee, createRateClass, createWorkCenterGroup, deleteWorkCenterGroup, getEmployee,
-  getLaborBurden, identifyEmployee, isQualified, linkableLogins, listEmployees, listRateClasses, listWorkCenterGroups,
+  createEmployee, createRateClass, getEmployee,
+  getLaborBurden, identifyEmployee, isQualified, linkableLogins, listEmployees, listRateClasses,
   setEmployeeActive, setLaborBurden, setRateClassActive, updateEmployee, updateRateClass,
 } from "@/server/services/employees";
 import { ForbiddenError } from "@/server/auth/permissions";
@@ -135,33 +135,41 @@ describe("pay classes and burden", () => {
   });
 });
 
-describe("work centers: machine rate and alternate groups", () => {
-  it("keep a separate machine and overhead rate, and alternates by group", async () => {
+describe("work centers: machine rate and alternates", () => {
+  it("keep a separate machine and overhead rate, and alternates listed per machine, one direction", async () => {
     const { ctx, mill, lathe } = await shop();
     expect(mill.machineRate).toBe("40.00");
     expect(lathe.machineRate).toBeNull();
-    const g = await createWorkCenterGroup(ctx, { name: "3-axis mills" });
-    await expect(createWorkCenterGroup(ctx, { name: "3-axis mills" })).rejects.toThrow("already exists");
-    const vf4 = await createWorkCenter(ctx, { name: "VF-4", hourlyRate: "105", groupId: g.id });
-    await updateWorkCenter(ctx, mill.id, { name: "VF-2", hourlyRate: "95", machineRate: "40", groupId: g.id });
-    expect((await getWorkCenter(ctx, mill.id)).groupName).toBe("3-axis mills");
-    expect((await alternatesFor(ctx, mill.id)).map((w) => w.name)).toEqual(["VF-4"]);
+    expect(mill.reassignMode).toBe("MANUAL");
+    const vf4 = await createWorkCenter(ctx, { name: "VF-4", hourlyRate: "105", alternateIds: [mill.id], reassignMode: "AUTOMATIC" });
+    expect(vf4.reassignMode).toBe("AUTOMATIC");
+    expect(vf4.alternates.map((w) => w.name)).toEqual(["VF-2"]);
+    // VF-4's work can go to VF-2; not the other way round until VF-2 lists VF-4.
     expect((await alternatesFor(ctx, vf4.id)).map((w) => w.name)).toEqual(["VF-2"]);
-    expect(await alternatesFor(ctx, lathe.id)).toEqual([]);
-    expect((await listWorkCenterGroups(ctx))[0].workCenters.map((w) => w.name)).toEqual(["VF-2", "VF-4"]);
-
-    await deleteWorkCenterGroup(ctx, g.id);
-    expect(await listWorkCenterGroups(ctx)).toHaveLength(0);
-    expect((await listWorkCenters(ctx)).every((w) => w.groupId === null)).toBe(true);
+    expect(await alternatesFor(ctx, mill.id)).toEqual([]);
+    await updateWorkCenter(ctx, mill.id, { name: "VF-2", hourlyRate: "95", machineRate: "40", alternateIds: [vf4.id, vf4.id] });
+    expect((await alternatesFor(ctx, mill.id)).map((w) => w.name)).toEqual(["VF-4"]);
+    // Saving without the list keeps it; saving an empty list clears it.
+    await updateWorkCenter(ctx, mill.id, { name: "VF-2", hourlyRate: "95", machineRate: "40" });
+    expect((await getWorkCenter(ctx, mill.id)).alternates.map((w) => w.name)).toEqual(["VF-4"]);
+    await updateWorkCenter(ctx, mill.id, { name: "VF-2", hourlyRate: "95", alternateIds: [] });
+    expect((await getWorkCenter(ctx, mill.id)).alternates).toEqual([]);
+    // Not itself; not an inactive machine (one already listed may stay); inactive ones aren't offered as moves.
+    await expect(updateWorkCenter(ctx, mill.id, { name: "VF-2", hourlyRate: "95", alternateIds: [mill.id] })).rejects.toThrow("its own alternate");
+    await setWorkCenterActive(ctx, lathe.id, false);
+    await expect(updateWorkCenter(ctx, mill.id, { name: "VF-2", hourlyRate: "95", alternateIds: [lathe.id] })).rejects.toThrow("Lathe is inactive");
+    await setWorkCenterActive(ctx, mill.id, false);
+    expect(await alternatesFor(ctx, vf4.id)).toEqual([]);
+    await updateWorkCenter(ctx, vf4.id, { name: "VF-4", hourlyRate: "105", alternateIds: [mill.id] });
+    expect((await listWorkCenters(ctx, { includeInactive: true })).find((w) => w.id === vf4.id)!.alternates.map((w) => w.active)).toEqual([false]);
   });
 });
 
 describe("isolation", () => {
-  it("a company can't see or use another company's employees, work centers, groups or logins", async () => {
+  it("a company can't see or use another company's employees, work centers, alternates or logins", async () => {
     const a = await shop("A");
     const b = await shop("B");
     const e = await createEmployee(a.ctx, { number: "1", name: "Ann", pin: "1234", workCenterIds: [a.mill.id] });
-    const gA = await createWorkCenterGroup(a.ctx, { name: "Mills" });
     const mB = await addMember(b.ctx, { name: "Bea", email: `bea${Date.now()}@example.com`, role: "OFFICE", password: "bea password 1" });
 
     expect(await listEmployees(b.ctx)).toHaveLength(0);
@@ -170,12 +178,12 @@ describe("isolation", () => {
     await expect(setEmployeeActive(b.ctx, e.id, false)).rejects.toThrow("not found");
     expect(await identifyEmployee(b.ctx.companyId, "1", "1234")).toBeNull();
     expect(await isQualified(b.ctx.companyId, e.id, a.mill.id)).toBe(false);
-    // Using A's work center, group or a B login on A's employee
+    // Using A's work center (as an employee's machine or an alternate) or a B login on A's employee
     await expect(createEmployee(b.ctx, { number: "9", name: "X", workCenterIds: [a.mill.id] })).rejects.toThrow("from the list");
     await expect(createEmployee(a.ctx, { number: "9", name: "X", membershipId: mB.id })).rejects.toThrow("from the list");
-    await expect(createWorkCenter(b.ctx, { name: "Mill", hourlyRate: "1", groupId: gA.id })).rejects.toThrow("from the list");
-    await expect(deleteWorkCenterGroup(b.ctx, gA.id)).rejects.toThrow("not found");
-    expect(await listWorkCenterGroups(b.ctx)).toHaveLength(0);
+    await expect(createWorkCenter(b.ctx, { name: "Mill 2", hourlyRate: "1", alternateIds: [a.mill.id] })).rejects.toThrow("from the list");
+    await expect(updateWorkCenter(b.ctx, b.mill.id, { name: "Mill", hourlyRate: "1", alternateIds: [a.lathe.id] })).rejects.toThrow("from the list");
+    await expect(alternatesFor(b.ctx, a.mill.id)).rejects.toThrow("not found");
     expect(await linkableLogins(a.ctx)).not.toContainEqual(expect.objectContaining({ value: mB.id }));
     // Pay classes are per company
     await createRateClass(a.ctx, { name: "Holiday", multiplier: "2" });
@@ -186,12 +194,13 @@ describe("isolation", () => {
     const a = await shop("A");
     const b = await shop("B");
     const eB = await createEmployee(b.ctx, { number: "1", name: "Bea" });
-    const gB = await createWorkCenterGroup(b.ctx, { name: "Mills" });
     const mA = (await db.membership.findFirstOrThrow({ where: { companyId: a.ctx.companyId } })).id;
     await expect(
       db.employeeWorkCenter.create({ data: { companyId: b.ctx.companyId, employeeId: eB.id, workCenterId: a.mill.id } }),
     ).rejects.toThrow();
-    await expect(db.workCenter.update({ where: { id: a.mill.id }, data: { groupId: gB.id } })).rejects.toThrow();
+    await expect(
+      db.workCenterAlternate.create({ data: { companyId: a.ctx.companyId, workCenterId: a.mill.id, alternateId: b.mill.id } }),
+    ).rejects.toThrow();
     await expect(db.employee.update({ where: { id: eB.id }, data: { membershipId: mA } })).rejects.toThrow();
   });
 });

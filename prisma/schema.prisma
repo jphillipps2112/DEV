@@ -38,40 +38,41 @@ model Company {
   inventoryValuation   InventoryValuation @default(AVERAGE) // how stock is valued; fixed once stock has moved
   laborBurdenPercent   Decimal            @default(0) @db.Decimal(6, 2) // payroll taxes, insurance, benefits on top of wages
 
-  memberships    Membership[]
-  sessions       Session[]
-  customers      Customer[]
-  contacts       Contact[]
-  workCenters    WorkCenter[]
-  parts          Part[]
-  quotes         Quote[]
-  quoteLines     QuoteLine[]
-  quoteOps       QuoteOperation[]
-  quoteOsps      QuoteOutsideService[]
-  quoteQtys      QuoteQuantity[]
-  jobs           Job[]
-  jobOps         JobOperation[]
-  shipments      Shipment[]
-  shipmentLines  ShipmentLine[]
-  partOps        PartOperation[]
-  bomLines       BomLine[]
-  inventoryLots  InventoryLot[]
-  stockMoves     StockMove[]
-  suppliers      Supplier[]
-  purchaseOrders PurchaseOrder[]
-  poLines        PurchaseOrderLine[]
-  poReceipts     PoReceipt[]
-  jobMaterials   JobMaterial[]
-  employees      Employee[]
-  employeeWcs    EmployeeWorkCenter[]
-  rateClasses    RateClass[]
-  wcGroups       WorkCenterGroup[]
-  salesOrders    SalesOrder[]
-  soLines        SalesOrderLine[]
-  images         RecordImage[]
-  poAllocations  PoLineAllocation[]
-  requirements   JobRequirement[]
-  timeEntries    TimeEntry[]
+  memberships          Membership[]
+  sessions             Session[]
+  customers            Customer[]
+  contacts             Contact[]
+  workCenters          WorkCenter[]
+  parts                Part[]
+  quotes               Quote[]
+  quoteLines           QuoteLine[]
+  quoteOps             QuoteOperation[]
+  quoteOsps            QuoteOutsideService[]
+  quoteQtys            QuoteQuantity[]
+  jobs                 Job[]
+  jobOps               JobOperation[]
+  shipments            Shipment[]
+  shipmentLines        ShipmentLine[]
+  partOps              PartOperation[]
+  bomLines             BomLine[]
+  inventoryLots        InventoryLot[]
+  stockMoves           StockMove[]
+  suppliers            Supplier[]
+  purchaseOrders       PurchaseOrder[]
+  poLines              PurchaseOrderLine[]
+  poReceipts           PoReceipt[]
+  jobMaterials         JobMaterial[]
+  employees            Employee[]
+  employeeWcs          EmployeeWorkCenter[]
+  rateClasses          RateClass[]
+  wcGroups             WorkCenterGroup[]
+  salesOrders          SalesOrder[]
+  soLines              SalesOrderLine[]
+  images               RecordImage[]
+  poAllocations        PoLineAllocation[]
+  requirements         JobRequirement[]
+  timeEntries          TimeEntry[]
+  workCenterAlternates WorkCenterAlternate[]
 }
 
 /// A person who can sign in. A user reaches company data only through a Membership.
@@ -200,31 +201,57 @@ model Contact {
 /// A machine or department that work is routed through, with the hourly rate
 /// used for quoting (labor + machine + overhead, i.e. the "shop rate").
 model WorkCenter {
-  id          String   @id @default(cuid())
-  companyId   String
-  name        String
-  description String?
-  hourlyRate  Decimal  @db.Decimal(10, 2) // all-in shop rate, used for quoting
-  machineRate Decimal? @db.Decimal(10, 2) // machine + overhead per hour, without operator wages (actual cost)
-  groupId     String? // machines in one group can stand in for each other
-  active      Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id           String       @id @default(cuid())
+  companyId    String
+  name         String
+  description  String?
+  hourlyRate   Decimal      @db.Decimal(10, 2) // all-in shop rate, used for quoting
+  machineRate  Decimal?     @db.Decimal(10, 2) // machine + overhead per hour, without operator wages (actual cost)
+  groupId      String? // NO LONGER USED (replaced by WorkCenterAlternate 2026-12-11); drop in a later release
+  /// Whether this machine's work may move to its alternates on its own (scheduler) or only by hand.
+  reassignMode ReassignMode @default(MANUAL)
+  active       Boolean      @default(true)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
 
-  company     Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  group       WorkCenterGroup?     @relation(fields: [companyId, groupId], references: [companyId, id])
+  company     Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  group       WorkCenterGroup?      @relation(fields: [companyId, groupId], references: [companyId, id])
   quoteOps    QuoteOperation[]
   jobOps      JobOperation[]
   partOps     PartOperation[]
   operators   EmployeeWorkCenter[]
   timeEntries TimeEntry[]
+  alternates  WorkCenterAlternate[] @relation("AlternateOf")
+  alternateTo WorkCenterAlternate[] @relation("AlternateIs")
 
   @@unique([companyId, name])
   @@unique([companyId, id])
   @@index([companyId, groupId])
 }
 
-/// Work centers that are alternates for each other (e.g. "3-axis mills").
+enum ReassignMode {
+  MANUAL // a person moves work to an alternate
+  AUTOMATIC // the scheduler may move work to an alternate (when scheduling is built)
+}
+
+/// "Lathe 2 is an alternate for Lathe 1": work on the first may move to the second. One direction only;
+/// add the reverse row too if Lathe 1 can stand in for Lathe 2.
+model WorkCenterAlternate {
+  id           String   @id @default(cuid())
+  companyId    String
+  workCenterId String // the machine the work is planned on
+  alternateId  String // a machine that can take its work
+  createdAt    DateTime @default(now())
+
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  workCenter WorkCenter @relation("AlternateOf", fields: [companyId, workCenterId], references: [companyId, id], onDelete: Cascade)
+  alternate  WorkCenter @relation("AlternateIs", fields: [companyId, alternateId], references: [companyId, id], onDelete: Cascade)
+
+  @@unique([companyId, workCenterId, alternateId])
+  @@index([companyId, alternateId])
+}
+
+/// NO LONGER USED (replaced by WorkCenterAlternate 2026-12-11); kept until a later release drops it.
 model WorkCenterGroup {
   id          String   @id @default(cuid())
   companyId   String

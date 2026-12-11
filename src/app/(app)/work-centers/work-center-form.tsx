@@ -1,19 +1,28 @@
 "use client";
 
 import { useActionState } from "react";
-import { Field, FormError, FormSuccess, SelectField, SubmitButton, type FormState } from "@/components/form";
+import { Field, FormError, FormSuccess, SubmitButton, type FormState } from "@/components/form";
 
 export function WorkCenterForm({
   action,
   values,
-  groups,
+  others,
   submitLabel,
 }: {
   action: (prev: FormState, fd: FormData) => Promise<FormState>;
-  values?: { name: string; description: string | null; hourlyRate: string; machineRate: string | null; groupId: string | null };
-  groups: { value: string; label: string }[];
+  values?: {
+    name: string;
+    description: string | null;
+    hourlyRate: string;
+    machineRate: string | null;
+    reassignMode: "MANUAL" | "AUTOMATIC";
+    alternates: { id: string }[];
+  };
+  /** The other work centers that could be alternates (active ones, plus any already listed). */
+  others: { id: string; name: string; active: boolean }[];
   submitLabel: string;
 }) {
+  const listed = new Set(values?.alternates.map((a) => a.id) ?? []);
   const [state, formAction, pending] = useActionState(action, undefined);
   return (
     <form action={formAction} key={state?.ok} className="space-y-4 rounded-lg border border-slate-200 bg-white p-4">
@@ -44,14 +53,39 @@ export function WorkCenterForm({
       <p className="text-sm text-slate-600">
         The same rate without the operator&apos;s wages. Actual job cost will add each operator&apos;s own pay to this.
       </p>
-      <SelectField
-        label="Alternates group"
-        name="groupId"
-        defaultValue={values?.groupId ?? ""}
-        error={state?.fields?.groupId}
-        options={[{ value: "", label: "None" }, ...groups]}
-      />
-      <p className="text-sm text-slate-600">Work centers in one group can stand in for each other when scheduling.</p>
+      <fieldset className="space-y-2" data-testid="wc-alternates">
+        <legend className="text-sm font-medium">Alternates: machines that can take this one&apos;s work</legend>
+        {others.length === 0 ? (
+          <p className="text-sm text-slate-600">No other work centers yet.</p>
+        ) : (
+          <div className="grid grid-cols-2 gap-1">
+            {others.map((w) => (
+              <label key={w.id} className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="alternateIds" value={w.id} defaultChecked={listed.has(w.id)} />
+                {w.name}
+                {!w.active && <span className="text-xs text-steel">(inactive)</span>}
+              </label>
+            ))}
+          </div>
+        )}
+        <p className="text-sm text-slate-600">
+          One direction only: ticking Lathe 2 here lets this machine&apos;s work move to Lathe 2, not the other way round.
+          Tick this machine on Lathe 2&apos;s page too if that&apos;s wanted.
+        </p>
+        {state?.fields?.alternateIds && <p className="text-sm text-red-700">{state.fields.alternateIds}</p>}
+      </fieldset>
+      <fieldset className="space-y-1">
+        <legend className="text-sm font-medium">Moving work to alternates</legend>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="radio" name="reassignMode" value="MANUAL" defaultChecked={(values?.reassignMode ?? "MANUAL") === "MANUAL"} />
+          By hand: someone moves the work
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="radio" name="reassignMode" value="AUTOMATIC" defaultChecked={values?.reassignMode === "AUTOMATIC"} />
+          Automatically: the scheduler may move the work
+        </label>
+        <p className="text-sm text-slate-600">Automatic moves start when the scheduling board is built; until then work moves by hand.</p>
+      </fieldset>
       <SubmitButton pending={pending}>{submitLabel}</SubmitButton>
     </form>
   );

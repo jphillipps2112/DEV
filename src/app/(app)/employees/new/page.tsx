@@ -19,7 +19,7 @@ export default async function NewEmployeePage() {
       <EmployeeForm
         action={createEmployeeAction}
         logins={logins}
-        workCenters={wcs.map((w) => ({ id: w.id, name: w.name, group: w.groupName }))}
+        workCenters={wcs.map((w) => ({ id: w.id, name: w.name }))}
         submitLabel="Add employee"
       />
     </div>

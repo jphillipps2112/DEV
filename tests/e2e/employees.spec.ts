@@ -5,28 +5,29 @@ test("set up alternates, machine rates, employees with work centers, PIN and pay
   const { page } = await signUpCompany(browser);
   await setUpShop(page); // Mill $95, Deburr $40
 
-  // An alternates group, and a second mill in it
+  // A second mill that can take the first mill's work
   await page.goto("/work-centers");
-  const g = formWith(page, "Add group");
-  await g.getByLabel("New group").fill("3-axis mills");
-  await g.getByRole("button", { name: "Add group" }).click();
-  await expect(page.getByTestId("wc-group")).toHaveCount(1);
   const add = formWith(page, "Add work center");
   await add.getByLabel("Work center name").fill("Mill 2");
   await add.getByLabel("Hourly rate ($)").fill("105");
   await add.getByLabel("Machine and overhead rate ($/h)").fill("55");
-  await add.getByLabel("Alternates group").selectOption({ label: "3-axis mills" });
+  await add.getByTestId("wc-alternates").getByLabel("Mill", { exact: true }).check();
   await add.getByRole("button", { name: "Add work center" }).click();
-  await expect(page.getByTestId("work-center-row").filter({ hasText: "Mill 2" })).toContainText("$55.00");
+  const mill2Row = page.getByTestId("work-center-row").filter({ hasText: "$55.00" });
+  await expect(mill2Row).toContainText("Mill 2");
+  await expect(mill2Row).toContainText("By hand");
 
-  // Put the first mill in the group too, with its own machine rate
-  await page.getByTestId("work-center-row").filter({ hasText: /^Mill\b(?! 2)/ }).getByRole("link", { name: "Edit" }).click();
+  // The first mill lists Mill 2 as its alternate (one direction each), moved automatically, with its own machine rate
+  await page.getByTestId("work-center-row").filter({ hasText: "$95.00" }).getByRole("link", { name: "Edit" }).click();
   const edit = formWith(page, "Save changes");
   await edit.getByLabel("Machine and overhead rate ($/h)").fill("40");
-  await edit.getByLabel("Alternates group").selectOption({ label: "3-axis mills" });
+  await edit.getByTestId("wc-alternates").getByLabel("Mill 2", { exact: true }).check();
+  await edit.getByLabel(/^Automatically/).check();
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(page).toHaveURL(/\/work-centers$/);
-  await expect(page.getByTestId("wc-group")).toContainText("Mill, Mill 2");
+  const millRow = page.getByTestId("work-center-row").filter({ hasText: "$95.00" });
+  await expect(millRow).toContainText("Mill 2");
+  await expect(millRow).toContainText("Automatically");
 
   // An employee who may run both mills, with a PIN
   await goMenu(page, "Setup", "Employees");
@@ -35,8 +36,8 @@ test("set up alternates, machine rates, employees with work centers, PIN and pay
   await e.getByLabel("Badge number").fill("104");
   await e.getByLabel("Name").fill("Maria Lopez");
   await e.getByLabel("Pay rate ($/hour)").fill("28.50");
-  await e.getByLabel("Mill (3-axis mills)", { exact: true }).check();
-  await e.getByLabel("Mill 2 (3-axis mills)").check();
+  await e.getByLabel("Mill", { exact: true }).check();
+  await e.getByLabel("Mill 2", { exact: true }).check();
   await e.getByLabel("PIN (4–8 digits)").fill("12");
   await e.getByRole("button", { name: "Add employee" }).click();
   await expect(page.getByText("A PIN is 4 to 8 digits.")).toBeVisible();
@@ -44,8 +45,8 @@ test("set up alternates, machine rates, employees with work centers, PIN and pay
   await e2.getByLabel("Badge number").fill("104");
   await e2.getByLabel("Name").fill("Maria Lopez");
   await e2.getByLabel("Pay rate ($/hour)").fill("28.50");
-  await e2.getByLabel("Mill (3-axis mills)", { exact: true }).check();
-  await e2.getByLabel("Mill 2 (3-axis mills)").check();
+  await e2.getByLabel("Mill", { exact: true }).check();
+  await e2.getByLabel("Mill 2", { exact: true }).check();
   await e2.getByLabel("PIN (4–8 digits)").fill("4321");
   await e2.getByRole("button", { name: "Add employee" }).click();
   await expect(page).toHaveURL(/\/employees$/);
@@ -58,9 +59,9 @@ test("set up alternates, machine rates, employees with work centers, PIN and pay
   // Edit: Deburr only; the PIN is kept
   await row.getByRole("link", { name: "Edit" }).click();
   const ed = formWith(page, "Save changes");
-  await expect(ed.getByLabel("Mill 2 (3-axis mills)")).toBeChecked();
-  await ed.getByLabel("Mill (3-axis mills)", { exact: true }).uncheck();
-  await ed.getByLabel("Mill 2 (3-axis mills)").uncheck();
+  await expect(ed.getByLabel("Mill 2", { exact: true })).toBeChecked();
+  await ed.getByLabel("Mill", { exact: true }).uncheck();
+  await ed.getByLabel("Mill 2", { exact: true }).uncheck();
   await ed.getByLabel("Deburr").check();
   await ed.getByRole("button", { name: "Save changes" }).click();
   await expect(page).toHaveURL(/\/employees$/);

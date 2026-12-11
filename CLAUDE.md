@@ -470,12 +470,29 @@ Online customers, invoices and items later.
   active. **Migration**: per part number the newest revision became Active and the rest Inactive (tested on a scratch
   database, safe to run twice). Rules in `services/revision-rules.ts`, logic in `services/parts.ts` and
   `services/bom.ts`. 243 logic + 47 browser tests.
-- **Next, in this order (owner 2026-12-11):** the rest of the receiving/issuing request; then the alternates change. (Shop floor labor moved ahead of revisions so the
-  owner's overnight end-to-end test could report time.)
-- **Still to build from the same request:** (3) "Receiving" and "Issue Material" menu screens, with per-user
-  permission so chosen Shop Floor users can use them. Then: **alternates change** (owner 2026-12-11, see
-  decision log): replace work center groups with per-machine alternate lists (one direction) plus a
-  per-work-center "reassign automatically or manually" setting.
+- **Alternates per machine** (branch `wc-alternates`, on the test site; replaces work center groups). Each work
+  center's page (Admin) has a tick-list **"Alternates: machines that can take this one's work"**, one direction only
+  (ticking Lathe 2 on Lathe 1 lets Lathe 1's work move to Lathe 2, not back), and **"Moving work to alternates"**: By
+  hand (default) or Automatically (stored now; used when the scheduling board is built). The work centers list shows
+  both. "Move to…" on a job step offers only the active machines listed for that step's machine; the server refuses
+  others ("Vertical Mill is not an alternate for Lathe 2."). Inactive machines can't be newly added as alternates and
+  aren't offered as moves. Groups are gone from every screen. Table `WorkCenterAlternate`, `WorkCenter.reassignMode`;
+  logic in `services/work-centers.ts` (`alternatesFor`). **Migration**: machines that shared a group became alternates
+  for each other in both directions (the same moves as before; tested on a scratch database, safe to run twice). The
+  old `WorkCenterGroup` table and `WorkCenter.groupId` column are no longer used and are left in the database for now
+  (rolling-out rule: add first, remove in a later release). 243 logic + 47 browser tests.
+- **Work center and estimating plan (owner 2026-12-11, "go with your recommendations on all four")**, in this order,
+  each to the test site when done: (1) alternates per machine (done, above); (2) **availability calendar**: a company
+  calendar (hours per weekday + holidays/shutdowns), each work center uses it unless its own weekly hours or specific
+  dates are changed; each work center is **Finite** or **Infinite** for scheduling; (3) **billing rates**: rate names
+  defined once for the company (e.g. Standard, Rush, Best customer; renamable), a price per name on each work center;
+  a quote picks a rate, a line can override it; (4) **pricing worksheet** per quote: method **Billing rate** or **Cost +
+  markup**; rows labor, burden, machine and overhead, material, outside services, each with its own cost, % and price;
+  shows **suggested selling price** and **profit $** live. Cost + markup uses a **markup %** per row (added on cost);
+  Billing rate prices labor from the chosen rate and uses a **profit %** (share of the price) on material and outside
+  services; every row shows its profit. Labor cost for estimating = a **standard labor cost per hour** on each work
+  center (burden its own row). Then the rest of the receiving/issuing request: "Receiving" and "Issue Material" menu
+  screens, with per-user permission so chosen Shop Floor users can use them.
 - **Piece 5 plan (owner answers 2026-12-11)**, each to the test site when done: (5a) the
   customer shortcuts above; (5b) BOM lines linked to the routing step that uses them, and a
   per-part choice: issue by hand or backflush (use up automatically when that step completes);
@@ -483,6 +500,8 @@ Online customers, invoices and items later.
   lot/heat numbers with cert notes on every receipt; (5d) suppliers + purchase orders with
   partial receiving; (5e) issuing to jobs (by hand or backflush, recording the lot) and actual
   material cost on jobs.
+- Later clean-up: drop the unused `WorkCenterGroup` table and `WorkCenter.groupId` column (after the alternates
+  release is everywhere).
 - Not yet: overtime is not decided automatically (entries use the first pay class, Regular; Admin/Office correct
   it); no clock-in/out for the whole shift (time is per job step); Shop Floor can't receive POs; POs can't be
   voided after receiving; outside-service vendors are still text, not suppliers;
@@ -594,4 +613,6 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | **Every customer company gets its own database** (owner decision). A central control database holds logins, memberships, which database each company uses, and billing. Built as a platform piece before selling (Phase 3); until then the shared database stays, and new work follows "Building for one database per customer". Hosting cost and layout (how many customer databases per server) to be checked with the owner before buying. |
 | 2026-12-11 | Part revisions (owner: "go with your recommendations"): a new revision is a **Draft** (editable, unusable) until "Make active"; the old one then becomes **Inactive** (read-only). Assemblies using an inactive component revision get a warning with a one-click switch, never an automatic switch. Old-revision stock is a warning, not a block. |
 | 2026-12-11 | QuickBooks Online: each customer connects its own QuickBooks company through one WorkingMan Intuit app; tokens live in the customer's database; built with invoicing in Phase 4. |
+| 2026-12-11 | Work centers and estimating (owner: "go with your recommendations on all four"): groups removed; alternates are a per-machine, one-direction list with a by-hand/automatic setting. Billing rate names are company-wide, priced per work center; a quote picks one, a line may override. Pricing method per quote: Billing rate or Cost + markup; worksheet rows each with their own %; markup % (on cost) for Cost + markup, profit % (of price) on material/outside for Billing rate. Estimating labor cost = a standard labor cost per hour per work center, burden as its own row. Order: alternates → calendar (company default, per-machine changes, finite/infinite) → billing rates → worksheet → receiving/issue screens. |
+| 2026-12-11 | Owner asked for a text message when work finishes. Claude can't send text messages from this session; it sends a Claude app notification to the owner's phone instead when a piece is finished. The phone number is not stored anywhere. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

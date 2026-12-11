@@ -5,12 +5,10 @@ import { DataTable } from "@/components/data-table";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { listWorkCenters } from "@/server/services/work-centers";
-import { listWorkCenterGroups } from "@/server/services/employees";
 import { formatMoney } from "@/lib/money";
 import { Badge, NoAccess, PageHeader } from "@/components/ui";
 import { WorkCenterForm } from "./work-center-form";
-import { createWorkCenterAction, deleteGroupAction, setWorkCenterActiveAction } from "./actions";
-import { AddGroupForm, RenameGroupForm } from "./group-forms";
+import { createWorkCenterAction, setWorkCenterActiveAction } from "./actions";
 
 export const metadata = { title: "Work centers — WorkingMan ERP" };
 
@@ -18,9 +16,8 @@ export default async function WorkCentersPage() {
   const auth = await requireAuth();
   if (!hasRole(auth, "ADMIN", "OFFICE")) return <NoAccess />;
   const isAdmin = auth.role === "ADMIN";
-  const [centers, groups] = await Promise.all([listWorkCenters(auth, { includeInactive: isAdmin }), listWorkCenterGroups(auth)]);
+  const centers = await listWorkCenters(auth, { includeInactive: isAdmin });
   const pictures = await imagesFor(auth, "WORK_CENTER", centers.map((w) => w.id));
-  const groupOptions = groups.map((g) => ({ value: g.id, label: g.name }));
 
   return (
     <div className="space-y-8">
@@ -37,7 +34,8 @@ export default async function WorkCentersPage() {
             { key: "pic", label: "", plain: true, className: "w-12" },
             { key: "name", label: "Name" },
             { key: "description", label: "Description" },
-            { key: "group", label: "Alternates group" },
+            { key: "alternates", label: "Alternates" },
+            { key: "reassign", label: "Moves to alternates" },
             { key: "rate", label: "Hourly rate", kind: "money" },
             { key: "machine", label: "Machine + overhead", kind: "money" },
             { key: "state", label: "Status" },
@@ -46,7 +44,7 @@ export default async function WorkCentersPage() {
           rows={centers.map((w) => ({
             id: w.id,
             testId: "work-center-row",
-            values: { pic: null, name: w.name, description: w.description ?? null, group: w.groupName ?? null, rate: w.hourlyRate, machine: w.machineRate ?? null, state: w.active ? "Active" : "Inactive", actions: null },
+            values: { pic: null, name: w.name, description: w.description ?? null, alternates: w.alternates.filter((a) => a.active).map((a) => a.name).join(", ") || null, reassign: w.reassignMode === "AUTOMATIC" ? "Automatically" : "By hand", rate: w.hourlyRate, machine: w.machineRate ?? null, state: w.active ? "Active" : "Inactive", actions: null },
             cells: {
               pic: pictures.get(w.id) ? <RecordPicture image={pictures.get(w.id)!} alt={`${w.name} photo`} size="xs" /> : null,
               name: (
@@ -71,36 +69,9 @@ export default async function WorkCentersPage() {
       {isAdmin && (
         <section className="max-w-md space-y-3">
           <h2 className="text-lg font-semibold">Add a work center</h2>
-          <WorkCenterForm action={createWorkCenterAction} groups={groupOptions} submitLabel="Add work center" />
+          <WorkCenterForm action={createWorkCenterAction} others={centers.filter((w) => w.active)} submitLabel="Add work center" />
         </section>
       )}
-      <section className="max-w-3xl space-y-3" data-testid="wc-groups">
-        <h2 className="text-lg font-semibold">Alternates groups</h2>
-        <p className="text-sm text-slate-600">
-          Group machines that can do the same work (e.g. &ldquo;3-axis mills&rdquo;), so a job can move to another
-          machine in its group. Put a work center in a group from its Edit page.
-        </p>
-        {groups.length === 0 ? (
-          <p className="text-sm text-slate-600">No groups yet.</p>
-        ) : (
-          <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
-            {groups.map((g) => (
-              <li key={g.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3" data-testid="wc-group">
-                <div>
-                  {isAdmin ? <RenameGroupForm id={g.id} name={g.name} /> : <span className="font-medium">{g.name}</span>}
-                  <p className="text-sm text-slate-600">{g.workCenters.length ? g.workCenters.map((w) => w.name).join(", ") : "No work centers yet"}</p>
-                </div>
-                {isAdmin && (
-                  <form action={deleteGroupAction.bind(null, g.id)}>
-                    <button className="rounded-md px-2 py-1 text-sm text-slate-700 hover:bg-slate-100">Delete group</button>
-                  </form>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {isAdmin && <AddGroupForm />}
-      </section>
     </div>
   );
 }

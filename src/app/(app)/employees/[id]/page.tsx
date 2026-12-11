@@ -35,7 +35,7 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
         action={updateEmployeeAction.bind(null, id)}
         values={{ ...e, workCenterIds: [...allowed] }}
         logins={logins}
-        workCenters={choices.map((w) => ({ id: w.id, name: w.active ? w.name : `${w.name} (inactive)`, group: w.groupName }))}
+        workCenters={choices.map((w) => ({ id: w.id, name: w.active ? w.name : `${w.name} (inactive)` }))}
         submitLabel="Save changes"
       />
     </div>
