@@ -83,7 +83,7 @@ export async function stockFinishedJob(tx: Tx, companyId: string, jobId: string)
     where: { id: jobId, companyId },
     include: { operations: { orderBy: { sequence: "asc" } }, part: true },
   });
-  if (!job?.part || job.parentJobId || job.part.type !== "MANUFACTURED" || job.operations.length === 0) return;
+  if (!job?.part || job.parentJobId || job.operations.length === 0) return;
   // Already in stock from an earlier finish (net of any undo): nothing more to do.
   const already = await tx.stockMove.aggregate({ where: { companyId, producedJobId: jobId }, _sum: { quantity: true } });
   if (D(already._sum.quantity ?? 0).gt(0)) return;

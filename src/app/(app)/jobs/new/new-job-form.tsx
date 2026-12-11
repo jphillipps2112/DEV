@@ -6,7 +6,7 @@ import { AssemblyChoice } from "../assembly-choice";
 import { Field, FormError, SelectField, SubmitButton, TextAreaField } from "@/components/form";
 import { createJobAction, suggestStockAction } from "../actions";
 
-export type JobPartOption = { id: string; customerId: string | null; label: string; hasRouting: boolean; isAssembly: boolean };
+export type JobPartOption = { id: string; customerId: string | null; label: string; hasRouting: boolean; isAssembly: boolean; made: boolean };
 type Purpose = "order" | "stock";
 type Mode = "part" | "freeform" | "new";
 
@@ -31,11 +31,13 @@ export function NewJobForm({
   const [hint, setHint] = useState("");
   const err = (k: string) => state?.fields?.[k];
   const forStock = purpose === "stock";
-  // A customer's own parts first, then the shop's parts (no customer). For stock: every part.
+  // A customer's own parts first, then the shop's parts (no customer). For stock: every part, including purchased
+  // parts that have a routing (sometimes made in house).
+  const forOrders = parts.filter((p) => p.made);
   const choices = forStock
     ? parts
     : customerId
-      ? [...parts.filter((p) => p.customerId === customerId), ...parts.filter((p) => p.customerId === null)]
+      ? [...forOrders.filter((p) => p.customerId === customerId), ...forOrders.filter((p) => p.customerId === null)]
       : [];
   const suggest = async () => {
     const r = await suggestStockAction(partId, quantity);
@@ -100,7 +102,7 @@ export function NewJobForm({
             error={err("partId")}
             options={[
               { value: "", label: forStock || customerId ? (choices.length ? "Choose a part…" : "No parts for this customer yet") : "Choose a customer first" },
-              ...choices.map((p) => ({ value: p.id, label: p.customerId ? p.label : `${p.label} (shop part)` })),
+              ...choices.map((p) => ({ value: p.id, label: !p.made ? `${p.label} (usually bought)` : p.customerId ? p.label : `${p.label} (shop part)` })),
             ]}
           />
           {chosen && (

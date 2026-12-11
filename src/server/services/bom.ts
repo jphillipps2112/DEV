@@ -37,9 +37,7 @@ async function getManufacturedPart(ctx: Ctx, partId: string) {
   requireRole(ctx, ...CAN_USE);
   const part = await tenantDb(ctx.companyId).part.findFirst({ where: { id: partId } });
   if (!part) throw new UserFacingError("Part not found.");
-  if (part.type !== "MANUFACTURED") {
-    throw new UserFacingError("Only manufactured parts have a routing and bill of materials.");
-  }
+  // Any part may have a routing and BOM: a purchased part is sometimes made too (its type is how it's usually got).
   return part;
 }
 

@@ -60,8 +60,8 @@ export function PartForm({
         <div className="flex flex-wrap gap-4 text-sm">
           {(
             [
-              ["MANUFACTURED", "Manufactured", "made in your shop"],
-              ["PURCHASED", "Purchased", "bought in: bar stock, sheet, hardware"],
+              ["MANUFACTURED", "Manufactured", "usually made in your shop; can also be bought"],
+              ["PURCHASED", "Purchased", "usually bought in: bar stock, sheet, hardware; can also be made"],
             ] as const
           ).map(([v, label, hint]) => (
             <label key={v} className="flex items-center gap-2">

@@ -392,11 +392,6 @@ export async function updatePart(ctx: Ctx, id: string, input: PartInput) {
       throw new UserFacingError("This part number has other revisions, so its number and customer can't be changed here.");
     }
   }
-  if (before.type === "MANUFACTURED" && data.type === "PURCHASED") {
-    const db = tenantDb(ctx.companyId);
-    const [ops, lines] = await Promise.all([db.partOperation.count({ where: { partId: id } }), db.bomLine.count({ where: { parentPartId: id } })]);
-    if (ops || lines) throw new UserFacingError("Remove its routing steps and components before making it a purchased part.");
-  }
   await assertCustomer(ctx, data.customerId);
   await assertProductClass(ctx, data.productClassId, before.productClassId);
   await assertUnique(ctx, data, id);

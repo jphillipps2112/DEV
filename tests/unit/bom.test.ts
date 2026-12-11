@@ -123,7 +123,8 @@ describe("bill of materials", () => {
     await addBomLine(a, C.id, { componentPartId: D.id, quantityPer: "1" });
     await expect(addBomLine(a, D.id, { componentPartId: A.id, quantityPer: "1" })).rejects.toThrow(/loop/); // A → C → D → A
     await expect(addBomLine(a, A.id, { componentPartId: B.id, quantityPer: "3" })).rejects.toThrow(/already/);
-    await expect(addBomLine(a, bar.id, { componentPartId: B.id, quantityPer: "1" })).rejects.toThrow(/manufactured/);
+    // A purchased part may have a BOM (it can be made too), but B already contains the bar: a loop
+    await expect(addBomLine(a, bar.id, { componentPartId: B.id, quantityPer: "1" })).rejects.toThrow(/contain itself/);
     await expect(addBomLine(a, A.id, { componentPartId: D.id, quantityPer: "0" })).rejects.toThrow();
     await expect(addBomLine(a, A.id, { componentPartId: D.id, quantityPer: "-1" })).rejects.toThrow();
     await setPartActive(a, D.id, false);
@@ -157,9 +158,10 @@ describe("bill of materials", () => {
     expect((await getPartStructure(a, A.id)).bomLines).toHaveLength(2);
   });
 
-  it("won't turn a part with components into a purchased part", async () => {
+  it("a part with components can become purchased (usually bought) and keeps its BOM", async () => {
     const { a, A } = await assembly();
-    await expect(updatePart(a, A.id, { type: "PURCHASED", partNumber: "PART-A", description: "Assembly" })).rejects.toThrow(/purchased/);
+    await updatePart(a, A.id, { type: "PURCHASED", partNumber: "PART-A", description: "Assembly" });
+    expect((await getPartStructure(a, A.id)).bomLines.length).toBeGreaterThan(0);
   });
 });
 
@@ -202,10 +204,11 @@ describe("standard routing", () => {
     await expect(updatePartOperation(a, mill.id, { setupHours: "2" })).rejects.toThrow(UserFacingError);
   });
 
-  it("purchased parts have no routing", async () => {
+  it("purchased parts can have a routing too (sometimes made in house)", async () => {
     const a = await makeCompany();
     const p = await createPart(a, { type: "PURCHASED", partNumber: "B", description: "Bought" });
-    await expect(addPartOperation(a, p.id, { kind: "OUTSIDE", description: "Cut", setupHours: "", runMinutesPerPiece: "" })).rejects.toThrow(/manufactured/);
+    await addPartOperation(a, p.id, { kind: "OUTSIDE", description: "Cut", setupHours: "", runMinutesPerPiece: "" });
+    expect((await getPartStructure(a, p.id)).operations).toHaveLength(1);
   });
 
   it("a new revision copies the routing and bill of materials", async () => {

@@ -25,11 +25,14 @@ export default async function NewJobPage({
   if (!hasRole(auth, "ADMIN", "OFFICE")) return <NoAccess />;
   const { customer, part, q = "", for: forWhat } = await searchParams;
   const forStock = forWhat === "stock";
-  const [customers, parts, waiting] = await Promise.all([
+  const [customers, madeParts, boughtParts, waiting] = await Promise.all([
     listCustomers(auth),
     listParts(auth, { type: "MANUFACTURED", usableOnly: true }),
+    listParts(auth, { type: "PURCHASED", usableOnly: true }),
     linesToRelease(auth, { q }),
   ]);
+  // Purchased parts with a routing can be made too, for stock only.
+  const parts = [...madeParts, ...boughtParts.filter((p) => p._count.operations > 0)];
   const assemblies = await assemblyPartIds(auth, [...parts.map((p) => p.id), ...waiting.flatMap((w) => (w.line.partId ? [w.line.partId] : []))]);
   return (
     <div className="space-y-6">
@@ -124,6 +127,7 @@ export default async function NewJobPage({
             customerId: p.customerId,
             label: `${partLabel(p)} — ${p.description}`,
             hasRouting: p._count.operations > 0,
+            made: p.type === "MANUFACTURED",
             isAssembly: assemblies.has(p.id),
           }))}
           initial={{ customerId: customer, partId: part, forStock }}

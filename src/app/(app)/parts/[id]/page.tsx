@@ -96,7 +96,7 @@ export default async function PartPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ quote?: string; job?: string }>;
+  searchParams: Promise<{ quote?: string; job?: string; make?: string }>;
 }) {
   const auth = await requireAuth();
   if (!hasRole(auth, "ADMIN", "OFFICE")) return <NoAccess />;
@@ -118,12 +118,12 @@ export default async function PartPage({
   const productClasses = (await listProductClasses(auth, { includeInactive: true })).filter(
     (c) => c.active || c.id === part.productClassId,
   );
-  const { quote: quoteId, job: jobCustomerId } = await searchParams;
+  const { quote: quoteId, job: jobCustomerId, make } = await searchParams;
   const picture = await imageFor(auth, "PART", id);
   // A "manufactured" part with no routing or BOM that goes into other parts is usually bought in
   // (bar stock, hardware) and left on the default type.
-  const shape = part.type === "MANUFACTURED" ? await getPartStructure(auth, id) : null;
-  const looksBought = shape !== null && shape.operations.length === 0 && shape.bomLines.length === 0 && shape.usedIn.length > 0;
+  const shape = await getPartStructure(auth, id);
+  const looksBought = part.type === "MANUFACTURED" && shape.operations.length === 0 && shape.bomLines.length === 0 && shape.usedIn.length > 0;
 
   return (
     <div className="space-y-6">
@@ -164,7 +164,7 @@ export default async function PartPage({
             </>
           )}
         </p>
-        <PartCreateButtons part={part} />
+        <PartCreateButtons part={part} hasRouting={shape.operations.length > 0} />
         {looksBought && (
           <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="looks-bought">
             This part is set as <strong>Manufactured</strong> but has no routing or bill of materials of its own. If it is bought in
@@ -273,7 +273,7 @@ export default async function PartPage({
         </div>
         <div className="max-w-2xl"><RevisionForm action={createRevisionAction.bind(null, id)} /></div>
       </section>
-      <PartStructure auth={auth} part={part} />
+      <PartStructure auth={auth} part={part} makeOpen={make === "1"} />
       <PartStock auth={auth} part={part} />
     </div>
   );
