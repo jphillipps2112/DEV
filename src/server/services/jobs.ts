@@ -60,7 +60,7 @@ const jobInclude = {
       partNumber: true,
       revision: true,
       description: true,
-      material: true,
+      productClass: { select: { id: true, name: true } },
     },
   },
   quote: { select: { id: true, number: true } },

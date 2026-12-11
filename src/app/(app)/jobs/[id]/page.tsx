@@ -156,7 +156,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
             </div>
           </HeaderField>
           </div>
-          <HeaderField label="Material">{job.part.material ?? "—"}</HeaderField>
+          <HeaderField label="Product class">{job.part.productClass ?? "—"}</HeaderField>
           {canManage && (
             <HeaderField label="Price">
               <span className="font-semibold">{job.customer ? <>{formatMoney(job.unitPrice!)} each · {formatMoney(job.total!)}</> : "For stock"}</span>

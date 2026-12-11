@@ -10,7 +10,7 @@ export type PartValues = {
   partNumber?: string;
   revision?: string;
   description?: string;
-  material?: string | null;
+  productClassId?: string | null;
   notes?: string | null;
   stockUnit?: string;
   buyUnit?: string | null;
@@ -27,12 +27,15 @@ const unitOptions = UNITS.map((u) => ({ value: u.code, label: u.label }));
 export function PartForm({
   action,
   customers,
+  productClasses,
   values = {},
   submitLabel,
   hidden = {},
 }: {
   action: (prev: FormState, fd: FormData) => Promise<FormState>;
   customers: { id: string; name: string }[];
+  /** The company's product classes in use (plus the part's own, even if it was switched off). */
+  productClasses: { id: string; name: string }[];
   values?: PartValues;
   submitLabel: string;
   /** Extra fields passed through, e.g. the quote to return to. */
@@ -88,13 +91,19 @@ export function PartForm({
         <Field label="Revision" name="revision" placeholder="e.g. A" defaultValue={values.revision ?? ""} error={err("revision")} />
       </div>
       <Field label="Description" name="description" required defaultValue={values.description ?? ""} error={err("description")} />
-      <Field
-        label="Material"
-        name="material"
-        placeholder={purchased ? "e.g. 6061-T6 Aluminum, 1.0 in round bar" : "e.g. 6061-T6 Aluminum"}
-        defaultValue={values.material ?? ""}
-        error={err("material")}
-      />
+      <div>
+        <SelectField
+          label="Product class"
+          name="productClassId"
+          defaultValue={values.productClassId ?? ""}
+          error={err("productClassId")}
+          options={[{ value: "", label: "No class" }, ...productClasses.map((c) => ({ value: c.id, label: c.name }))]}
+        />
+        <p className="mt-1 text-xs text-steel">
+          Groups parts for filters and reports. The list is kept under{" "}
+          <a href="/settings/product-classes" className="underline">Setup → Product classes</a>.
+        </p>
+      </div>
 
       <fieldset className="space-y-4 rounded-md border border-slate-200 p-4">
         <legend className="px-1 text-sm font-medium">Units and quantities</legend>

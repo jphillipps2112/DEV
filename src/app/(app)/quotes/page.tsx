@@ -59,12 +59,13 @@ export default async function QuotesPage({
             { key: "status", label: "Status" },
             { key: "created", label: "Created", kind: "date" },
             { key: "parts", label: "Parts", kind: "number" },
+            { key: "class", label: "Product class" },
             { key: "value", label: "Value", kind: "money", total: true },
           ]}
           rows={rows.map((r) => ({
             id: r.id,
             testId: "quote-row",
-            values: { quote: quoteNumberLabel(r.number), customer: r.customer.name, status: r.status, created: r.createdAt.toISOString().slice(0, 10), parts: r.lineCount, value: r.value },
+            values: { quote: quoteNumberLabel(r.number), customer: r.customer.name, status: r.status, created: r.createdAt.toISOString().slice(0, 10), parts: r.lineCount, class: r.productClasses || null, value: r.value },
             labels: { status: QUOTE_STATUS_LABELS[r.status] },
             cells: {
               quote: <Link href={`/quotes/${r.id}`} className="font-medium text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">{quoteNumberLabel(r.number)}</Link>,

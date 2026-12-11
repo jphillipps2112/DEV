@@ -55,6 +55,7 @@ function menuFor(role: "ADMIN" | "OFFICE" | "SHOP_FLOOR"): MenuGroup[] {
       { href: "/settings/calendar", label: "Shop calendar", hint: "Hours per day, holidays" },
       { href: "/settings/billing-rates", label: "Billing rates", hint: "Standard, Rush, Best customer…" },
       { href: "/settings/charges", label: "Miscellaneous charges", hint: "Tooling, handling fees…" },
+      { href: "/settings/product-classes", label: "Product classes", hint: "Groups of parts" },
     );
   }
   if (role === "ADMIN") {

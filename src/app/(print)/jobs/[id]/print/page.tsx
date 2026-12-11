@@ -44,7 +44,7 @@ export default async function TravelerPage({ params }: { params: Promise<{ id: s
       <dl className="grid grid-cols-2 gap-x-6 gap-y-1">
         <dt className="font-semibold">Part</dt><dd>{partLabel(job.part)}</dd>
         <dt className="font-semibold">Description</dt><dd>{job.part.description}</dd>
-        <dt className="font-semibold">Material</dt><dd>{job.part.material ?? "—"}</dd>
+        <dt className="font-semibold">Product class</dt><dd>{job.part.productClass ?? "—"}</dd>
         <dt className="font-semibold">Customer</dt><dd>{job.customer?.name ?? "For stock"}</dd>
         <dt className="font-semibold">Customer PO</dt><dd>{job.customerPo ?? "—"}</dd>
         {job.parentJob && (<><dt className="font-semibold">Sub-job of</dt><dd>{job.parentJob.label}</dd></>)}

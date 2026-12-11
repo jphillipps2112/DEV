@@ -93,6 +93,7 @@ model Company {
   billingRates         BillingRate[]
   workCenterRates      WorkCenterRate[]
   miscCharges          MiscCharge[]
+  productClasses       ProductClass[]
   quoteLineCharges     QuoteLineCharge[]
   orderLineCharges     SalesOrderLineCharge[]
 }
@@ -326,6 +327,24 @@ model BillingRate {
 
 /// A miscellaneous charge the company offers on quote and order lines (e.g. One-time tooling, Handling fee):
 /// a flat amount per line, whatever the quantity. The name and usual amount are copied onto each line.
+/// A company's product classes (Setup → Product classes), e.g. "Hydraulic fittings", "Brackets", "Bar stock".
+/// Each part may pick one; lists, quotes and jobs filter and group by it. Classes are switched off, not deleted.
+model ProductClass {
+  id          String   @id @default(cuid())
+  companyId   String
+  name        String
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  parts   Part[]
+
+  @@unique([companyId, name])
+  @@unique([companyId, id])
+}
+
 model MiscCharge {
   id            String   @id @default(cuid())
   companyId     String
@@ -580,16 +599,17 @@ enum IssueMethod {
 }
 
 model Part {
-  id          String   @id @default(cuid())
-  companyId   String
-  type        PartType @default(MANUFACTURED)
-  customerId  String? // the customer's own part number; none for purchased or shop-standard parts
-  partNumber  String
-  revision    String   @default("") // blank = no revision
-  description String
-  material    String?
-  notes       String?
-  active      Boolean  @default(true)
+  id             String   @id @default(cuid())
+  companyId      String
+  type           PartType @default(MANUFACTURED)
+  customerId     String? // the customer's own part number; none for purchased or shop-standard parts
+  partNumber     String
+  revision       String   @default("") // blank = no revision
+  description    String
+  material       String? // NO LONGER SHOWN (replaced by productClassId); old text kept
+  notes          String?
+  active         Boolean  @default(true)
+  productClassId String?
 
   // Revision life cycle (one ACTIVE revision per customer + part number, kept by the app)
   revisionStatus  RevisionStatus @default(ACTIVE)
@@ -615,6 +635,7 @@ model Part {
 
   company        Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
   customer       Customer?       @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
+  productClass   ProductClass?   @relation(fields: [companyId, productClassId], references: [companyId, id], onDelete: NoAction)
   quoteMaterials QuoteMaterial[]
   quoteLines     QuoteLine[]
   jobs           Job[]
@@ -631,6 +652,7 @@ model Part {
 
   @@unique([companyId, customerId, partNumber, revision])
   @@unique([companyId, id])
+  @@index([companyId, productClassId])
   @@index([companyId, partNumber])
 }
 

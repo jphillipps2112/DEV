@@ -22,7 +22,6 @@ test("add a part from the customer page, edit it, and start a new revision", asy
   await form.getByLabel("Part number").fill("VB-1001");
   await form.getByLabel("Revision").fill("A");
   await form.getByLabel("Description").fill("Valve body");
-  await form.getByLabel("Material").fill("6061-T6 Aluminum");
   await form.getByRole("button", { name: "Create part" }).click();
   await expect(page.getByRole("heading", { name: "VB-1001 Rev A" })).toBeVisible();
 
