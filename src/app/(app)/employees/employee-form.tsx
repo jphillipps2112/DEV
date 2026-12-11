@@ -20,7 +20,7 @@ export function EmployeeForm({
   action: (prev: FormState, fd: FormData) => Promise<FormState>;
   values?: EmployeeFormValues;
   logins: Option[];
-  workCenters: { id: string; name: string; group: string | null }[];
+  workCenters: { id: string; name: string }[];
   submitLabel: string;
 }) {
   const [state, formAction, pending] = useActionState(action, undefined);
@@ -59,7 +59,7 @@ export function EmployeeForm({
                 name="workCenterIds"
                 value={w.id}
                 defaultChecked={chosen.has(w.id)}
-                label={w.group ? `${w.name} (${w.group})` : w.name}
+                label={w.name}
               />
             ))}
           </div>

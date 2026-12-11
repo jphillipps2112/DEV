@@ -776,14 +776,14 @@ export async function addJobOperation(
 }
 
 /**
- * Moves a step to an alternate work center: one in the same group (e.g. Lathe 1 → Lathe 2 in
- * "Turning"). Any other machine is refused. The step's planned rate becomes the new machine's rate.
- * Finished steps stay where they were done.
+ * Moves a step to an alternate work center: one listed as an alternate for the step's machine (e.g.
+ * Lathe 2 for Lathe 1). Any other machine is refused. The step's planned rate becomes the new machine's
+ * rate. Finished steps stay where they were done.
  */
 export async function moveJobOperation(ctx: Ctx, operationId: string, workCenterId: string) {
   requireRole(ctx, ...CAN_MANAGE);
   const t = tenantDb(ctx.companyId);
-  const op = await t.jobOperation.findFirst({ where: { id: operationId }, include: { workCenter: { include: { group: true } } } });
+  const op = await t.jobOperation.findFirst({ where: { id: operationId }, include: { workCenter: true } });
   if (!op) throw new UserFacingError("Step not found.");
   await getOpenJob(ctx, op.jobId);
   if (op.kind !== "WORK_CENTER" || !op.workCenter) throw new UserFacingError("Only in-house steps can move to another work center.");
@@ -793,10 +793,11 @@ export async function moveJobOperation(ctx: Ctx, operationId: string, workCenter
   if (target.id === op.workCenter.id) throw new UserFacingError(`This step is already on ${target.name}.`);
   if (!target.active) throw new UserFacingError(`${target.name} is inactive.`);
   const from = op.workCenter;
-  if (!from.groupId)
-    throw new UserFacingError(`${from.name} has no alternates. Put it in a group with its alternates on the Work centers page first.`);
-  if (target.groupId !== from.groupId)
-    throw new UserFacingError(`${target.name} is not an alternate for ${from.name}. This step can only move to another machine in ${from.group!.name}.`);
+  const listed = await t.workCenterAlternate.findMany({ where: { workCenterId: from.id }, select: { alternateId: true } });
+  if (listed.length === 0)
+    throw new UserFacingError(`${from.name} has no alternates. List its alternates on its work center page first.`);
+  if (!listed.some((a) => a.alternateId === target.id))
+    throw new UserFacingError(`${target.name} is not an alternate for ${from.name}.`);
   await t.jobOperation.update({ where: { id: operationId }, data: { workCenterId: target.id, hourlyRate: target.hourlyRate } });
   return { from: from.name, to: target.name };
 }

@@ -1,18 +1,15 @@
 import { expect, test } from "@playwright/test";
 import { formWith, signUpCompany } from "./helpers";
 
-test("a turning step moves from Lathe 1 to Lathe 2; machines outside the group aren't offered", async ({ browser }) => {
+test("a turning step moves from Lathe 1 to Lathe 2; only its listed alternates are offered", async ({ browser }) => {
   const { page } = await signUpCompany(browser);
   await page.goto("/work-centers");
-  const g = formWith(page, "Add group");
-  await g.getByLabel("New group").fill("Turning");
-  await g.getByRole("button", { name: "Add group" }).click();
-  await expect(page.getByTestId("wc-group")).toHaveCount(1);
-  for (const [name, rate, group] of [["Lathe 1", "80", "Turning"], ["Lathe 2", "90", "Turning"], ["Vertical Mill", "95", ""]]) {
+  // Lathe 2 can take Lathe 1's work; the mill has no alternates.
+  for (const [name, rate, alternate] of [["Lathe 2", "90", ""], ["Lathe 1", "80", "Lathe 2"], ["Vertical Mill", "95", ""]]) {
     const f = formWith(page, "Add work center");
     await f.getByLabel("Work center name").fill(name);
     await f.getByLabel("Hourly rate ($)").fill(rate);
-    if (group) await f.getByLabel("Alternates group").selectOption({ label: group });
+    if (alternate) await f.getByTestId("wc-alternates").getByLabel(alternate, { exact: true }).check();
     await f.getByRole("button", { name: "Add work center" }).click();
     await expect(page.getByTestId("work-center-row").filter({ hasText: name })).toHaveCount(1);
   }
@@ -41,12 +38,13 @@ test("a turning step moves from Lathe 1 to Lathe 2; machines outside the group a
   }
   const rows = page.getByTestId("job-step-row");
 
-  // Lathe 1 offers only Lathe 2; the mill (no group) offers nothing
+  // Lathe 1 offers only Lathe 2; the mill (no alternates) offers nothing
   const move = rows.nth(0).getByTestId("move-step");
   await expect(move.getByLabel("Move to alternate").locator("option:not([disabled])")).toHaveText(["Lathe 2"]);
   await expect(rows.nth(1).getByTestId("move-step")).toHaveCount(0);
   await move.getByLabel("Move to alternate").selectOption({ label: "Lathe 2" });
   await move.getByRole("button", { name: "Move" }).click();
   await expect(rows.nth(0)).toContainText("Lathe 2");
-  await expect(rows.nth(0).getByTestId("move-step").getByLabel("Move to alternate").locator("option:not([disabled])")).toHaveText(["Lathe 1"]);
+  // One direction: Lathe 1 isn't listed on Lathe 2, so nothing is offered back.
+  await expect(rows.nth(0).getByTestId("move-step")).toHaveCount(0);
 });

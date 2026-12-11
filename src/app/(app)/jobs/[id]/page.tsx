@@ -50,12 +50,9 @@ export default async function JobPage({ params, searchParams }: { params: Promis
     shipmentsForJob(auth, job.id),
     changeable ? listParts(auth, { usableOnly: true }) : [],
   ]);
-  // Alternates for each work center: the other active machines in its group.
+  // Alternates for each work center: the active machines listed as able to take its work.
   const alternatesOf = new Map(
-    workCenters.map((w) => [
-      w.id,
-      workCenters.filter((x) => x.id !== w.id && w.groupId !== null && x.groupId === w.groupId).map((x) => ({ value: x.id, label: x.name })),
-    ]),
+    workCenters.map((w) => [w.id, w.alternates.filter((a) => a.active).map((a) => ({ value: a.id, label: a.name }))]),
   );
   const partPicture = job.part.id ? await imageFor(auth, "PART", job.part.id) : null;
   const supply = canManage ? await materialSupply(auth, job.id) : new Map<string, { toBuy: string; onOrder: string; pos: { id: string; label: string }[] }>();
