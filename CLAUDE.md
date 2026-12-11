@@ -538,6 +538,17 @@ Online customers, invoices and items later.
   on assemblies the stock quantity is on the main job. Tables: `Job.stockQuantity`, `Job.customerId` now optional, stock
   move kind `PRODUCED` with `StockMove.producedJobId` (no data conversion). Logic in `services/job-finish.ts`.
   268 logic + 51 browser tests.
+- **Record screens: header + line grid — first screen, purchase orders** (branch `record-grid-layout`, on the test site;
+  owner request). A record's page now has a **header card** on top (number, status, buttons, then the record's own
+  fields in a grid: supplier, ordered, due date, total, notes) and below it a **grid of line items** typed straight
+  into: change a cell and press Enter or Tab (or click away) to save it, Esc puts the old value back; each row shows
+  "Saving…", "Saved." or the error. The **last row adds a line** (Enter or "Add line"; it clears for the next one).
+  Extra things about a line (receipts, receiving, buying for a job) open under the row ("Details" / "Receive";
+  open by default while receiving). Header fields save the same way (no Save button). Purchase order lines can now
+  also change their own due date and, for typed-in lines, the description. Shared pieces in
+  `src/components/line-grid.tsx` (`AutoSaveForm`, `HeaderField`, `LineGrid`, `EditableRow`, `CellInput`,
+  `CellSelect`, `CellTextArea`, `AddRow`, `AddInput`, `AddSelect`), to be used for the other record pages next:
+  sales orders, quotes, jobs, parts (routing + BOM), shipments. 268 logic + 51 browser tests.
 - **Work center and estimating plan (owner 2026-12-11, "go with your recommendations on all four")**, in this order,
   each to the test site when done: (1) alternates per machine (done, above); (2) **availability calendar** (done, above): a company
   calendar (hours per weekday + holidays/shutdowns), each work center uses it unless its own weekly hours or specific
@@ -557,7 +568,8 @@ Online customers, invoices and items later.
   the rest (including any over-run) go into stock at the job's actual cost per piece (Standard-cost companies: the
   standard, with the variance recorded); fewer made = less to stock; undoing the step reverses it while the stock is
   unused; part records only; on assemblies the stock quantity is on the main job; (3) pricing worksheet; (4) RFQs;
-  (5) Receiving / Issue Material screens.
+  (5) Receiving / Issue Material screens. **Owner 2026-12-11: the record screen redesign (header + editable line grid) goes
+  first, before the worksheet**, starting with purchase orders, then sales orders, quotes, jobs, parts, shipments.
 - **RFQs to suppliers (owner request 2026-12-11, "eventually"; after the worksheet)**: an RFQ area under Purchasing, also
   reachable while estimating when choosing material (e.g. bar stock) or an outside service (e.g. heat treat); choose how
   many suppliers to ask; a print/send RFQ button; a printable RFQ form.
@@ -690,4 +702,5 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | Build to order and to stock on one job (owner: "go with your recommendations"): see "Next pieces" above. Order of work: charges → build to stock → worksheet → RFQs → receiving/issue screens. |
 | 2026-12-11 | Billing rates: a rate's price can be pushed to every work center at once (owner request), then changed per machine. |
 | 2026-12-11 | Build to stock: over-run pieces go into stock automatically; finished pieces are valued at the job's actual cost per good piece. |
+| 2026-12-11 | Record screens (owner request): header information on top, then a grid of line items edited in place, with an add-line row where adding lines makes sense. Done before the pricing worksheet so new screens use it from the start; purchase orders first, for the owner to try. Cells save when you leave them (no Save button). |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

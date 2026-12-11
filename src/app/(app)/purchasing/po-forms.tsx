@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { ActionButton } from "@/components/action-button";
-import { Field, FormError, FormSuccess, SelectField, SubmitButton, TextAreaField } from "@/components/form";
+import { AddInput, AddRow, AddSelect } from "@/components/line-grid";
+import { Field, FormError, SelectField, SubmitButton } from "@/components/form";
 import {
   addAllocationAction, addPoLineAction, createPurchaseOrderAction, receivePoLineAction, removeAllocationAction, removePoLineAction,
-  setPoStatusAction, updatePoLineAction, updatePurchaseOrderAction,
+  setPoStatusAction,
 } from "./actions";
 
 const link = "text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal";
@@ -41,78 +42,61 @@ export function PoStatusButtons({ id, status }: { id: string; status: string }) 
   );
 }
 
-export function PoDetailsForm({ id, dueDate, notes }: { id: string; dueDate: string; notes: string }) {
-  const [state, action, pending] = useActionState(updatePurchaseOrderAction.bind(null, id), undefined);
+export type PoPartOption = { id: string; label: string; unit: string; price: string | null };
+
+const TYPED = "__typed";
+
+/** The "add a line" row at the bottom of the PO grid (drafts). */
+export function PoAddRow({ id, parts, jobs }: { id: string; parts: PoPartOption[]; jobs: { value: string; label: string }[] }) {
   return (
-    <form action={action} className="space-y-3">
-      <FormError message={state?.fields ? undefined : state?.error} />
-      <FormSuccess message={state?.ok} />
-      <div className="max-w-xs"><Field label="Due date" name="dueDate" type="date" defaultValue={dueDate} error={state?.fields?.dueDate} /></div>
-      <TextAreaField label="Notes (printed on the PO)" name="notes" defaultValue={notes} error={state?.fields?.notes} />
-      <div className="w-32"><SubmitButton pending={pending}>Save</SubmitButton></div>
-    </form>
+    <AddRow
+      action={addPoLineAction.bind(null, id)}
+      testId="add-po-line"
+      note="Pick a part (it goes into stock) or “Something else” and type it in. A job is optional; blank “for the job” = the whole line, the rest goes to stock."
+      cells={() => <PoAddCells parts={parts} jobs={jobs} />}
+    />
   );
 }
 
-export type PoPartOption = { id: string; label: string; unit: string; price: string | null };
-
-export function AddPoLineForm({ id, parts, jobs }: { id: string; parts: PoPartOption[]; jobs: { value: string; label: string }[] }) {
-  const [state, action, pending] = useActionState(addPoLineAction.bind(null, id), undefined);
-  const [source, setSource] = useState<"PART" | "TYPED">(parts.length ? "PART" : "TYPED");
-  const [partId, setPartId] = useState("");
-  const chosen = parts.find((p) => p.id === partId);
-  const err = (k: string) => state?.fields?.[k];
+// Its own component so the add row starts fresh after each line is added.
+function PoAddCells({ parts, jobs }: { parts: PoPartOption[]; jobs: { value: string; label: string }[] }) {
+  const [pick, setPick] = useState(parts.length ? "" : TYPED);
+  const chosen = parts.find((p) => p.id === pick);
+  const typed = pick === TYPED;
   return (
-    <form action={action} key={state?.ok ?? JSON.stringify(state)} className="space-y-3 rounded-lg border border-dashed border-slate-300 p-4">
-      <fieldset className="flex gap-4 text-sm">
-        <legend className="mb-1 font-medium">Add a line</legend>
-        <label className="flex items-center gap-2"><input type="radio" name="source" value="PART" checked={source === "PART"} onChange={() => setSource("PART")} /> A part (goes into stock)</label>
-        <label className="flex items-center gap-2"><input type="radio" name="source" value="TYPED" checked={source === "TYPED"} onChange={() => setSource("TYPED")} /> Something else</label>
-      </fieldset>
-      {state?.error && !state.fields && <FormError message={state.error} />}
-      {source === "PART" ? (
-        <div className="grid items-end gap-3 sm:grid-cols-[3fr_1fr_1fr]">
-          <SelectField label="Part" name="partId" value={partId} onChange={(e) => setPartId(e.target.value)} error={err("partId")}
-            options={[{ value: "", label: "Choose…" }, ...parts.map((p) => ({ value: p.id, label: p.label }))]} />
-          <Field label={`Quantity${chosen ? ` (${chosen.unit})` : ""}`} name="quantity" inputMode="decimal" error={err("quantity")} />
-          <Field label={`Price${chosen ? ` per ${chosen.unit}` : ""} ($)`} name="unitPrice" inputMode="decimal" placeholder={chosen?.price ?? ""} error={err("unitPrice")} />
-        </div>
-      ) : (
-        <div className="grid items-end gap-3 sm:grid-cols-[3fr_1fr_1fr_1fr]">
-          <Field label="What" name="description" placeholder="e.g. 1/2 in end mill" error={err("description") ?? err("partId")} />
-          <Field label="Quantity" name="quantity" inputMode="decimal" error={err("quantity")} />
-          <Field label="Unit" name="unit" placeholder="ea" error={err("unit")} />
-          <Field label="Price per unit ($)" name="unitPrice" inputMode="decimal" error={err("unitPrice")} />
-        </div>
-      )}
-      <div className="grid gap-3 sm:grid-cols-3">
-        <SelectField label="For job (optional)" name="jobId" defaultValue="" error={err("jobId")} options={[{ value: "", label: "Stock / none" }, ...jobs]} />
-        <Field label="How much is for the job (blank = all; the rest goes to stock)" name="jobQuantity" inputMode="decimal" error={err("jobQuantity")} />
-        <Field label="Line due date (optional)" name="dueDate" type="date" error={err("dueDate")} />
-      </div>
-      <div className="w-36"><SubmitButton pending={pending}>Add line</SubmitButton></div>
-    </form>
+    <>
+      <td className="px-2 py-1.5 text-steel">+</td>
+      <td className="space-y-1 px-2 py-1.5">
+        <select aria-label="Item" value={pick} onChange={(e) => setPick(e.target.value)}
+          className="w-full min-w-48 rounded border border-slate-300 bg-white px-1.5 py-1">
+          <option value="">Choose a part…</option>
+          {parts.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+          <option value={TYPED}>Something else (type it in)</option>
+        </select>
+        <HiddenField name="partId" value={typed ? "" : pick} />
+        {typed && <AddInput label="What" name="description" placeholder="e.g. 1/2 in end mill" />}
+      </td>
+      <td className="px-2 py-1.5"><AddInput label="Quantity" name="quantity" inputMode="decimal" className="w-20 text-right" /></td>
+      <td className="px-2 py-1.5">
+        {typed ? <AddInput label="Unit" name="unit" placeholder="ea" className="w-16" /> : <span className="text-steel">{chosen?.unit ?? ""}</span>}
+      </td>
+      <td className="px-2 py-1.5"><AddInput label="Price ($)" name="unitPrice" inputMode="decimal" placeholder={chosen?.price ?? ""} className="w-24 text-right" /></td>
+      <td className="px-2 py-1.5" />
+      <td className="px-2 py-1.5"><AddInput label="Line due date" name="dueDate" type="date" className="w-36" /></td>
+      <td className="space-y-1 px-2 py-1.5">
+        <AddSelect label="For job" name="jobId" defaultValue="" options={[{ value: "", label: "Stock / none" }, ...jobs]} className="max-w-56" />
+        <AddInput label="How much is for the job" name="jobQuantity" inputMode="decimal" placeholder="for the job (blank = all)" className="w-40" />
+      </td>
+    </>
   );
+}
+
+function HiddenField({ name, value }: { name: string; value: string }) {
+  return <AddInput label={name} name={name} value={value} type="hidden" readOnly />;
 }
 
 export function RemovePoLineButton({ id, lineId }: { id: string; lineId: string }) {
   return <ActionButton action={removePoLineAction.bind(null, id, lineId)} tone="danger">Remove</ActionButton>;
-}
-
-export function EditPoLineForm({ id, lineId, unit, quantity, unitPrice }: { id: string; lineId: string; unit: string; quantity: string; unitPrice: string }) {
-  const [state, action, pending] = useActionState(updatePoLineAction.bind(null, id, lineId), undefined);
-  return (
-    <form action={action} className="flex flex-wrap items-end gap-2 text-sm" data-testid="edit-po-line">
-      <label className="flex flex-col">Quantity ({unit})
-        <input name="quantity" defaultValue={quantity} inputMode="decimal" className="w-24 rounded-md border border-slate-300 bg-white px-2 py-1 text-right" />
-      </label>
-      <label className="flex flex-col">Price per {unit} ($)
-        <input name="unitPrice" defaultValue={unitPrice} inputMode="decimal" className="w-24 rounded-md border border-slate-300 bg-white px-2 py-1 text-right" />
-      </label>
-      <button disabled={pending} className="rounded-md border border-slate-300 bg-white px-2 py-1 hover:bg-slate-100 disabled:opacity-60">Save line</button>
-      {(state?.error || state?.fields) && <p role="alert" className="w-full text-red-700">{state.fields?.quantity ?? state.fields?.unitPrice ?? state.error}</p>}
-    </form>
-  );
 }
 
 /** Put part of a line toward a job; the rest of the line stays for stock. */

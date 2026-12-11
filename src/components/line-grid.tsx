@@ -1,0 +1,301 @@
+"use client";
+
+/**
+ * Record pages: a header card on top, then a grid of line items you type straight into.
+ *
+ * - `AutoSaveForm` wraps header fields; `EditableRow` makes a table row editable. Inside either,
+ *   `CellInput` / `CellSelect` save when you leave a changed field (Tab, click away) or press Enter;
+ *   Esc puts the old value back. A small status shows "Saving…", "Saved" or the error.
+ * - `AddRow` is the last row of the grid: fill it in and press Enter or "Add line"; it clears and
+ *   puts the cursor back in its first box for the next line.
+ * - A table can't hold a <form> around a row, so rows use a hidden form and the inputs point at it
+ *   with the `form` attribute.
+ */
+
+import {
+  createContext, startTransition, useActionState, useContext, useEffect, useId, useRef, useState,
+  type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes,
+} from "react";
+import type { FormState } from "./form";
+
+type Action = (prev: FormState, fd: FormData) => Promise<FormState>;
+
+const FormIdContext = createContext<string | undefined>(undefined);
+
+function useSaver(action: Action) {
+  const [state, dispatch, pending] = useActionState(action, undefined);
+  const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault(); // no automatic reset: what was typed stays until the page has the new values
+    const fd = new FormData(e.currentTarget);
+    startTransition(() => dispatch(fd));
+  };
+  return { state, pending, onSubmit };
+}
+
+function SaveStatus({ state, pending, okText = "Saved" }: { state: FormState; pending: boolean; okText?: string }) {
+  if (pending) return <span className="text-xs text-steel" role="status">Saving…</span>;
+  const err = state?.fields ? Object.values(state.fields)[0] : state?.error;
+  if (err) return <span className="text-xs text-red-700" role="alert">{err}</span>;
+  if (state?.ok !== undefined) return <span className="text-xs text-green-800" role="status">{state.ok || okText}</span>;
+  return null;
+}
+
+const cellCls =
+  "w-full min-w-0 rounded border border-transparent bg-transparent px-1.5 py-1 hover:border-slate-300 focus:border-charcoal focus:bg-white focus:outline-none focus:ring-2 focus:ring-safety/60 aria-[invalid=true]:border-red-500";
+
+function saveKeys(e: React.KeyboardEvent<HTMLInputElement>) {
+  const el = e.currentTarget;
+  if (e.key === "Enter") {
+    e.preventDefault();
+    el.form?.requestSubmit();
+  } else if (e.key === "Escape") {
+    el.value = el.defaultValue;
+  }
+}
+
+/** A grid cell or header box that saves itself when changed. Needs an accessible label. */
+export function CellInput({ label, className, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
+  const form = useContext(FormIdContext);
+  return (
+    <input
+      {...props}
+      form={form}
+      aria-label={label}
+      onKeyDown={saveKeys}
+      onBlur={(e) => {
+        const el = e.currentTarget;
+        if (el.value !== el.defaultValue) el.form?.requestSubmit();
+      }}
+      className={`${cellCls} ${className ?? ""}`}
+    />
+  );
+}
+
+/** Several lines of text (notes); saves when you leave it. Enter makes a new line. */
+export function CellTextArea({ label, className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string }) {
+  const form = useContext(FormIdContext);
+  return (
+    <textarea
+      {...props}
+      form={form}
+      aria-label={label}
+      rows={props.rows ?? 2}
+      onBlur={(e) => {
+        const el = e.currentTarget;
+        if (el.value !== el.defaultValue) el.form?.requestSubmit();
+      }}
+      className={`${cellCls} border-slate-200 ${className ?? ""}`}
+    />
+  );
+}
+
+export function CellSelect({
+  label, options, className, ...props
+}: SelectHTMLAttributes<HTMLSelectElement> & { label: string; options: { value: string; label: string }[] }) {
+  const form = useContext(FormIdContext);
+  return (
+    <select
+      {...props}
+      form={form}
+      aria-label={label}
+      onChange={(e) => { props.onChange?.(e); e.currentTarget.form?.requestSubmit(); }}
+      className={`${cellCls} ${className ?? ""}`}
+    >
+      {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+    </select>
+  );
+}
+
+/** Header fields that save as you leave each one. Lay the children out yourself. */
+export function AutoSaveForm({ action, children, className, testId }: { action: Action; children: ReactNode; className?: string; testId?: string }) {
+  const { state, pending, onSubmit } = useSaver(action);
+  const id = useId();
+  return (
+    <FormIdContext.Provider value={id}>
+      <form id={id} onSubmit={onSubmit} className={className} data-testid={testId}>
+        {children}
+        <div className="min-h-4"><SaveStatus state={state} pending={pending} /></div>
+      </form>
+    </FormIdContext.Provider>
+  );
+}
+
+/** Labeled box for a header card. */
+export function HeaderField({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
+  return (
+    <div className={wide ? "sm:col-span-2 lg:col-span-4" : undefined}>
+      <div className="text-xs font-medium uppercase tracking-wide text-steel">{label}</div>
+      <div className="text-base">{children}</div>
+    </div>
+  );
+}
+
+export type GridColumn = { label: string; right?: boolean; className?: string };
+
+/** The grid. Children are `<tbody>`s: one per line (so a line can have a detail row), then `AddRow`. */
+export function LineGrid({ columns, children, testId }: { columns: GridColumn[]; children: ReactNode; testId?: string }) {
+  return (
+    <div className="overflow-x-auto rounded-lg border border-charcoal/20 bg-white shadow-sm" data-testid={testId}>
+      <table className="w-full text-left text-sm">
+        <thead>
+          <tr className="border-b-[3px] border-safety bg-charcoal text-offwhite">
+            {columns.map((c) => (
+              <th key={c.label} scope="col" className={`whitespace-nowrap px-2 py-2 font-semibold ${c.right ? "text-right" : ""} ${c.className ?? ""}`}>{c.label}</th>
+            ))}
+          </tr>
+        </thead>
+        {children}
+      </table>
+    </div>
+  );
+}
+
+/**
+ * One line of the grid. `cells` are the row's data <td>s (use CellInput/CellSelect in them when
+ * `action` is given: it saves the row's inputs). A last cell is added with the save status, the
+ * detail toggle and `actions` (e.g. Remove). `detail` opens under the row (receipts, receiving…).
+ */
+export function EditableRow({
+  action, cells, detail, detailOpen = false, detailLabel = "Details", colSpan, testId, actions,
+}: {
+  action?: Action;
+  cells: ReactNode;
+  detail?: ReactNode;
+  detailOpen?: boolean;
+  detailLabel?: string;
+  /** Number of columns in the grid, for the detail row. */
+  colSpan: number;
+  testId?: string;
+  actions?: ReactNode;
+}) {
+  const [open, setOpen] = useState(detailOpen);
+  const [seenOpen, setSeenOpen] = useState(detailOpen);
+  if (seenOpen !== detailOpen) { setSeenOpen(detailOpen); setOpen(detailOpen); }
+  const id = useId();
+  const tools = (
+    <div className="flex items-center justify-end gap-1">
+      {detail && (
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
+          className="rounded px-2 py-1 text-xs text-charcoal underline decoration-steel/50 underline-offset-2 hover:bg-slate-100">
+          {open ? `Hide ${detailLabel.toLowerCase()}` : detailLabel}
+        </button>
+      )}
+      {actions}
+    </div>
+  );
+  return (
+    <tbody data-testid={testId} className="border-b border-slate-200 last:border-b-0">
+      <tr className="align-top hover:bg-offwhite/60">
+        <FormIdContext.Provider value={action ? id : undefined}>
+          {cells}
+          <td className="whitespace-nowrap px-2 py-1.5 text-right">
+            {action ? <RowSaver id={id} action={action} /> : null}
+            {tools}
+          </td>
+        </FormIdContext.Provider>
+      </tr>
+      {detail && open && (
+        <tr className="bg-offwhite/50">
+          <td colSpan={colSpan} className="px-4 py-3">{detail}</td>
+        </tr>
+      )}
+    </tbody>
+  );
+}
+
+function RowSaver({ id, action }: { id: string; action: Action }) {
+  const { state, pending, onSubmit } = useSaver(action);
+  return (
+    <>
+      <form id={id} onSubmit={onSubmit} className="hidden" />
+      <div className="text-right"><SaveStatus state={state} pending={pending} /></div>
+    </>
+  );
+}
+
+/**
+ * The "add a line" row at the bottom of the grid. `cells` holds the inputs (CellInput/CellSelect or
+ * plain inputs with `form={formId}`); a render function gets the form id for plain inputs.
+ */
+export function AddRow({
+  action, cells, button = "Add line", testId = "add-line-row", note,
+}: {
+  action: Action;
+  cells: (formId: string) => ReactNode;
+  button?: string;
+  testId?: string;
+  note?: ReactNode;
+}) {
+  const [state, dispatch, pending] = useActionState(action, undefined);
+  const id = useId();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [round, setRound] = useState(0);
+  const [seen, setSeen] = useState(state);
+  if (state !== seen) {
+    setSeen(state);
+    if (state && state.ok !== undefined && !state.error && !state.fields) setRound(round + 1);
+  }
+  // After a line is added, start the next one in the first box.
+  const bodyRef = useRef<HTMLTableSectionElement>(null);
+  useEffect(() => {
+    if (round > 0) bodyRef.current?.querySelector<HTMLElement>("input:not([type=hidden]), select")?.focus();
+  }, [round]);
+  const err = state?.fields ? Object.values(state.fields)[0] : state?.error;
+  return (
+    <FormIdContext.Provider value={id}>
+      <tbody ref={bodyRef} data-testid={testId} className="border-t-2 border-dashed border-slate-300 bg-safety/5" key={round}>
+        <tr className="align-top">
+          {cells(id)}
+          <td className="px-2 py-1.5 text-right">
+            <form
+              id={id}
+              ref={formRef}
+              onSubmit={(e) => {
+                e.preventDefault();
+                const fd = new FormData(e.currentTarget);
+                startTransition(() => dispatch(fd));
+              }}
+            />
+            <button type="submit" form={id} disabled={pending}
+              className="whitespace-nowrap rounded-md bg-safety px-3 py-1.5 text-sm font-medium text-charcoal hover:bg-safety-dark disabled:opacity-60">
+              {pending ? "Adding…" : button}
+            </button>
+          </td>
+        </tr>
+        {(err || note) && (
+          <tr>
+            <td colSpan={99} className="px-3 pb-2 text-xs">
+              {err ? <span role="alert" className="text-red-700">{err}</span> : <span className="text-steel">{note}</span>}
+            </td>
+          </tr>
+        )}
+      </tbody>
+    </FormIdContext.Provider>
+  );
+}
+
+/** A plain input for the add row (no save-on-leave; Enter adds the line). */
+export function AddInput({ label, className, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
+  const form = useContext(FormIdContext);
+  return (
+    <input
+      {...props}
+      form={form}
+      aria-label={label}
+      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}
+      className={`w-full min-w-0 rounded border border-slate-300 bg-white px-1.5 py-1 focus:border-charcoal focus:outline-none focus:ring-2 focus:ring-safety/60 ${className ?? ""}`}
+    />
+  );
+}
+
+export function AddSelect({
+  label, options, className, ...props
+}: SelectHTMLAttributes<HTMLSelectElement> & { label: string; options: { value: string; label: string }[] }) {
+  const form = useContext(FormIdContext);
+  return (
+    <select {...props} form={form} aria-label={label}
+      className={`w-full min-w-0 rounded border border-slate-300 bg-white px-1.5 py-1 focus:border-charcoal focus:outline-none focus:ring-2 focus:ring-safety/60 ${className ?? ""}`}>
+      {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+    </select>
+  );
+}
