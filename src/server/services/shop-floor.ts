@@ -9,7 +9,7 @@ import { tenantDb } from "../db/tenant";
 import { requireRole } from "../auth/permissions";
 import type { AuthContext } from "../auth/sessions";
 import { UserFacingError } from "./errors";
-import { isLate, syncJobStatus } from "./jobs";
+import { isLate, jobNumberLabel, syncJobStatus } from "./jobs";
 
 type Ctx = Pick<AuthContext, "companyId" | "userId" | "userName" | "role"> & { timeZone?: string };
 
@@ -193,6 +193,7 @@ export async function shopFloorQueue(ctx: Ctx, filter: QueueFilter) {
         runMinutesPerPiece: op.runMinutesPerPiece.toString(),
         status: op.status,
         quantityDone: op.quantityDone,
+        forPart: op.forPart,
         startedAt: op.startedAt,
         /** Suggested count when finishing: what came off the previous step, else the order quantity. */
         suggestedQuantity: suggestedQuantity(job.operations, op.id, job.quantity),
@@ -206,6 +207,7 @@ export async function shopFloorQueue(ctx: Ctx, filter: QueueFilter) {
         job: {
           id: job.id,
           number: job.number,
+          label: jobNumberLabel(job.number, job.subNumber),
           quantity: job.quantity,
           dueDate: job.dueDate,
           late: isLate(job, ctx.timeZone),

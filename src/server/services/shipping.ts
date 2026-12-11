@@ -49,7 +49,7 @@ export async function shippingCandidates(ctx: Ctx, customerId: string) {
   const customer = await db.customer.findFirst({ where: { id: customerId } });
   if (!customer) throw new UserFacingError("Customer not found.");
   const jobs = await db.job.findMany({
-    where: { customerId, status: { in: SHIPPABLE } },
+    where: { customerId, status: { in: SHIPPABLE }, parentJobId: null },
     include: {
       part: { select: { partNumber: true, revision: true, description: true } },
     },
@@ -155,6 +155,8 @@ export async function createShipment(
     const job = jobs.find((j) => j.id === id);
     if (!job || job.customerId !== data.customerId)
       throw new UserFacingError("Every job must belong to this customer.");
+    if (job.parentJobId)
+      throw new UserFacingError("Sub-jobs aren't shipped; ship the main job.");
     if (!SHIPPABLE.includes(job.status)) {
       throw new UserFacingError(
         `J-${job.number} is ${job.status === "SHIPPED" ? "already shipped" : "cancelled"}.`,

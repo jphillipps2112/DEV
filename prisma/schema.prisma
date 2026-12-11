@@ -53,6 +53,7 @@ model Company {
   shipmentLines ShipmentLine[]
   partOps       PartOperation[]
   bomLines      BomLine[]
+  jobMaterials  JobMaterial[]
 }
 
 /// A person who can sign in. A user reaches company data only through a Membership.
@@ -227,13 +228,14 @@ model Part {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  company    Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  customer   Customer?       @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
-  quoteLines QuoteLine[]
-  jobs       Job[]
-  operations PartOperation[] // standard routing (manufactured parts)
-  bomLines   BomLine[]       @relation("BomParent") // what it is made from
-  usedIn     BomLine[]       @relation("BomComponent") // assemblies it goes into
+  company      Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer     Customer?       @relation(fields: [companyId, customerId], references: [companyId, id], onDelete: NoAction)
+  quoteLines   QuoteLine[]
+  jobs         Job[]
+  operations   PartOperation[] // standard routing (manufactured parts)
+  bomLines     BomLine[]       @relation("BomParent") // what it is made from
+  usedIn       BomLine[]       @relation("BomComponent") // assemblies it goes into
+  jobMaterials JobMaterial[]
 
   @@unique([companyId, customerId, partNumber, revision])
   @@unique([companyId, id])
@@ -426,6 +428,8 @@ model Job {
   customerPo          String?
   notes               String?
   status              JobStatus @default(OPEN)
+  parentJobId         String? // set on a sub-job: the assembly job it makes a component for
+  subNumber           Int       @default(0) // 0 = a main job (J-1001); 1, 2, ... = its sub-jobs (J-1001-01, J-1001-02)
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
@@ -435,8 +439,11 @@ model Job {
   quote         Quote?         @relation(fields: [companyId, quoteId], references: [companyId, id], onDelete: NoAction)
   operations    JobOperation[]
   shipmentLines ShipmentLine[]
+  materials     JobMaterial[]
+  parentJob     Job?           @relation("SubJobs", fields: [companyId, parentJobId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  subJobs       Job[]          @relation("SubJobs")
 
-  @@unique([companyId, number])
+  @@unique([companyId, number, subNumber])
   @@unique([companyId, id])
   @@index([companyId, status, dueDate])
 }
@@ -454,23 +461,27 @@ enum JobOperationStatus {
 
 /// One step of a job's routing: work on a work center, or a service sent outside.
 model JobOperation {
-  id                 String             @id @default(cuid())
-  companyId          String
-  jobId              String
-  sequence           Int
-  kind               JobOperationKind
-  workCenterId       String? // set for WORK_CENTER steps
-  vendor             String? // for OUTSIDE steps
-  description        String?
-  setupHours         Decimal            @default(0) @db.Decimal(8, 2) // planned
-  runMinutesPerPiece Decimal            @default(0) @db.Decimal(10, 2) // planned
-  status             JobOperationStatus @default(PENDING)
-  quantityDone       Int                @default(0)
-  startedAt          DateTime?
-  completedAt        DateTime?
-  completedByName    String? // who marked it done (name copied, so it stays if the user is removed)
-  createdAt          DateTime           @default(now())
-  updatedAt          DateTime           @updatedAt
+  id                  String             @id @default(cuid())
+  companyId           String
+  jobId               String
+  sequence            Int
+  kind                JobOperationKind
+  workCenterId        String? // set for WORK_CENTER steps
+  vendor              String? // for OUTSIDE steps
+  description         String?
+  setupHours          Decimal            @default(0) @db.Decimal(8, 2) // planned
+  runMinutesPerPiece  Decimal            @default(0) @db.Decimal(10, 2) // planned
+  hourlyRate          Decimal?           @db.Decimal(10, 2) // work-center rate when the step was added (planned cost)
+  outsideCostPerPiece Decimal            @default(0) @db.Decimal(12, 4) // OUTSIDE: planned vendor cost per piece
+  outsideLotCharge    Decimal            @default(0) @db.Decimal(10, 2) // OUTSIDE: planned fixed charge
+  forPart             String? // one-job assemblies: the component this step makes, e.g. "PART-B Rev A"
+  status              JobOperationStatus @default(PENDING)
+  quantityDone        Int                @default(0)
+  startedAt           DateTime?
+  completedAt         DateTime?
+  completedByName     String? // who marked it done (name copied, so it stays if the user is removed)
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
 
   company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
   job        Job         @relation(fields: [companyId, jobId], references: [companyId, id], onDelete: Cascade)
@@ -478,6 +489,30 @@ model JobOperation {
 
   @@index([companyId, jobId])
   @@index([companyId, workCenterId, status])
+}
+
+/// A material a job uses: its own bill of materials, copied from the part's (so later changes to
+/// the part don't change the job) or typed in. Quantity is per piece of the job.
+model JobMaterial {
+  id          String   @id @default(cuid())
+  companyId   String
+  jobId       String
+  sequence    Int
+  partId      String? // a part record; null for a typed-in material
+  description String // copied from the part, or typed
+  quantityPer Decimal  @db.Decimal(14, 6) // per piece of the job, in `unit`
+  unit        String
+  unitCost    Decimal? @db.Decimal(12, 4) // planned cost per `unit`; null = not known
+  forPart     String? // one-job assemblies: the component it goes into, e.g. "PART-B Rev A"
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  job     Job     @relation(fields: [companyId, jobId], references: [companyId, id], onDelete: Cascade)
+  part    Part?   @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
+
+  @@index([companyId, jobId])
 }
 
 enum ShipmentStatus {

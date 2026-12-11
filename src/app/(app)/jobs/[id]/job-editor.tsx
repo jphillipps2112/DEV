@@ -70,6 +70,8 @@ export function AddStepForm({ jobId, workCenters }: { jobId: string; workCenters
         <div className="grid items-end gap-3 sm:grid-cols-2">
           <Field label="Service" name="description" placeholder="e.g. Heat treat" error={err("description")} />
           <Field label="Vendor" name="vendor" error={err("vendor")} />
+          <Field label="Cost/pc ($)" name="outsideCostPerPiece" inputMode="decimal" placeholder="0" error={err("outsideCostPerPiece")} />
+          <Field label="Lot charge ($)" name="outsideLotCharge" inputMode="decimal" placeholder="0" error={err("outsideLotCharge")} />
           <input type="hidden" name="setupHours" value="" />
           <input type="hidden" name="runMinutesPerPiece" value="" />
         </div>

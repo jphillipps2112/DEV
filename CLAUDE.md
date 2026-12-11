@@ -217,9 +217,27 @@ Online customers, invoices and items later.
   the part's routing and the line/job then points at the new part. Outside services on quotes now
   share step numbering with in-house steps so jobs keep the typed order (existing ones were set
   to come after, as before). 133 logic + 29 browser tests.
-- Not yet: job materials list (piece 4, with assembly jobs); labor roll-up of sub-assemblies on
-  quotes (copying a part only brings its own top-level routing; sub-assembly labor is added by
-  hand until piece 4).
+- **Parts piece 4 — assembly jobs, job materials, planned cost** (branch `assembly-jobs`, on the
+  test site). When a job is for an **assembly** (a part with manufactured components), New job and
+  "Create jobs" on a won quote ask: **One job for everything** (every component's steps first,
+  marked "for PART-C ×2 per piece", run time and outside cost per piece multiplied by how many go
+  into one assembly; every bought-in material at every level) or **Main job + sub-jobs** (main job
+  J-1001 keeps the assembly's own steps and lists its direct components, "Made on J-1001-01";
+  each manufactured component at any level gets a sub-job J-1001-01, J-1001-02… with its own
+  routing, materials, and quantity = per-assembly × order, rounded up; sub-jobs have no price).
+  Sub-jobs show on the jobs list and shop floor, drop off "Active" once complete, are never
+  shipped (the main job ships), are cancelled/reopened with their main job (finished ones stay
+  finished). **Job materials**: a list on every job (a part, with its unit and current cost
+  filled in, or typed in), per piece and total needed; Admin/Office add/remove; printed on the
+  traveler with an "Issued" column. **Planned cost** box on the job (Admin/Office): labor (setup +
+  run × qty at the rate copied when the step was added), outside (per piece × qty + lot charge),
+  bought-in material; per piece; warns when a rate or cost is missing; main jobs show the total
+  with sub-jobs. Saving a quick job as a part also turns its part materials into the BOM. Maths in
+  `services/job-cost.ts`, plan in `services/job-plan.ts` (hand-checked tests in
+  `tests/unit/assembly.test.ts`). 147 logic + 30 browser tests.
+- Not yet: actual cost (time clocked, material issued) — needs time tracking and inventory;
+  editing a job material in place (service exists, screen is remove + re-add); quotes still copy
+  only the part's own top-level routing (sub-assembly labor is added by hand on the quote).
 - Shipping gaps to revisit: company address/logo on the packing slip (same company
   settings page as quotes); shipping can't be done by Shop Floor users; no shipping labels
   or carrier integration; no invoice from a shipment yet (invoicing is Phase 4).
@@ -284,4 +302,6 @@ Online customers, invoices and items later.
 | 2026-12-11 | BOM quantities are per one parent, in the component's stock unit (exact, up to 6 decimals). Any active part can be a component; customer ownership is not checked between assembly and component. Material cost rolls up purchased parts only (labor roll-up comes with quoting from the routing). |
 | 2026-12-11 | Quotes and jobs can be for a part record or a freeform item; freeform items can later be saved as parts (their steps become the routing). Owner asked for creating freeform and new parts (with BOM and routing) from quotes and jobs. |
 | 2026-12-11 | Adding a part to a quote copies its routing (today's work-center rates) and BOM material cost by default; a job for a part copies its routing as steps. Later routing/BOM changes never alter existing quotes or jobs. |
+| 2026-12-11 | Assembly jobs: choice per job/quote line (default one job). Sub-jobs share the main job's number with -01, -02… in depth-first BOM order, have no price, ship only through the main job, and follow its cancel/reopen. Planned job cost uses the rate copied onto each step. |
+| 2026-12-11 | On a one-job assembly, a component's run time and outside cost per piece are multiplied by how many go into one assembly (setup and lot charges stay once). |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

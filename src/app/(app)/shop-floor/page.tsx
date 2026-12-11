@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { requireAuth } from "@/server/auth/current";
-import { jobNumberLabel } from "@/server/services/jobs";
 import { partLabel } from "@/server/services/parts";
 import { shopFloorQueue, shopFloorStations, STEP_STATUS_LABELS } from "@/server/services/shop-floor";
 import { PageHeader } from "@/components/ui";
@@ -50,7 +49,7 @@ export default async function ShopFloorPage({ searchParams }: { searchParams: Pr
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link href={`/jobs/${i.job.id}`} className="text-lg font-semibold text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">
-                      {jobNumberLabel(i.job.number)}
+                      {i.job.label}
                     </Link>
                     <span className="text-lg font-semibold">{partLabel(i.job.part)}</span>
                     {i.job.late && <LateBadge />}
@@ -62,6 +61,7 @@ export default async function ShopFloorPage({ searchParams }: { searchParams: Pr
                     <span className="font-medium">Step {i.sequence}:</span>{" "}
                     {i.kind === "OUTSIDE" ? `Outside${i.vendor ? ` — ${i.vendor}` : ""}` : i.workCenter?.name}
                     {i.description ? ` · ${i.description}` : ""}
+                    {i.forPart ? <span className="text-slate-600"> · for {i.forPart}</span> : null}
                   </p>
                   {i.kind === "WORK_CENTER" && (
                     <p className="text-sm text-slate-600">Planned: setup {i.setupHours} h · run {i.runMinutesPerPiece} min/pc</p>

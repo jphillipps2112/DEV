@@ -39,7 +39,12 @@ export async function createJobsFromQuoteAction(quoteId: string, lineIds: string
   const auth = await requireAuth();
   const lines = lineIds
     .filter((id) => fd.get(`include_${id}`) === "on")
-    .map((id) => ({ lineId: id, quantity: String(fd.get(`quantity_${id}`) ?? ""), dueDate: String(fd.get(`dueDate_${id}`) ?? "") }));
+    .map((id) => ({
+      lineId: id,
+      quantity: String(fd.get(`quantity_${id}`) ?? ""),
+      dueDate: String(fd.get(`dueDate_${id}`) ?? ""),
+      assemblyMode: (fd.get(`assemblyMode_${id}`) ?? undefined) as "ONE_JOB" | "SUB_JOBS" | undefined,
+    }));
   let created;
   try {
     created = await jobs.createJobsFromQuote(auth, quoteId, { customerPo: String(fd.get("customerPo") ?? ""), lines });
@@ -115,4 +120,16 @@ export async function addJobOperationAction(jobId: string, _p: FormState, fd: Fo
 
 export async function removeJobOperationAction(jobId: string, opId: string, _p: FormState, _fd: FormData) {
   return change(jobId, (a) => jobs.removeJobOperation(a, opId));
+}
+
+export async function addJobMaterialAction(jobId: string, _p: FormState, fd: FormData) {
+  return change(jobId, (a) => jobs.addJobMaterial(a, jobId, form(fd)), "Added.");
+}
+
+export async function updateJobMaterialAction(jobId: string, materialId: string, _p: FormState, fd: FormData) {
+  return change(jobId, (a) => jobs.updateJobMaterial(a, materialId, form(fd)), "Saved.");
+}
+
+export async function removeJobMaterialAction(jobId: string, materialId: string, _p: FormState, _fd: FormData) {
+  return change(jobId, (a) => jobs.removeJobMaterial(a, materialId));
 }

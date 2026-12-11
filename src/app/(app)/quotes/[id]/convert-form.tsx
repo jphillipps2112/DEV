@@ -3,8 +3,9 @@
 import { useActionState } from "react";
 import { Field, FormError, SubmitButton } from "@/components/form";
 import { createJobsFromQuoteAction } from "../../jobs/actions";
+import { AssemblyChoice } from "../../jobs/assembly-choice";
 
-type Line = { id: string; label: string; quantities: { quantity: number; unitPrice: string }[] };
+type Line = { id: string; label: string; isAssembly: boolean; quantities: { quantity: number; unitPrice: string }[] };
 
 export function ConvertQuoteForm({ quoteId, lines }: { quoteId: string; lines: Line[] }) {
   const [state, action, pending] = useActionState(
@@ -43,6 +44,9 @@ export function ConvertQuoteForm({ quoteId, lines }: { quoteId: string; lines: L
               </datalist>
             </div>
             <Field label={`Due date for ${l.label}`} name={`dueDate_${l.id}`} type="date" error={err(`dueDate_${l.id}`)} />
+            {l.isAssembly && (
+              <div className="sm:col-span-3"><AssemblyChoice name={`assemblyMode_${l.id}`} /></div>
+            )}
           </fieldset>
         ))}
       </div>
