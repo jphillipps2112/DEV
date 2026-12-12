@@ -75,6 +75,9 @@ and business decisions.
 - Records with history (customers, work centers, parts) are archived/deactivated, not deleted.
 - `tests/unit/schema-structure.test.ts` checks the schema's own rules (company on every table and link, an index on every
   link, no loose ids). A new table or column that breaks them fails the tests.
+- **Database rules** (CHECK rules named `<Table>_<column>_rule`, partial unique indexes such as `Part_one_active_revision`) live
+  in the `db_rules` migration, not in `schema.prisma`. A new number column that can't be negative gets its rule in its own
+  migration the same way; `tests/unit/database-rules.test.ts` shows how to test one.
 - `src/server/db/client.ts` — the unrestricted platform client. Only for account-level code
   (`services/accounts.ts`, sessions, creating users in `services/members.ts`).
 - `src/server/services/` — business logic, plain functions taking an auth context. Tested
@@ -974,9 +977,25 @@ Online customers, invoices and items later.
   `tests/unit/schema-structure.test.ts` checks the schema itself on every run: every table but `Company` and `User` carries the
   company; every link between company records includes the company; every linked-to table can be found by company + id; every
   link has an index; no …Id column is a loose id, except three on a short, explained list (`RecordImage.recordId`, which points
-  at several kinds of record; `RfqLine.quoteMaterialId` / `quoteOutsideId`, whose quote rows can be removed). Still kept:
-  `Part.material` (old free text, hidden since product class; it may hold the only record of a part's material, so it stays
-  until the owner decides). 357 logic + 71 browser tests.
+  at several kinds of record; `RfqLine.quoteMaterialId` / `quoteOutsideId`, whose quote rows can be removed). 357 logic +
+  71 browser tests.
+- **Database rules** (branch `db-rules`, owner: "copy material into notes, then add the database rules"). **Part material**: the
+  old hidden Material text now starts the part's notes ("Material: 4140 steel", then any notes it had) and the column is gone.
+  **The database itself now refuses bad data**, whatever writes it (a bug today, the API or an AI agent later): **126 value
+  rules**: no negative quantities, prices, costs, rates, hours or markups; conversions (stock units per buy unit) and quantities
+  per piece above zero; calendar hours 0–24; setup % 0–100; record numbers above zero; customer, supplier, work center and
+  employee names and part numbers not blank. **"Only one" rules**: one default location per customer, one primary contact per
+  customer and per supplier, one Standard billing rate per company, one active revision per part number, and part number +
+  revision unique ignoring upper/lower case, including shop parts (until now the app alone kept these). Before adding them, the
+  migration fixes any doubles (keeps the oldest default/primary/Standard, the newest active revision). A value rule that older
+  rows break doesn't stop the release: it applies to new and changed rows at once and is reported, so those rows can be fixed
+  (checked: none on the development data; tested on a scratch database with planted bad rows, run twice). Rules are named
+  `<Table>_<column>_rule`; Prisma doesn't manage them (they live in the migration `db_rules`), and `prisma migrate diff` leaves
+  them alone. New test `tests/unit/database-rules.test.ts` writes bad data straight to the database and expects it refused,
+  and checks every rule was checked against existing rows. Also (owner): the part screen's Create quote / sales order / stock
+  job / purchase order buttons, the supplier's Create RFQ and Receive material, and the customer's New sales order and New job
+  are now **yellow** like the main buttons (Archive/Restore stay white). Owner: keep reorder point and standard make quantity on
+  every part (made shop parts are kept in stock; bought parts can be made). 361 logic + 71 browser tests.
 - Not yet: overtime is not decided automatically (entries use the first pay class, Regular; Admin/Office correct
   it); no clock-in/out for the whole shift (time is per job step); Shop Floor can't receive POs; POs can't be
   voided after receiving; outside-service vendors are still text, not suppliers;
@@ -1127,5 +1146,6 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-12 | RFQs from estimating: a quote's material or outside service is asked on an RFQ (new or draft, suppliers ticked, quantity suggested for the largest quantity break); the chosen price is brought onto the quote only when someone clicks "Use"; estimating lines are never turned into POs, and such RFQs are closed by hand. |
 | 2026-12-12 | Update part master from a won quote: one draft revision per quote line, sent once; routing replaced in step order; top-level part materials only (typed-in and sub-assembly materials stay on the quote, listed as such); unit costs aren't sent back. The active revision changes only through "Make active". |
 | 2026-12-12 | Database clean-up (owner: strength first, for the headless ERP): retired columns are removed once nothing uses them and their data is carried over; every link between records is a real database link with an index; the rules are checked by a test on the schema. |
+| 2026-12-12 | Database rules (owner): the database refuses negative or impossible values and doubles of one-of-a-kind flags itself; old rows that break a value rule don't stop a release (reported, enforced on new writes). Part Material text moved into notes. Reorder point and standard make quantity stay on every part. Create/New buttons on record screens are yellow. |
 | 2026-12-11 | Shop floor scanning: the station signs the person out after each start or stop (shared PC). Steps added on the floor (step 0) don't count toward planned piece-count rules or the Short flag. Scrap reasons are switched off, never deleted; the name is copied onto each time entry. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |
