@@ -22,6 +22,8 @@ import { assemblyPartIds } from "@/server/services/job-plan";
 import { jobNumberLabel, jobsForQuote } from "@/server/services/jobs";
 import { salesOrdersForQuote } from "@/server/services/sales-orders";
 import { draftRfqs, rfqsForQuote } from "@/server/services/rfqs";
+import { partMasterStatus } from "@/server/services/quote-part-master";
+import { PartMasterNote } from "./part-master-note";
 import { listSuppliers } from "@/server/services/suppliers";
 
 export const metadata = { title: "Quote — WorkingMan ERP" };
@@ -60,6 +62,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
     editable ? draftRfqs(auth) : [],
   ]);
   const rfqs = Object.fromEntries(rowRfqs);
+  const partMaster = await partMasterStatus(auth, quote.id);
   const ask = editable ? { suppliers: suppliers.filter((s) => s.active).map((s) => ({ id: s.id, name: s.name })), drafts } : null;
   const quoteRateName = quote.billingRate?.name ?? standard?.name ?? "Standard";
   // Rates that can be picked: those in use, plus any this quote already has.
@@ -252,7 +255,12 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
               quoteRateName={quoteRateName}
               chargeOptions={chargeOptions}
               productClasses={productClasses.map((c) => ({ id: c.id, name: c.name }))}
-              note={<NewerRevisionNote newer={line.part.id ? newer.get(line.part.id) : undefined} />}
+              note={
+                <>
+                  <NewerRevisionNote newer={line.part.id ? newer.get(line.part.id) : undefined} />
+                  <PartMasterNote quoteId={quote.id} lineId={line.id} quoteLabel={quoteNumberLabel(quote.number)} status={partMaster[line.id]} />
+                </>
+              }
               rfqs={rfqs}
               ask={ask}
             />

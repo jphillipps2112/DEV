@@ -8,6 +8,7 @@ import { ForbiddenError } from "@/server/auth/permissions";
 import * as quotes from "@/server/services/quotes";
 import * as quoteMaterials from "@/server/services/quote-materials";
 import { saveQuoteLineAsPart } from "@/server/services/save-as-part";
+import { updatePartFromQuote } from "@/server/services/quote-part-master";
 import { UserFacingError } from "@/server/services/errors";
 import { fieldErrors } from "@/server/services/validation";
 import type { FormState } from "@/components/form";
@@ -223,4 +224,17 @@ export async function addQuickQuoteAction(quoteId: string, _p: FormState, fd: Fo
 /** PART SEARCH: add the picked part (copying its routing and materials unless unticked). */
 export async function addSearchedPartAction(quoteId: string, partId: string, extra: { copy: boolean }): Promise<FormState> {
   return change(quoteId, (a) => quotes.addLine(a, quoteId, partId, { copyStructure: extra.copy !== false }), "Added.");
+}
+
+/** Won quotes: makes a draft revision of the line's part from the quote's routing and materials, then opens it. */
+export async function updatePartFromQuoteAction(quoteId: string, lineId: string, _p: FormState, fd: FormData): Promise<FormState> {
+  const note = String(fd.get("note") ?? "").trim();
+  if (note.length > 500) return { fields: { note: "Keep it under 500 characters." } };
+  let made: { id: string } | undefined;
+  const result = await change(quoteId, async (a) => {
+    made = await updatePartFromQuote(a, lineId, { revision: String(fd.get("revision") ?? ""), note });
+  });
+  if (!made) return result;
+  revalidatePath("/parts");
+  redirect(`/parts/${made.id}`);
 }

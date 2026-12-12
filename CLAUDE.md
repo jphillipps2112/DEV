@@ -634,8 +634,8 @@ Online customers, invoices and items later.
   listed. Now every part at the bottom of the bill of materials is listed (purchased parts, and made parts with no BOM of
   their own, costed at their average cost when they have one; sub-assemblies are opened up). The add-material picker
   offers any part. The part page warns when a "Manufactured" part with no routing or BOM is used in other parts ("change
-  the part type to Purchased"). 286 logic tests. Still to come in piece 3: product class,
-  "differs from part master", "Update part master from this quote" (product class is done, below).
+  the part type to Purchased"). 286 logic tests. Product class, "differs from part master" and "Update part master from
+  this quote" came later (below); **the quote plan is finished**.
 - **Record screens made consistent** (branch `record-screens-consistency`, owner request: "contacts … same header
   formatting … consistency throughout all record screens"). Every record screen now has the same **header card** (shared
   `RecordHeaderCard` in `src/components/record-card.tsx`: name, picture, buttons, then the record's fields) and the same
@@ -881,6 +881,19 @@ Online customers, invoices and items later.
   `services/rfqs.ts` (`quoteRowForRfq`, `askSuppliersFromQuote`, `rfqsForQuote`, `usePriceOnQuote`); screen
   `quotes/[id]/ask-prices.tsx`. Also fixed: a quote's unit cost, cost per piece and vendor boxes now show a value changed
   from elsewhere without reloading the page. 350 logic + 70 browser tests.
+- **Differs from part master + Update part master from this quote** (branch `quote-to-part-master`, the last item of the
+  quote plan). Each quote line made from a part compares its own copy with the part as it is now and shows **"Differs from
+  part master (N changes)"** (click to see them): routing step by step in order ("Step 20 (Mill): setup 1 → 1.5 h", "Step 30
+  added: Mill: Drill", "Step 40 removed: …", outside vendor, cost per piece, lot charge) and, for lines with a materials list,
+  top-level materials ("BAR — Bar: 6 → 6.5 in per piece", "Added: …", "Removed: …"; unit cost isn't compared). Changes that
+  **stay on the quote only** are listed apart: typed-in materials (not parts) and materials inside sub-assemblies (change that
+  sub-assembly itself). On a **won** quote the list has **Update part master from this quote**: new revision (the next free
+  one suggested: B after A, 3 after 2, A after none) and "What changed" ("From quote Q-1001"); it makes a **draft revision**
+  (a copy of the active one, then the quote's routing replaces its routing, the quote's top-level parts set its BOM
+  quantities, are added, or removed when the quote dropped them; sub-assemblies stay; materials linked to a step keep the
+  step with the same number) and opens it for review and "Make active". The line then shows "Sent to the part master as
+  VB-1 Rev B (draft)" and can't be sent again. Column `QuoteLine.sentToPartId` (no data conversion). Logic in
+  `services/quote-part-master.ts`; screen `quotes/[id]/part-master-note.tsx`. 352 logic + 71 browser tests.
 - **Jobs reserve stock and make requirements** (branch `job-reserve`, piece A of the purchasing plan; owner: "Reserve it").
   When a job is made (any way: New job, Create jobs, sales order release, stock job, sub-jobs) and when a material or an
   outside-service step is added to an open job, the job **checks stock**: each bought-in material still needed is
@@ -1094,5 +1107,6 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | Issuing at the scan station only takes material that is on the job's materials list; the office adds anything else first. |
 | 2026-12-12 | RFQs: one RFQ goes to several suppliers; each line is ordered from the lowest price unless the buyer picks another; "Create purchase orders" makes one draft PO per supplier carrying the jobs' portions. Printed (save as PDF) rather than emailed until an email service is chosen. |
 | 2026-12-12 | RFQs from estimating: a quote's material or outside service is asked on an RFQ (new or draft, suppliers ticked, quantity suggested for the largest quantity break); the chosen price is brought onto the quote only when someone clicks "Use"; estimating lines are never turned into POs, and such RFQs are closed by hand. |
+| 2026-12-12 | Update part master from a won quote: one draft revision per quote line, sent once; routing replaced in step order; top-level part materials only (typed-in and sub-assembly materials stay on the quote, listed as such); unit costs aren't sent back. The active revision changes only through "Make active". |
 | 2026-12-11 | Shop floor scanning: the station signs the person out after each start or stop (shared PC). Steps added on the floor (step 0) don't count toward planned piece-count rules or the Short flag. Scrap reasons are switched off, never deleted; the name is copied onto each time entry. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |
