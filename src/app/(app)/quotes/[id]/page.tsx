@@ -21,7 +21,7 @@ import { ConvertQuoteForm } from "./convert-form";
 import { assemblyPartIds } from "@/server/services/job-plan";
 import { jobNumberLabel, jobsForQuote } from "@/server/services/jobs";
 import { salesOrdersForQuote } from "@/server/services/sales-orders";
-import { draftRfqs, rfqsForQuote } from "@/server/services/rfqs";
+import { draftRequests, rfqsForQuote } from "@/server/services/rfqs";
 import { partMasterStatus } from "@/server/services/quote-part-master";
 import { PartMasterNote } from "./part-master-note";
 import { listSuppliers } from "@/server/services/suppliers";
@@ -59,7 +59,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
   const [rowRfqs, suppliers, drafts] = await Promise.all([
     rfqsForQuote(auth, quote.id),
     editable ? listSuppliers(auth) : [],
-    editable ? draftRfqs(auth) : [],
+    editable ? draftRequests(auth) : [],
   ]);
   const rfqs = Object.fromEntries(rowRfqs);
   const partMaster = await partMasterStatus(auth, quote.id);

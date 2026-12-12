@@ -11,12 +11,12 @@ export default async function NewRfqPage({ searchParams }: { searchParams: Promi
   const auth = await requireAuth();
   if (!hasRole(auth, "ADMIN", "OFFICE")) return <NoAccess />;
   const { supplier } = await searchParams;
-  const suppliers = await listSuppliers(auth);
+  const suppliers = (await listSuppliers(auth)).filter((s) => s.active);
   return (
     <div className="max-w-xl space-y-5">
       <Link href="/rfqs" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2">← RFQs</Link>
       <PageHeader title="New request for quote" />
-      <p className="text-sm text-steel">Start with the first supplier to ask (more can be added on the RFQ), then add what you want prices for.</p>
+      <p className="text-sm text-steel">An RFQ goes to one supplier. Add what you want prices for; then “Ask another supplier” on the RFQ makes a linked RFQ with the same lines for each other supplier, so their prices can be compared side by side.</p>
       <NewRfqForm suppliers={suppliers.map((s) => ({ value: s.id, label: s.name }))} defaultSupplier={supplier} />
     </div>
   );

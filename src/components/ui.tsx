@@ -29,7 +29,7 @@ export function NoAccess() {
   return <p className="text-slate-700">You don&apos;t have access to this page. Ask an Admin if you need it.</p>;
 }
 
-export function Badge({ children, tone = "slate" }: { children: ReactNode; tone?: "slate" | "amber" }) {
-  const cls = tone === "amber" ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-700";
+export function Badge({ children, tone = "slate" }: { children: ReactNode; tone?: "slate" | "amber" | "green" }) {
+  const cls = tone === "amber" ? "bg-amber-100 text-amber-900" : tone === "green" ? "bg-green-100 text-green-900" : "bg-slate-100 text-slate-700";
   return <span className={`rounded px-2 py-0.5 text-xs font-medium ${cls}`}>{children}</span>;
 }

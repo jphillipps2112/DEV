@@ -96,10 +96,9 @@ model Company {
   quoteLineCharges     QuoteLineCharge[]
   orderLineCharges     SalesOrderLineCharge[]
   rfqs                 Rfq[]
-  rfqSuppliers         RfqSupplier[]
+  rfqRequests          RfqRequest[]
   rfqLines             RfqLine[]
   rfqLineRequirements  RfqLineRequirement[]
-  rfqQuotes            RfqQuote[]
 }
 
 /// A person who can sign in. A user reaches company data only through a Membership.
@@ -1281,7 +1280,7 @@ model Supplier {
   receivers      Receiver[]
   contacts       SupplierContact[]
 
-  rfqSuppliers RfqSupplier[]
+  rfqs Rfq[]
 
   @@unique([companyId, name])
   @@unique([companyId, id])
@@ -1576,89 +1575,94 @@ model TimeEntry {
 enum RfqStatus {
   DRAFT
   SENT
+  /// Chosen: its lines became a purchase order (or its prices went onto the quote).
+  ACCEPTED
+  /// Another supplier's RFQ in the same request was accepted.
+  NOT_CHOSEN
   CLOSED
   CANCELLED
 }
 
-/// A request for quote (RFQ-1001) sent to one or more suppliers; their prices are typed in as they reply, and the
-/// chosen supplier's prices become draft purchase orders.
+/// One request for prices sent to several suppliers: an RFQ per supplier (same lines), compared side by side.
+model RfqRequest {
+  id        String   @id @default(cuid())
+  companyId String
+  createdAt DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  rfqs    Rfq[]
+
+  @@unique([companyId, id])
+}
+
+/// A request for quote (RFQ-1001) to one supplier. Its lines carry the supplier's price and lead time as they reply;
+/// accepting it makes a draft purchase order and marks the other RFQs in its request Not chosen.
 model Rfq {
   id            String    @id @default(cuid())
   companyId     String
   number        Int
+  requestId     String
+  /// Required by the app; only RFQs from before one-supplier-per-RFQ may have none (drafts and cancelled).
+  supplierId    String?
   status        RfqStatus @default(DRAFT)
   respondBy     DateTime? @db.Date
   notes         String? // printed on the RFQ
   createdByName String?
   sentAt        DateTime?
+  /// When it was accepted or marked Not chosen, and by whom.
+  decidedAt     DateTime?
+  decidedByName String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  company   Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  suppliers RfqSupplier[]
-  lines     RfqLine[]
+  company  Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  request  RfqRequest @relation(fields: [companyId, requestId], references: [companyId, id], onDelete: NoAction)
+  supplier Supplier?  @relation(fields: [companyId, supplierId], references: [companyId, id], onDelete: NoAction)
+  lines    RfqLine[]
 
   @@unique([companyId, number])
   @@unique([companyId, id])
-}
-
-/// A supplier asked on an RFQ.
-model RfqSupplier {
-  id         String   @id @default(cuid())
-  companyId  String
-  rfqId      String
-  supplierId String
-  createdAt  DateTime @default(now())
-
-  company  Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  rfq      Rfq        @relation(fields: [companyId, rfqId], references: [companyId, id], onDelete: Cascade)
-  supplier Supplier   @relation(fields: [companyId, supplierId], references: [companyId, id], onDelete: NoAction)
-  quotes   RfqQuote[]
-  awarded  RfqLine[]
-
-  @@unique([companyId, rfqId, supplierId])
-  @@unique([companyId, id])
+  @@index([companyId, requestId])
   @@index([companyId, supplierId])
 }
 
-/// What is asked for: a part (in its buy unit) or something typed in.
+/// What is asked for (a part in its buy unit, or something typed in), and the supplier's reply.
 model RfqLine {
-  id                String   @id @default(cuid())
-  companyId         String
-  rfqId             String
-  sequence          Int
-  partId            String?
-  description       String
-  quantity          Decimal  @db.Decimal(14, 4) // in `unit`
-  unit              String
-  stockFactor       Decimal  @default(1) @db.Decimal(14, 6) // stock units in one `unit`
-  note              String?
-  /// The supplier chosen for this line; null = the lowest price.
-  awardedSupplierId String?
+  id              String   @id @default(cuid())
+  companyId       String
+  rfqId           String
+  sequence        Int
+  partId          String?
+  description     String
+  quantity        Decimal  @db.Decimal(14, 4) // in `unit`
+  unit            String
+  stockFactor     Decimal  @default(1) @db.Decimal(14, 6) // stock units in one `unit`
+  note            String? // for the supplier, printed
+  /// The supplier's reply: price per `unit` (blank = no quote), lead time in days, their note.
+  unitPrice       Decimal? @db.Decimal(12, 4)
+  leadDays        Int?
+  replyNote       String?
   /// The PO line it became.
-  poLineId          String?
+  poLineId        String?
   /// Asked while estimating: the quote, and the quote line's material or outside service it prices (plain ids: the
   /// quote row may be removed or replaced, and the RFQ line then just loses the link). Such lines never become POs.
-  quoteId           String?
-  quoteMaterialId   String?
-  quoteOutsideId    String?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  quoteId         String?
+  quoteMaterialId String?
+  quoteOutsideId  String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   company      Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
   rfq          Rfq                  @relation(fields: [companyId, rfqId], references: [companyId, id], onDelete: Cascade)
   part         Part?                @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
-  awarded      RfqSupplier?         @relation(fields: [companyId, awardedSupplierId], references: [companyId, id], onDelete: NoAction)
   poLine       PurchaseOrderLine?   @relation(fields: [companyId, poLineId], references: [companyId, id], onDelete: NoAction)
   quote        Quote?               @relation(fields: [companyId, quoteId], references: [companyId, id], onDelete: NoAction)
-  quotes       RfqQuote[]
   requirements RfqLineRequirement[]
 
   @@unique([companyId, id])
   @@index([companyId, rfqId])
   @@index([companyId, quoteId])
   @@index([companyId, partId])
-  @@index([companyId, awardedSupplierId])
   @@index([companyId, poLineId])
 }
 
@@ -1676,23 +1680,4 @@ model RfqLineRequirement {
 
   @@unique([companyId, rfqLineId, requirementId])
   @@index([companyId, requirementId])
-}
-
-/// A supplier's answer for one line: price per the line's unit, lead time.
-model RfqQuote {
-  id            String   @id @default(cuid())
-  companyId     String
-  rfqLineId     String
-  rfqSupplierId String
-  unitPrice     Decimal? @db.Decimal(12, 4)
-  leadDays      Int?
-  note          String?
-  updatedAt     DateTime @updatedAt
-
-  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  line        RfqLine     @relation(fields: [companyId, rfqLineId], references: [companyId, id], onDelete: Cascade)
-  rfqSupplier RfqSupplier @relation(fields: [companyId, rfqSupplierId], references: [companyId, id], onDelete: Cascade)
-
-  @@unique([companyId, rfqLineId, rfqSupplierId])
-  @@index([companyId, rfqSupplierId])
 }

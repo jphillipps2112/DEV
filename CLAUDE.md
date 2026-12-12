@@ -868,7 +868,7 @@ Online customers, invoices and items later.
   Taking a line off that PO (or cancelling the PO) reopens the RFQ. Tables `Rfq`, `RfqSupplier`, `RfqLine`,
   `RfqLineRequirement`, `RfqQuote` (no data conversion). Logic in `services/rfqs.ts`; the requirement search window is shared
   with POs (`src/components/requirement-search.tsx`). **Piece E done: the purchasing and shop floor plan (A–E) is finished.**
-  Not yet: emailing RFQs from the app. 348 logic + 69 browser tests.
+  Not yet: emailing RFQs from the app. 348 logic + 69 browser tests. (Reworked to one supplier per RFQ, below.)
 - **RFQs from the estimating screens** (branch `rfq-estimating`, owner: "go ahead with RFQs from the estimating screens").
   On a **draft quote**, every **material** row and **outside-service** row has **Ask for prices**: a window with the item, the
   **quantity to ask for** (suggested for the quote's largest quantity: a part in its buy unit, rounded up to whole buy units
@@ -996,6 +996,37 @@ Online customers, invoices and items later.
   job / purchase order buttons, the supplier's Create RFQ and Receive material, and the customer's New sales order and New job
   are now **yellow** like the main buttons (Archive/Restore stay white). Owner: keep reorder point and standard make quantity on
   every part (made shop parts are kept in stock; bought parts can be made). 361 logic + 71 browser tests.
+- **RFQs: one supplier each, compare, accept** (branch `rfq-single-supplier`, owner 2026-12-12: "each RFQ record needs to be unique
+  to a single supplier … a screen layout … like the PO screen … enter their pricing and delivery time … a screen to analyze RFQs
+  … a button to select a RFQ … creates a PO and takes us to the PO record … marking it as won or accepted"). Each **RFQ goes to
+  one supplier**. Asking several suppliers makes an RFQ each (RFQ-1001, RFQ-1002…) linked as one **request** with the same
+  lines; **Ask another supplier** on an RFQ makes another linked RFQ (copies the lines and jobs' portions, respond-by and
+  notes; a supplier already asked in the request is refused). **RFQ screen** in the PO layout: header card (supplier with
+  contact, changeable on a draft; respond by; sent; total and how many lines are priced, longest lead time; accepted/not
+  chosen date and who; purchase order; the other RFQs of the request; notes), then the **line grid**: quantity and note for the
+  supplier on drafts, **price per unit and lead time (days)** typed on each line on drafts and sent RFQs (blank = no quote),
+  line total, who it is for, the supplier's note once sent. Buttons: **Accept this RFQ**, **Compare N suppliers**, Print RFQ
+  (one copy, to its supplier), Ask another supplier, Mark as sent / Back to draft / Close / Reopen / Cancel. **Compare screen**
+  (`/rfqs/<id>/compare`): the request's RFQs side by side (cancelled left out), one row per item (matched by the quote row it
+  prices, else part or typed item and unit), price, total and lead time per supplier with the **lowest price and shortest lead
+  time in bold**, totals per supplier (the lowest in bold among those who priced every line), "Use on Q-…" for estimating rows,
+  and **Accept this RFQ** under each open RFQ. **Accepting** makes one draft PO to that supplier for its priced lines not yet
+  on a PO, with the jobs' portions, and opens it; lines asked for a quote put their price on that quote instead (draft quotes
+  only; then the quote opens if no PO was made); the RFQ becomes **Accepted** (date and who) and the request's other draft and
+  sent RFQs **Not chosen**. Lines with no price are left off. Reopen works on Closed, Not chosen and Accepted RFQs (Accepted
+  only once nothing is on a live PO). The RFQs list shows supplier, priced lines, total, longest lead and how many suppliers
+  the request asked; each **supplier page** lists its RFQs with "Accepted N · not chosen N". **Estimating**: "Ask for prices"
+  makes an RFQ per ticked supplier (or adds the row to every draft RFQ of a request, and new suppliers get their own RFQ); the
+  quote row shows the request ("RFQ-1001, RFQ-1002 · sent · 1 of 2 priced") and its best price: the accepted RFQ's, else the
+  lowest. **Migration** (two parts: new statuses, then the split): each old RFQ with several suppliers became one RFQ per
+  supplier (the first supplier asked keeps the number, the others get the next numbers), linked as one request, each with its
+  own prices and lead times and its jobs' portions; a line already on a PO stays with the supplier that PO went to; closed RFQs
+  whose lines went onto a PO became Accepted and the others of the request Not chosen (tested on a scratch database with
+  old-style data, run twice). Tables `RfqRequest`; `Rfq.requestId`, `supplierId`, `decidedAt`, `decidedByName`;
+  `RfqLine.unitPrice`, `leadDays`, `replyNote`; statuses `ACCEPTED`, `NOT_CHOSEN`; `RfqSupplier`, `RfqQuote` and the line's
+  "order from" choice are gone. New database rules: price and lead time not negative; an RFQ past draft has a supplier. Logic in
+  `services/rfqs.ts` (`askAnotherSupplier`, `acceptRfq`, `compareRequest`); screens `rfqs/[id]/page.tsx`, `rfqs/[id]/compare`.
+  361 logic + 71 browser tests.
 - Not yet: overtime is not decided automatically (entries use the first pay class, Regular; Admin/Office correct
   it); no clock-in/out for the whole shift (time is per job step); Shop Floor can't receive POs; POs can't be
   voided after receiving; outside-service vendors are still text, not suppliers;
@@ -1142,10 +1173,11 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | Receiving: every delivery is a numbered receiver for one PO; receipts made before receivers keep none (not converted). A receiver's lines start blank ("Fill in everything still to come" fills them) so nothing is received by mistake. Receiving stays Admin + Office for now. |
 | 2026-12-11 | PO buttons: a requirement for a part already on the draft PO joins that line (its stock extra is used first), so a PO has one line per part. |
 | 2026-12-11 | Issuing at the scan station only takes material that is on the job's materials list; the office adds anything else first. |
-| 2026-12-12 | RFQs: one RFQ goes to several suppliers; each line is ordered from the lowest price unless the buyer picks another; "Create purchase orders" makes one draft PO per supplier carrying the jobs' portions. Printed (save as PDF) rather than emailed until an email service is chosen. |
+| 2026-12-12 | ~~RFQs: one RFQ goes to several suppliers; each line is ordered from the lowest price unless the buyer picks another; "Create purchase orders" makes one draft PO per supplier carrying the jobs' portions.~~ Replaced the same day: one supplier per RFQ (below). RFQs are printed (save as PDF) rather than emailed until an email service is chosen. |
 | 2026-12-12 | RFQs from estimating: a quote's material or outside service is asked on an RFQ (new or draft, suppliers ticked, quantity suggested for the largest quantity break); the chosen price is brought onto the quote only when someone clicks "Use"; estimating lines are never turned into POs, and such RFQs are closed by hand. |
 | 2026-12-12 | Update part master from a won quote: one draft revision per quote line, sent once; routing replaced in step order; top-level part materials only (typed-in and sub-assembly materials stay on the quote, listed as such); unit costs aren't sent back. The active revision changes only through "Make active". |
 | 2026-12-12 | Database clean-up (owner: strength first, for the headless ERP): retired columns are removed once nothing uses them and their data is carried over; every link between records is a real database link with an index; the rules are checked by a test on the schema. |
 | 2026-12-12 | Database rules (owner): the database refuses negative or impossible values and doubles of one-of-a-kind flags itself; old rows that break a value rule don't stop a release (reported, enforced on new writes). Part Material text moved into notes. Reorder point and standard make quantity stay on every part. Create/New buttons on record screens are yellow. |
+| 2026-12-12 | RFQs (owner): one supplier per RFQ; asking several suppliers makes linked RFQs (one request) with the same lines; prices and lead times are typed on the RFQ's lines; a compare screen shows the request side by side; "Accept this RFQ" makes the PO and opens it, marks the RFQ Accepted and the others Not chosen (win/loss per supplier). Old multi-supplier RFQs were split per supplier, prices and POs kept. Supplier replies can be typed on drafts too (prices often come back by phone). |
 | 2026-12-11 | Shop floor scanning: the station signs the person out after each start or stop (shared PC). Steps added on the floor (step 0) don't count toward planned piece-count rules or the Short flag. Scrap reasons are switched off, never deleted; the name is copied onto each time entry. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

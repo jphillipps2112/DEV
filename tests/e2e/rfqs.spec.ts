@@ -10,7 +10,7 @@ async function addSupplier(page: Page, name: string) {
   await expect(page.getByRole("heading", { name })).toBeVisible();
 }
 
-test("RFQ: ask two suppliers for a job's material, print, compare and turn it into a PO", async ({ browser }) => {
+test("RFQ: an RFQ per supplier for a job's material; prices on the lines; compare; accept one into a PO", async ({ browser }) => {
   const { page } = await signUpCompany(browser);
   await setUpShop(page);
   await page.goto("/parts/new");
@@ -39,19 +39,15 @@ test("RFQ: ask two suppliers for a job's material, print, compare and turn it in
 
   await addSupplier(page, "Valley Metals");
   await addSupplier(page, "Midwest Steel");
-  // The supplier screen's Create RFQ starts one with that supplier.
+  // The supplier screen's Create RFQ starts one for that supplier.
   await page.getByRole("link", { name: "Create RFQ" }).click();
   const nf = formWith(page, "Start RFQ");
-  await expect(nf.getByLabel("First supplier to ask")).toHaveValue(/.+/);
+  await expect(nf.getByLabel("Supplier to ask")).toHaveValue(/.+/);
   await nf.getByLabel("Respond by").fill("2099-02-01");
   await nf.getByLabel("Notes (printed on the RFQ)").fill("Certs required");
   await nf.getByRole("button", { name: "Start RFQ" }).click();
   await expect(page.getByRole("heading", { name: /RFQ-1001/ })).toBeVisible();
-
-  const add = page.getByTestId("add-rfq-supplier");
-  await add.getByLabel("Ask another supplier").selectOption({ label: "Valley Metals" });
-  await add.getByRole("button", { name: "Add supplier" }).click();
-  await expect(page.getByTestId("rfq-supplier")).toHaveCount(2);
+  await expect(page.getByLabel("Supplier", { exact: true }).locator("option:checked")).toHaveText("Midwest Steel");
 
   await page.getByRole("button", { name: /^Search job requirements/ }).click();
   const dialog = page.getByTestId("requirement-search").filter({ visible: true });
@@ -64,8 +60,8 @@ test("RFQ: ask two suppliers for a job's material, print, compare and turn it in
   await expect(lines.first()).toContainText("BAR-7");
   await expect(lines.first().getByTestId("rfq-line-jobs")).toContainText("J-1001: 60 in");
 
-  // Printable copy for one supplier.
-  const href = await page.getByTestId("rfq-supplier").filter({ hasText: "Midwest Steel" }).getByRole("link", { name: "Print RFQ" }).getAttribute("href");
+  // Printable copy for the supplier.
+  const href = await page.getByRole("link", { name: "Print RFQ" }).getAttribute("href");
   const print = await page.context().newPage();
   await print.goto(href!);
   await expect(print.getByTestId("print-rfq")).toHaveCount(1);
@@ -73,31 +69,46 @@ test("RFQ: ask two suppliers for a job's material, print, compare and turn it in
   await expect(print.getByTestId("print-rfq-row")).toContainText("60 in");
   await expect(print.getByText("Certs required")).toBeVisible();
   await print.close();
-
   await page.getByRole("button", { name: "Mark as sent" }).click();
-  await expect(page.getByTestId("rfq-replies")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /RFQ-1001/ })).toContainText("Sent");
 
-  for (const [name, price, lead] of [["Midwest Steel", "0.45", "5"], ["Valley Metals", "0.40", "10"]]) {
-    const replies = page.getByTestId("rfq-replies");
-    await replies.locator("summary", { hasText: name }).click();
-    const form = page.getByRole("form", { name: `${name}'s prices` });
-    await form.getByLabel(`${name} price, line 1`).fill(price);
-    await form.getByLabel(`${name} lead time, line 1`).fill(lead);
-    await form.getByRole("button", { name: `Save ${name}'s prices` }).click();
-    await expect(page.getByTestId("rfq-compare-row").getByTestId("rfq-quote").filter({ hasText: `$${price}` })).toHaveCount(1);
+  // Ask another supplier: RFQ-1002 for Valley Metals, same line, linked.
+  await page.getByRole("button", { name: "Ask another supplier" }).click();
+  const ask = page.getByTestId("ask-another-supplier");
+  await ask.getByLabel("Supplier to ask").selectOption({ label: "Valley Metals" });
+  await ask.getByRole("button", { name: "Make RFQ" }).click();
+  await expect(page.getByRole("heading", { name: /RFQ-1002/ })).toBeVisible();
+  await expect(page.getByLabel("Supplier", { exact: true }).locator("option:checked")).toHaveText("Valley Metals");
+  await expect(page.getByTestId("rfq-others").filter({ visible: true })).toContainText("RFQ-1001 Midwest Steel");
+  await expect(lines.first().getByTestId("rfq-line-jobs")).toContainText("J-1001: 60 in");
+
+  // Replies are typed on the lines (a draft takes them too).
+  async function price(p: string, days: string, total: string) {
+    const row = page.getByTestId("rfq-line").filter({ visible: true }).first();
+    await row.getByLabel("Price per in ($), line 10").fill(p);
+    await row.getByLabel("Price per in ($), line 10").press("Enter");
+    await expect(row.getByTestId("rfq-line-total")).toHaveText(total);
+    await row.getByLabel("Lead time (days), line 10").fill(days);
+    await row.getByLabel("Lead time (days), line 10").press("Enter");
+    await expect(page.getByTestId("rfq-header").filter({ visible: true })).toContainText(`longest lead ${days} days`);
   }
-  // Valley is lowest; pick Midwest instead (shorter lead time).
-  await expect(page.getByTestId("rfq-order-from")).toContainText("Lowest price (Valley Metals)");
-  await page.getByLabel("Order from").selectOption({ label: "Midwest Steel: $0.45" });
-  await expect(page.getByTestId("rfq-order-from")).not.toContainText("(Valley Metals)"); // saved: no longer "lowest"
+  await price("0.40", "10", "$24.00");
+  await page.getByTestId("rfq-others").filter({ visible: true }).getByRole("link", { name: "RFQ-1001" }).click();
+  await expect(page.getByRole("heading", { name: /RFQ-1001/ })).toBeVisible();
+  await price("0.45", "5", "$27.00");
 
-  await page.getByTestId("rfq-compare").getByRole("button", { name: "Create purchase orders" }).click();
-  await expect(page.getByTestId("rfq-pos")).toContainText("PO-1001 (Midwest Steel)");
-  await expect(page.getByRole("heading", { name: /RFQ-1001/ })).toContainText("Closed");
-  await expect(page.getByTestId("rfq-order-from")).toContainText("On PO-1001");
+  // Compare: Valley is cheaper, Midwest faster. Accept Midwest.
+  await page.getByRole("link", { name: "Compare 2 suppliers" }).click();
+  await expect(page.getByRole("heading", { name: "Compare suppliers" })).toBeVisible();
+  await expect(page.getByTestId("compare-column")).toHaveCount(2);
+  await expect(page.getByTestId("compare-lowest")).toHaveText("$0.40/in");
+  await expect(page.getByTestId("compare-fastest")).toHaveText("5 days");
+  page.once("dialog", (d) => d.accept());
+  await page.getByTestId("compare-accept").first().getByRole("button", { name: "Accept this RFQ" }).click();
 
-  await page.getByRole("link", { name: "On PO-1001" }).click();
+  // The new PO opens, with the job's portion.
   await expect(page.getByRole("heading", { name: /PO-1001/ })).toBeVisible();
+  await expect(page.getByTestId("po-header")).toContainText("Midwest Steel");
   const po = page.getByTestId("po-line").filter({ visible: true });
   await expect(po).toHaveCount(1);
   await expect(po.first().getByTestId("po-line-jobs")).toContainText("For J-1001: 60 in");
@@ -106,6 +117,8 @@ test("RFQ: ask two suppliers for a job's material, print, compare and turn it in
   await expect(page.getByText("No RFQs here.")).toBeVisible(); // open ones only by default
   await page.getByLabel("Status", { exact: true }).selectOption("ALL");
   await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page.getByTestId("rfq-row")).toContainText("RFQ-1001");
-  await expect(page.getByTestId("rfq-row")).toContainText("Closed");
+  await expect(page.getByTestId("rfq-row").filter({ hasText: "RFQ-1001" })).toContainText("Accepted");
+  await expect(page.getByTestId("rfq-row").filter({ hasText: "RFQ-1002" })).toContainText("Not chosen");
+  await page.getByRole("link", { name: "RFQ-1001" }).click();
+  await expect(page.getByTestId("rfq-pos").filter({ visible: true })).toContainText("PO-1001");
 });
