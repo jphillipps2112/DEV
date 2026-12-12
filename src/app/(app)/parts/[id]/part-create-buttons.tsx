@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-const btn = "whitespace-nowrap rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100";
+const btn = "whitespace-nowrap rounded-md bg-safety px-3 py-1.5 text-sm font-medium text-charcoal hover:bg-safety-dark";
 
 /**
  * "Start something with this part" buttons on the part screen. Each opens the usual new-record form with the part
