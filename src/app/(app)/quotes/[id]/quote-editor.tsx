@@ -12,6 +12,7 @@ import { LineCharges } from "@/components/line-charges";
 import { StepAddCells } from "@/components/step-add-cells";
 import { AddInput, AddRow, CellInput, CellSelect, EditableRow, GridSection, LineGrid } from "@/components/line-grid";
 import { PartSearchButton } from "@/components/part-search";
+import { AskPricesButton, RowRfqs, type AskContext, type RowRfq } from "./ask-prices";
 import {
   addQuantityAction, addQuoteStepAction, removeLineAction,
   removeOperationAction, removeOutsideAction, removeQuantityAction, setOverrideAction,
@@ -47,9 +48,13 @@ export const QUOTE_LINE_COLUMNS = [
 
 /** One quote line: a grid row (rate, material, pricing worksheet button) with its steps, services, quantities and charges underneath. */
 export function QuoteLineRow({
-  quoteId, line, number, workCenters, editable, rates, quoteRateName, chargeOptions, note, productClasses,
+  quoteId, line, number, workCenters, editable, rates, quoteRateName, chargeOptions, note, productClasses, rfqs, ask,
 }: {
   quoteId: string; line: QuoteLineView; number: number; workCenters: Option[]; editable: boolean; rates: Option[]; quoteRateName: string;
+  /** RFQs asked for this quote's materials and outside services, by row id. */
+  rfqs: Record<string, RowRfq[]>;
+  /** Suppliers and draft RFQs for "Ask for prices" (drafts only). */
+  ask: AskContext | null;
   productClasses: { id: string; name: string }[];
   chargeOptions: { id: string; name: string; defaultAmount: string }[];
   /** e.g. "Rev B is now the active revision". */
@@ -64,8 +69,8 @@ export function QuoteLineRow({
         <FreeformLineTools quoteId={quoteId} lineId={line.id} number={line.freeformNumber} description={line.freeformDescription} />
       )}
       <Pricing quoteId={quoteId} line={line} editable={editable} />
-      <Routing quoteId={quoteId} line={line} workCenters={workCenters} editable={editable} />
-      <Materials quoteId={quoteId} line={line} productClasses={productClasses} editable={editable} />
+      <Routing quoteId={quoteId} line={line} workCenters={workCenters} editable={editable} rfqs={rfqs} ask={ask} />
+      <Materials quoteId={quoteId} line={line} productClasses={productClasses} editable={editable} rfqs={rfqs} ask={ask} />
       <LineCharges
         editable={editable}
         total={line.chargesTotal}
@@ -145,7 +150,7 @@ export function QuoteLineRow({
 }
 
 /** In-house steps and outside services in one grid, in step order (like the part master's routing). */
-function Routing({ quoteId, line, workCenters, editable }: { quoteId: string; line: QuoteLineView; workCenters: Option[]; editable: boolean }) {
+function Routing({ quoteId, line, workCenters, editable, rfqs, ask }: { quoteId: string; line: QuoteLineView; workCenters: Option[]; editable: boolean; rfqs: Record<string, RowRfq[]>; ask: AskContext | null }) {
   const columns = [
     { label: "Seq" }, { label: "Where" }, { label: "Description" }, { label: "Setup hrs", right: true }, { label: "Run min/pc", right: true },
     { label: "Outside $/pc", right: true }, { label: "Lot charge $", right: true }, { label: "" },
@@ -187,17 +192,25 @@ function Routing({ quoteId, line, workCenters, editable }: { quoteId: string; li
             testId="outside-row"
             colSpan={columns.length}
             action={editable ? updateOutsideAction.bind(null, quoteId, s.o.id) : undefined}
-            actions={editable ? <ActionButton action={removeOutsideAction.bind(null, quoteId, s.o.id)} tone="danger">Remove</ActionButton> : undefined}
+            actions={editable ? (
+              <>
+                {ask && <AskPricesButton quoteId={quoteId} kind="outside" rowId={s.o.id} ctx={ask} />}
+                <ActionButton action={removeOutsideAction.bind(null, quoteId, s.o.id)} tone="danger">Remove</ActionButton>
+              </>
+            ) : undefined}
             cells={
               <>
                 <td className="px-2 py-1.5 text-steel">{s.o.sequence}</td>
                 <td className="px-2 py-1.5">
-                  Outside{editable ? <CellInput label="Vendor" name="vendor" defaultValue={s.o.vendor ?? ""} placeholder="Vendor" className="mt-0.5" /> : s.o.vendor ? `: ${s.o.vendor}` : ""}
+                  Outside{editable ? <CellInput key={`vendor-${s.o.vendor ?? ""}`} label="Vendor" name="vendor" defaultValue={s.o.vendor ?? ""} placeholder="Vendor" className="mt-0.5" /> : s.o.vendor ? `: ${s.o.vendor}` : ""}
                 </td>
-                <td className="px-2 py-1.5">{editable ? <CellInput label="Service" name="description" defaultValue={s.o.description} /> : s.o.description}</td>
+                <td className="px-2 py-1.5">
+                  {editable ? <CellInput label="Service" name="description" defaultValue={s.o.description} /> : s.o.description}
+                  <RowRfqs quoteId={quoteId} rfqs={rfqs[s.o.id] ?? []} rowUnit="pc" editable={editable} />
+                </td>
                 <td className={`${r} text-slate-400`}>—</td>
                 <td className={`${r} text-slate-400`}>—</td>
-                <td className={r}>{editable ? <CellInput label="Cost per piece ($)" name="costPerPiece" inputMode="decimal" defaultValue={priceText(s.o.costPerPiece)} className="w-24 text-right" /> : `$${priceText(s.o.costPerPiece)}`}</td>
+                <td className={r}>{editable ? <CellInput key={`cpp-${s.o.costPerPiece}`} label="Cost per piece ($)" name="costPerPiece" inputMode="decimal" defaultValue={priceText(s.o.costPerPiece)} className="w-24 text-right" /> : `$${priceText(s.o.costPerPiece)}`}</td>
                 <td className={r}>{editable ? <CellInput label="Lot charge ($)" name="lotCharge" inputMode="decimal" defaultValue={s.o.lotCharge} className="w-24 text-right" /> : formatMoney(s.o.lotCharge)}</td>
               </>
             }
@@ -223,7 +236,7 @@ function Routing({ quoteId, line, workCenters, editable }: { quoteId: string; li
 
 
 /** The line's own materials list (copied from the part's BOM at every level, or typed in); its total is the material $/pc. */
-function Materials({ quoteId, line, productClasses, editable }: { quoteId: string; line: QuoteLineView; productClasses: { id: string; name: string }[]; editable: boolean }) {
+function Materials({ quoteId, line, productClasses, editable, rfqs, ask }: { quoteId: string; line: QuoteLineView; productClasses: { id: string; name: string }[]; editable: boolean; rfqs: Record<string, RowRfq[]>; ask: AskContext | null }) {
   const columns = [
     { label: "Material" }, { label: "Goes into" }, { label: "Qty per piece", right: true }, { label: "Unit" },
     { label: "Unit cost $", right: true }, { label: "Cost/pc $", right: true }, { label: "" },
@@ -244,13 +257,19 @@ function Materials({ quoteId, line, productClasses, editable }: { quoteId: strin
             testId="quote-material-row"
             colSpan={columns.length}
             action={editable ? updateQuoteMaterialAction.bind(null, quoteId, m.id) : undefined}
-            actions={editable ? <ActionButton action={dropQuoteMaterialAction.bind(null, quoteId, m.id)} tone="danger">Remove</ActionButton> : undefined}
+            actions={editable ? (
+              <>
+                {ask && <AskPricesButton quoteId={quoteId} kind="material" rowId={m.id} ctx={ask} />}
+                <ActionButton action={dropQuoteMaterialAction.bind(null, quoteId, m.id)} tone="danger">Remove</ActionButton>
+              </>
+            ) : undefined}
             cells={
               <>
                 <td className="px-2 py-1.5">
                   {editable && m.partId === null
                     ? <CellInput label="Material" name="description" defaultValue={m.description} />
                     : m.description}
+                  <RowRfqs quoteId={quoteId} rfqs={rfqs[m.id] ?? []} rowUnit={m.unit} editable={editable} />
                 </td>
                 <td className="px-2 py-1.5 text-xs text-slate-600">{m.forPart ?? "This part"}</td>
                 <td className={r}>
@@ -263,7 +282,7 @@ function Materials({ quoteId, line, productClasses, editable }: { quoteId: strin
                 </td>
                 <td className={r}>
                   {editable
-                    ? <CellInput label={`Unit cost for ${m.description}`} name="unitCost" inputMode="decimal" defaultValue={m.unitCost ?? ""} placeholder="no cost" className="w-24 text-right" />
+                    ? <CellInput key={`cost-${m.unitCost ?? ""}`} label={`Unit cost for ${m.description}`} name="unitCost" inputMode="decimal" defaultValue={m.unitCost ?? ""} placeholder="no cost" className="w-24 text-right" />
                     : m.unitCost === null ? "—" : `$${m.unitCost}`}
                 </td>
                 <td className={r}>

@@ -863,8 +863,24 @@ Online customers, invoices and items later.
   Taking a line off that PO (or cancelling the PO) reopens the RFQ. Tables `Rfq`, `RfqSupplier`, `RfqLine`,
   `RfqLineRequirement`, `RfqQuote` (no data conversion). Logic in `services/rfqs.ts`; the requirement search window is shared
   with POs (`src/components/requirement-search.tsx`). **Piece E done: the purchasing and shop floor plan (A–E) is finished.**
-  Not yet: RFQs from the estimating screens (quote materials / outside services), emailing RFQs from the app.
-  348 logic + 69 browser tests.
+  Not yet: emailing RFQs from the app. 348 logic + 69 browser tests.
+- **RFQs from the estimating screens** (branch `rfq-estimating`, owner: "go ahead with RFQs from the estimating screens").
+  On a **draft quote**, every **material** row and **outside-service** row has **Ask for prices**: a window with the item, the
+  **quantity to ask for** (suggested for the quote's largest quantity: a part in its buy unit, rounded up to whole buy units
+  and the minimum order, e.g. 600 in of bar → 5 bars; a typed material in its unit; a service per piece), **Put it on** a new
+  RFQ (with a respond-by date) or a draft one, a **note for the supplier** ("For quote Q-1001: 10, 100 pcs"), and the
+  **suppliers to tick** (as many as wanted; a find box when there are many). "Open RFQ-…" goes to it; the RFQ is then printed,
+  sent and replies entered as usual. The quote row shows its RFQs: "RFQ-1001 · sent · 1 of 2 priced · $79.2/bar Valley
+  Metals = $0.55/in, 3 days" and **Use $0.55**, which puts the chosen price (the supplier picked under "Order from", else the
+  lowest) on the quote: a material's unit cost per stock unit (price ÷ stock units per buy unit, 4 decimals) or an outside
+  service's cost per piece with the supplier as its vendor (lot charge kept). The RFQ page shows "Quote Q-1001 (material)"
+  for such lines and a **Use on Q-1001** button in Compare prices. **Lines asked for a quote are never ordered** ("Create
+  purchase orders" skips them and isn't offered when every line is one); such RFQs are finished with **Close RFQ** (sent
+  RFQs; **Reopen** puts it back). Only draft quotes can ask or take a price. Columns `RfqLine.quoteId` (linked to the quote),
+  `quoteMaterialId`, `quoteOutsideId` (plain ids: a removed quote row just loses the link; no data conversion). Logic in
+  `services/rfqs.ts` (`quoteRowForRfq`, `askSuppliersFromQuote`, `rfqsForQuote`, `usePriceOnQuote`); screen
+  `quotes/[id]/ask-prices.tsx`. Also fixed: a quote's unit cost, cost per piece and vendor boxes now show a value changed
+  from elsewhere without reloading the page. 350 logic + 70 browser tests.
 - **Jobs reserve stock and make requirements** (branch `job-reserve`, piece A of the purchasing plan; owner: "Reserve it").
   When a job is made (any way: New job, Create jobs, sales order release, stock job, sub-jobs) and when a material or an
   outside-service step is added to an open job, the job **checks stock**: each bought-in material still needed is
@@ -1077,5 +1093,6 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | PO buttons: a requirement for a part already on the draft PO joins that line (its stock extra is used first), so a PO has one line per part. |
 | 2026-12-11 | Issuing at the scan station only takes material that is on the job's materials list; the office adds anything else first. |
 | 2026-12-12 | RFQs: one RFQ goes to several suppliers; each line is ordered from the lowest price unless the buyer picks another; "Create purchase orders" makes one draft PO per supplier carrying the jobs' portions. Printed (save as PDF) rather than emailed until an email service is chosen. |
+| 2026-12-12 | RFQs from estimating: a quote's material or outside service is asked on an RFQ (new or draft, suppliers ticked, quantity suggested for the largest quantity break); the chosen price is brought onto the quote only when someone clicks "Use"; estimating lines are never turned into POs, and such RFQs are closed by hand. |
 | 2026-12-11 | Shop floor scanning: the station signs the person out after each start or stop (shared PC). Steps added on the floor (step 0) don't count toward planned piece-count rules or the Short flag. Scrap reasons are switched off, never deleted; the name is copied onto each time entry. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

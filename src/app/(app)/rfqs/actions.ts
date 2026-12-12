@@ -52,7 +52,7 @@ export async function createRfqAction(_p: FormState, fd: FormData): Promise<Form
 export async function updateRfqAction(id: string, _p: FormState, fd: FormData) {
   return change(id, (a) => rfq.updateRfq(a, id, form(fd)), "Saved.");
 }
-export async function setRfqStatusAction(id: string, to: "SENT" | "DRAFT" | "CANCELLED", _p: FormState, _fd: FormData) {
+export async function setRfqStatusAction(id: string, to: "SENT" | "DRAFT" | "CANCELLED" | "CLOSED", _p: FormState, _fd: FormData) {
   return change(id, (a) => rfq.setRfqStatus(a, id, to));
 }
 export async function addRfqSupplierAction(id: string, _p: FormState, fd: FormData) {
@@ -108,4 +108,59 @@ export async function createPosFromRfqAction(id: string, _p: FormState, _fd: For
   revalidatePath("/purchasing/requirements");
   revalidatePath("/jobs/[id]", "page");
   return { ok: `Made ${made.map((p) => `${p.label} (${p.supplier})`).join(", ")}.` };
+}
+
+// ---------- asked while estimating ----------
+
+/** What a quote row would be asked for (for the "Ask for prices" window). */
+export async function quoteRowSuggestionAction(kind: rfq.QuoteRowKind, rowId: string) {
+  const auth = await requireAuth();
+  try {
+    const r = await rfq.quoteRowForRfq(auth, kind, rowId);
+    return { description: r.description, quantity: r.quantity.toString(), unit: r.unit, note: r.note };
+  } catch (e) {
+    const k = known(e);
+    if (k) return { error: k.error ?? "Something went wrong." };
+    throw e;
+  }
+}
+
+export type AskResult = (NonNullable<FormState> & { rfq?: { id: string; label: string } }) | undefined;
+
+export async function askFromQuoteAction(quoteId: string, kind: rfq.QuoteRowKind, rowId: string, _p: AskResult, fd: FormData): Promise<AskResult> {
+  const auth = await requireAuth();
+  let made: { id: string; label: string };
+  try {
+    made = await rfq.askSuppliersFromQuote(auth, kind, rowId, {
+      rfqId: String(fd.get("rfqId") ?? ""),
+      supplierIds: fd.getAll("supplierId").map(String),
+      quantity: String(fd.get("quantity") ?? ""),
+      respondBy: String(fd.get("respondBy") ?? ""),
+      note: String(fd.get("note") ?? ""),
+    });
+  } catch (e) {
+    const k = known(e);
+    if (k) return k;
+    throw e;
+  }
+  revalidatePath(`/quotes/${quoteId}`);
+  revalidatePath(`/rfqs/${made.id}`);
+  revalidatePath("/rfqs");
+  return { ok: `Added to ${made.label}.`, rfq: made };
+}
+
+/** Brings an RFQ line's chosen price onto its quote (from the quote or the RFQ page). */
+export async function usePriceOnQuoteAction(rfqId: string, quoteId: string, rfqLineId: string, _p: FormState, _fd: FormData): Promise<FormState> {
+  const auth = await requireAuth();
+  let r;
+  try {
+    r = await rfq.usePriceOnQuote(auth, rfqLineId);
+  } catch (e) {
+    const k = known(e);
+    if (k) return k;
+    throw e;
+  }
+  revalidatePath(`/quotes/${quoteId}`);
+  revalidatePath(`/rfqs/${rfqId}`);
+  return { ok: `Put $${r.price}/${r.unit} (${r.supplier}) on the quote.` };
 }

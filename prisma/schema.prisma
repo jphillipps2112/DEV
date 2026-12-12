@@ -783,6 +783,7 @@ model Quote {
   lines       QuoteLine[]
   jobs        Job[]
   salesOrders SalesOrder[]
+  rfqLines    RfqLine[]
 
   @@unique([companyId, number])
   @@unique([companyId, id])
@@ -1633,6 +1634,11 @@ model RfqLine {
   awardedSupplierId String?
   /// The PO line it became.
   poLineId          String?
+  /// Asked while estimating: the quote, and the quote line's material or outside service it prices (plain ids: the
+  /// quote row may be removed or replaced, and the RFQ line then just loses the link). Such lines never become POs.
+  quoteId           String?
+  quoteMaterialId   String?
+  quoteOutsideId    String?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -1641,11 +1647,13 @@ model RfqLine {
   part         Part?                @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
   awarded      RfqSupplier?         @relation(fields: [companyId, awardedSupplierId], references: [companyId, id], onDelete: NoAction)
   poLine       PurchaseOrderLine?   @relation(fields: [companyId, poLineId], references: [companyId, id], onDelete: NoAction)
+  quote        Quote?               @relation(fields: [companyId, quoteId], references: [companyId, id], onDelete: NoAction)
   quotes       RfqQuote[]
   requirements RfqLineRequirement[]
 
   @@unique([companyId, id])
   @@index([companyId, rfqId])
+  @@index([companyId, quoteId])
 }
 
 /// The jobs' requirements an RFQ line is asking prices for (stock units).

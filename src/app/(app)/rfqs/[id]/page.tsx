@@ -10,6 +10,7 @@ import { Badge, NoAccess } from "@/components/ui";
 import { AutoSaveForm, CellInput, CellTextArea, EditableRow, HeaderField, LineGrid } from "@/components/line-grid";
 import { RecordSection } from "@/components/record-card";
 import { requirementOptions } from "../../purchasing/requirement-options";
+import { UsePriceButton } from "../../quotes/[id]/ask-prices";
 import { updateRfqAction, updateRfqLineAction } from "../actions";
 import {
   AddRfqSupplierForm, AwardSelect, CreatePosButton, RemoveRfqLineButton, RemoveRfqSupplierButton, RfqAddButtons, RfqStatusButtons, SupplierPricesForm,
@@ -41,8 +42,9 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
   ]);
   const asked = new Set(rfq.suppliers.map((s) => s.supplierId));
   const dateInput = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
-  const lineColumns = [{ label: "#" }, { label: "Item" }, { label: "Qty", right: true }, { label: "Unit" }, { label: "For jobs" }, { label: "Note for the supplier" }, { label: "" }];
+  const lineColumns = [{ label: "#" }, { label: "Item" }, { label: "Qty", right: true }, { label: "Unit" }, { label: "For" }, { label: "Note for the supplier" }, { label: "" }];
   const nameOf = new Map(rfq.suppliers.map((s) => [s.id, s.name]));
+  const orderable = rfq.lines.some((l) => !l.forQuote);
   const pos = [...new Map(rfq.lines.filter((l) => l.po).map((l) => [l.po!.id, l.po!])).values()];
 
   return (
@@ -126,11 +128,13 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
                   </td>
                   <td className="px-2 py-1.5">{l.unit}</td>
                   <td className="px-2 py-1.5" data-testid="rfq-line-jobs">
-                    {l.forJobs.length > 0 ? l.forJobs.map((j) => (
+                    {l.forQuote ? (
+                      <span className="block whitespace-nowrap">Quote <Link href={`/quotes/${l.forQuote.id}`} className={link}>{l.forQuote.label}</Link> ({l.forQuote.what})</span>
+                    ) : l.forJobs.length > 0 ? l.forJobs.map((j) => (
                       <span key={j.jobId} className="block whitespace-nowrap">
                         <Link href={`/jobs/${j.jobId}`} className={link}>{j.label}</Link>: {j.quantity} {l.unit}
                       </span>
-                    )) : <span className="text-steel">—</span>}
+                    )) : <span className="text-steel">Stock</span>}
                   </td>
                   <td className="px-2 py-1.5">
                     {draft ? <CellInput label="Note for the supplier" name="note" defaultValue={l.note ?? ""} className="min-w-48" /> : l.note ?? ""}
@@ -147,8 +151,10 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
         <>
           <RecordSection
             title="Compare prices"
-            hint="Lowest price per line in bold. Each line is ordered from the lowest price unless you pick a supplier. “Create purchase orders” makes one draft PO per supplier."
-            tools={sent ? <CreatePosButton id={rfq.id} /> : undefined}
+            hint={orderable
+              ? "Lowest price per line in bold. Each line is ordered from the lowest price unless you pick a supplier. “Create purchase orders” makes one draft PO per supplier. Lines asked for a quote aren't ordered: “Use” puts the price on the quote."
+              : "Lowest price per line in bold. These lines were asked for quotes: pick a supplier if not the lowest, then “Use” puts the price on the quote. Close the RFQ when you're done."}
+            tools={sent && orderable ? <CreatePosButton id={rfq.id} /> : undefined}
             testId="rfq-compare"
           >
             <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
@@ -182,6 +188,9 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
                           );
                         })}
                         <td className="px-2 py-2" data-testid="rfq-order-from">
+                          {l.forQuote && (
+                            <span className="mb-1 block text-xs text-steel">For quote <Link href={`/quotes/${l.forQuote.id}`} className={link}>{l.forQuote.label}</Link></span>
+                          )}
                           {l.po ? (
                             <Link href={`/purchasing/${l.po.id}`} className={link}>On {l.po.label}</Link>
                           ) : sent && priced.length > 0 ? (
@@ -193,7 +202,12 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
                               options={priced.map((s) => ({ value: s.id, label: `${s.name}: $${priceText(l.quotes[s.id].unitPrice)}` }))}
                             />
                           ) : (
-                            <span className="text-steel">Waiting for prices</span>
+                            <span className="text-steel">{priced.length ? "" : "Waiting for prices"}</span>
+                          )}
+                          {l.forQuote?.draft && l.chosenSupplierId && rfq.status !== "CANCELLED" && (
+                            <span className="mt-1 block">
+                              <UsePriceButton rfqId={rfq.id} quoteId={l.forQuote.id} rfqLineId={l.id} label={`Use on ${l.forQuote.label}`} />
+                            </span>
                           )}
                         </td>
                       </tr>
