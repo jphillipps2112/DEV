@@ -8,6 +8,7 @@ import { askFromQuoteAction, quoteRowSuggestionAction, usePriceOnQuoteAction, ty
 
 export type AskContext = {
   suppliers: { id: string; name: string }[];
+  /** Requests with draft RFQs (one per supplier) the row can be added to. */
   drafts: { id: string; label: string; suppliers: string[] }[];
 };
 
@@ -21,7 +22,7 @@ export type RowRfq = {
   best: { supplier: string; price: string; perQuoteUnit: string; unit: string; leadDays: number | null } | null;
 };
 
-const STATUS: Record<string, string> = { DRAFT: "draft", SENT: "sent", CLOSED: "closed" };
+const STATUS: Record<string, string> = { DRAFT: "draft", SENT: "sent", ACCEPTED: "accepted", NOT_CHOSEN: "not chosen", CLOSED: "closed" };
 const link = "text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal";
 
 /** Under a quote material or outside service: the RFQs asked for it, the best price so far, and "Use" to bring it onto the quote. */
@@ -32,7 +33,7 @@ export function RowRfqs({ quoteId, rfqs, rowUnit, editable }: { quoteId: string;
       {rfqs.map((r) => (
         <span key={r.rfqLineId} className="flex flex-wrap items-center gap-x-2">
           <span>
-            <Link href={`/rfqs/${r.rfqId}`} className={link}>{r.label}</Link> · {STATUS[r.status] ?? r.status} · {r.priced} of {r.asked} priced
+            <Link href={`/rfqs/${r.rfqId}${r.asked > 1 ? "/compare" : ""}`} className={link}>{r.label}</Link> · {STATUS[r.status] ?? r.status} · {r.priced} of {r.asked} priced
             {r.best && (
               <>
                 {" · "}
@@ -95,7 +96,7 @@ type Suggestion = { description: string; quantity: string; unit: string; note: s
 function AskBody({ quoteId, kind, rowId, ctx, onClose }: { quoteId: string; kind: "material" | "outside"; rowId: string; ctx: AskContext; onClose: () => void }) {
   const [s, setS] = useState<Suggestion | null>(null);
   const [loadError, setLoadError] = useState("");
-  const [rfqId, setRfqId] = useState("");
+  const [requestId, setRequestId] = useState("");
   const [q, setQ] = useState("");
   const [state, action, pending] = useActionState<AskResult, FormData>(askFromQuoteAction.bind(null, quoteId, kind, rowId), undefined);
   useEffect(() => {
@@ -111,7 +112,7 @@ function AskBody({ quoteId, kind, rowId, ctx, onClose }: { quoteId: string; kind
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     return ctx.suppliers.filter((x) => words.every((w) => x.name.toLowerCase().includes(w)));
   }, [q, ctx.suppliers]);
-  const draft = ctx.drafts.find((d) => d.id === rfqId);
+  const draft = ctx.drafts.find((d) => d.id === requestId);
 
   return (
     <div className="space-y-4 p-5">
@@ -119,7 +120,7 @@ function AskBody({ quoteId, kind, rowId, ctx, onClose }: { quoteId: string; kind
         <div>
           <h2 className="text-lg font-semibold">Ask suppliers for prices</h2>
           <p className="text-sm text-steel">
-            Puts this {kind === "material" ? "material" : "outside service"} on an RFQ. When the replies are in, “Use” brings the chosen price back onto this quote.
+            Puts this {kind === "material" ? "material" : "outside service"} on an RFQ to each supplier ticked. When the replies are in, “Use” (or accepting an RFQ) brings the price back onto this quote.
           </p>
         </div>
         <button type="button" onClick={onClose} className="rounded-md px-3 py-1.5 text-sm hover:bg-slate-100">Close</button>
@@ -129,9 +130,9 @@ function AskBody({ quoteId, kind, rowId, ctx, onClose }: { quoteId: string; kind
       {s && state?.rfq ? (
         <div className="space-y-3">
           <p role="status" className="text-green-800" data-testid="ask-prices-done">{state.ok}</p>
-          <p className="text-sm text-steel">Print it for each supplier from the RFQ, and mark it as sent.</p>
+          <p className="text-sm text-steel">Print each RFQ for its supplier, and mark it as sent.</p>
           <div className="flex gap-3">
-            <Link href={`/rfqs/${state.rfq.id}`} onClick={onClose} className={bigButton}>Open {state.rfq.label}</Link>
+            <Link href={`/rfqs/${state.rfq.id}`} onClick={onClose} className={bigButton}>Open {state.rfq.label.split(", ")[0]}</Link>
             <button type="button" onClick={onClose} className="rounded-md px-3 py-2 text-sm hover:bg-slate-100">Back to the quote</button>
           </div>
         </div>
@@ -150,12 +151,12 @@ function AskBody({ quoteId, kind, rowId, ctx, onClose }: { quoteId: string; kind
               <input name="quantity" defaultValue={s.quantity} inputMode="decimal" className="w-32 rounded-md border border-slate-300 px-2 py-1.5 text-right" />
             </label>
             <label className="flex flex-col text-sm">Put it on
-              <select name="rfqId" value={rfqId} onChange={(e) => setRfqId(e.target.value)} className="rounded-md border border-slate-300 bg-white px-2 py-1.5">
-                <option value="">A new RFQ</option>
+              <select name="requestId" value={requestId} onChange={(e) => setRequestId(e.target.value)} className="rounded-md border border-slate-300 bg-white px-2 py-1.5">
+                <option value="">New RFQs</option>
                 {ctx.drafts.map((d) => <option key={d.id} value={d.id}>{d.label} (draft{d.suppliers.length ? `: ${d.suppliers.join(", ")}` : ""})</option>)}
               </select>
             </label>
-            {!rfqId && (
+            {!requestId && (
               <label className="flex flex-col text-sm">Respond by
                 <input name="respondBy" type="date" className="rounded-md border border-slate-300 px-2 py-1.5" />
               </label>
@@ -185,7 +186,7 @@ function AskBody({ quoteId, kind, rowId, ctx, onClose }: { quoteId: string; kind
           </fieldset>
           {state?.error && <p role="alert" className="text-sm text-red-700">{state.fields ? Object.values(state.fields)[0] : state.error}</p>}
           <div className="flex gap-3">
-            <button disabled={pending} className={bigButton}>{rfqId ? "Add to the RFQ" : "Start the RFQ"}</button>
+            <button disabled={pending} className={bigButton}>{requestId ? "Add to the RFQs" : "Start the RFQs"}</button>
             <button type="button" onClick={onClose} className="rounded-md px-3 py-2 text-sm hover:bg-slate-100">Cancel</button>
           </div>
         </form>

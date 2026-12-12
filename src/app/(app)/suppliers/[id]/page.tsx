@@ -7,6 +7,7 @@ import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { getSupplier } from "@/server/services/suppliers";
 import { listPurchaseOrders, poNumberLabel, PO_STATUS_LABELS } from "@/server/services/purchasing";
+import { listRfqs, RFQ_STATUS_LABELS } from "@/server/services/rfqs";
 import { UserFacingError } from "@/server/services/errors";
 import { formatMoney } from "@/lib/money";
 import { Badge, NoAccess, PageHeader } from "@/components/ui";
@@ -30,7 +31,9 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
     if (e instanceof UserFacingError) return <p>Supplier not found. <Link href="/suppliers" className={link}>Back to suppliers</Link></p>;
     throw e;
   }
-  const orders = await listPurchaseOrders(auth, { supplierId: id });
+  const [orders, rfqs] = await Promise.all([listPurchaseOrders(auth, { supplierId: id }), listRfqs(auth, { supplierId: id })]);
+  const won = rfqs.filter((r) => r.status === "ACCEPTED").length;
+  const lost = rfqs.filter((r) => r.status === "NOT_CHOSEN").length;
   const picture = await imageFor(auth, "SUPPLIER", id);
   const v = (x: string | null) => x ?? "";
   return (
@@ -94,6 +97,24 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
           ))}
           {orders.length === 0 && (
             <tbody><tr><td colSpan={4} className="px-3 py-2 text-sm text-slate-600">None yet.</td></tr></tbody>
+          )}
+        </LineGrid>
+      </RecordSection>
+      <RecordSection title="RFQs" hint={won + lost > 0 ? `Accepted ${won} · not chosen ${lost}` : undefined}>
+        <LineGrid columns={[{ label: "RFQ" }, { label: "Status" }, { label: "Sent" }, { label: "Priced" }, { label: "Total", right: true }]} testId="supplier-rfqs">
+          {rfqs.map((r) => (
+            <tbody key={r.id} className="border-b border-slate-200 last:border-b-0" data-testid="supplier-rfq-row">
+              <tr className="hover:bg-offwhite/60">
+                <td className="px-2 py-1.5"><Link href={`/rfqs/${r.id}`} className={link}>{r.label}</Link></td>
+                <td className="px-2 py-1.5">{RFQ_STATUS_LABELS[r.status]}</td>
+                <td className="px-2 py-1.5">{fmt(r.sentAt)}</td>
+                <td className="px-2 py-1.5">{r.priced} of {r.lines} lines</td>
+                <td className="px-2 py-1.5 text-right tabular-nums">{formatMoney(r.total)}</td>
+              </tr>
+            </tbody>
+          ))}
+          {rfqs.length === 0 && (
+            <tbody><tr><td colSpan={5} className="px-3 py-2 text-sm text-slate-600">None yet.</td></tr></tbody>
           )}
         </LineGrid>
       </RecordSection>

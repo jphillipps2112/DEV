@@ -327,9 +327,7 @@ export async function removePoLine(ctx: Ctx, lineId: string) {
   const db = tenantDb(ctx.companyId);
   await db.$transaction(async (tx) => {
     // An RFQ line that became this PO line can be ordered again.
-    const fromRfq = await tx.rfqLine.findMany({ where: { companyId: ctx.companyId, poLineId: lineId }, select: { rfqId: true } });
     await tx.rfqLine.updateMany({ where: { companyId: ctx.companyId, poLineId: lineId }, data: { poLineId: null } });
-    await tx.rfq.updateMany({ where: { companyId: ctx.companyId, id: { in: fromRfq.map((r) => r.rfqId) }, status: "CLOSED" }, data: { status: "SENT" } });
     await tx.purchaseOrderLine.delete({ where: { id: lineId } });
   });
   return line.purchaseOrderId;

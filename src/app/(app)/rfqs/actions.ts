@@ -18,7 +18,7 @@ function known(e: unknown): FormState | null {
   return null;
 }
 
-async function change(id: string, fn: (a: Auth) => Promise<unknown>, ok?: string): Promise<FormState> {
+async function change(_id: string, fn: (a: Auth) => Promise<unknown>, ok?: string): Promise<FormState> {
   const auth = await requireAuth();
   try {
     await fn(auth);
@@ -27,8 +27,7 @@ async function change(id: string, fn: (a: Auth) => Promise<unknown>, ok?: string
     if (k) return k;
     throw e;
   }
-  revalidatePath(`/rfqs/${id}`);
-  revalidatePath("/rfqs");
+  revalidatePath("/rfqs", "layout");
   revalidatePath("/purchasing/requirements");
   return { ok };
 }
@@ -55,11 +54,19 @@ export async function updateRfqAction(id: string, _p: FormState, fd: FormData) {
 export async function setRfqStatusAction(id: string, to: "SENT" | "DRAFT" | "CANCELLED" | "CLOSED", _p: FormState, _fd: FormData) {
   return change(id, (a) => rfq.setRfqStatus(a, id, to));
 }
-export async function addRfqSupplierAction(id: string, _p: FormState, fd: FormData) {
-  return change(id, (a) => rfq.addRfqSupplier(a, id, String(fd.get("supplierId") ?? "")), "Added.");
-}
-export async function removeRfqSupplierAction(id: string, rfqSupplierId: string, _p: FormState, _fd: FormData) {
-  return change(id, (a) => rfq.removeRfqSupplier(a, id, rfqSupplierId));
+/** "Ask another supplier": a new RFQ in the same request with the same lines; opens it. */
+export async function askAnotherSupplierAction(id: string, _p: FormState, fd: FormData): Promise<FormState> {
+  const auth = await requireAuth();
+  let made: { id: string };
+  try {
+    made = await rfq.askAnotherSupplier(auth, id, String(fd.get("supplierId") ?? ""));
+  } catch (e) {
+    const k = known(e);
+    if (k) return k;
+    throw e;
+  }
+  revalidatePath("/rfqs", "layout");
+  redirect(`/rfqs/${made.id}`);
 }
 export async function addRfqRequirementsAction(id: string, ids: string[]): Promise<FormState> {
   return change(id, (a) => rfq.addRfqRequirements(a, id, ids), "Added.");
@@ -70,44 +77,30 @@ export async function addRfqPartAction(id: string, partId: string, extra: { quan
 export async function addRfqQuickLineAction(id: string, _p: FormState, fd: FormData) {
   return change(id, (a) => rfq.addRfqQuickLine(a, id, form(fd)), "Added.");
 }
+/** A line's cells: quantity and note (draft), the supplier's price, lead time and note (draft or sent). */
 export async function updateRfqLineAction(id: string, lineId: string, _p: FormState, fd: FormData) {
   return change(id, (a) => rfq.updateRfqLine(a, lineId, form(fd)), "Saved.");
 }
 export async function removeRfqLineAction(id: string, lineId: string, _p: FormState, _fd: FormData) {
   return change(id, (a) => rfq.removeRfqLine(a, lineId));
 }
-/** One supplier's reply: fields named `<lineId>.unitPrice`, `.leadDays`, `.note`. */
-export async function saveSupplierPricesAction(id: string, rfqSupplierId: string, lineIds: string[], _p: FormState, fd: FormData) {
-  const get = (k: string) => String(fd.get(k) ?? "");
-  return change(
-    id,
-    (a) =>
-      rfq.saveSupplierPrices(
-        a, id, rfqSupplierId,
-        lineIds.map((lineId) => ({ lineId, unitPrice: get(`${lineId}.unitPrice`), leadDays: get(`${lineId}.leadDays`), note: get(`${lineId}.note`) })),
-      ),
-    "Prices saved.",
-  );
-}
-export async function awardRfqLineAction(id: string, lineId: string, _p: FormState, fd: FormData) {
-  return change(id, (a) => rfq.awardRfqLine(a, lineId, String(fd.get("supplier") ?? "")), "Saved.");
-}
-export async function createPosFromRfqAction(id: string, _p: FormState, _fd: FormData): Promise<FormState> {
+/** "Accept this RFQ": makes the PO and opens it (or the quote its prices went onto, or the RFQ). */
+export async function acceptRfqAction(id: string, _p: FormState, _fd: FormData): Promise<FormState> {
   const auth = await requireAuth();
-  let made;
+  let r: rfq.AcceptResult;
   try {
-    made = await rfq.createPosFromRfq(auth, id);
+    r = await rfq.acceptRfq(auth, id);
   } catch (e) {
     const k = known(e);
     if (k) return k;
     throw e;
   }
-  revalidatePath(`/rfqs/${id}`);
-  revalidatePath("/rfqs");
+  revalidatePath("/rfqs", "layout");
   revalidatePath("/purchasing");
   revalidatePath("/purchasing/requirements");
   revalidatePath("/jobs/[id]", "page");
-  return { ok: `Made ${made.map((p) => `${p.label} (${p.supplier})`).join(", ")}.` };
+  if (r.quote) revalidatePath(`/quotes/${r.quote.id}`);
+  redirect(r.po ? `/purchasing/${r.po.id}` : r.quote ? `/quotes/${r.quote.id}` : `/rfqs/${id}`);
 }
 
 // ---------- asked while estimating ----------
@@ -132,7 +125,7 @@ export async function askFromQuoteAction(quoteId: string, kind: rfq.QuoteRowKind
   let made: { id: string; label: string };
   try {
     made = await rfq.askSuppliersFromQuote(auth, kind, rowId, {
-      rfqId: String(fd.get("rfqId") ?? ""),
+      requestId: String(fd.get("requestId") ?? ""),
       supplierIds: fd.getAll("supplierId").map(String),
       quantity: String(fd.get("quantity") ?? ""),
       respondBy: String(fd.get("respondBy") ?? ""),
@@ -144,23 +137,22 @@ export async function askFromQuoteAction(quoteId: string, kind: rfq.QuoteRowKind
     throw e;
   }
   revalidatePath(`/quotes/${quoteId}`);
-  revalidatePath(`/rfqs/${made.id}`);
-  revalidatePath("/rfqs");
+  revalidatePath("/rfqs", "layout");
   return { ok: `Added to ${made.label}.`, rfq: made };
 }
 
 /** Brings an RFQ line's chosen price onto its quote (from the quote or the RFQ page). */
-export async function usePriceOnQuoteAction(rfqId: string, quoteId: string, rfqLineId: string, _p: FormState, _fd: FormData): Promise<FormState> {
+export async function usePriceOnQuoteAction(_rfqId: string, quoteId: string, rfqLineId: string, _p: FormState, _fd: FormData): Promise<FormState> {
   const auth = await requireAuth();
   let r;
   try {
-    r = await rfq.usePriceOnQuote(auth, rfqLineId);
+    r = await rfq.putPriceOnQuote(auth, rfqLineId);
   } catch (e) {
     const k = known(e);
     if (k) return k;
     throw e;
   }
   revalidatePath(`/quotes/${quoteId}`);
-  revalidatePath(`/rfqs/${rfqId}`);
+  revalidatePath("/rfqs", "layout");
   return { ok: `Put $${r.price}/${r.unit} (${r.supplier}) on the quote.` };
 }

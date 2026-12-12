@@ -12,7 +12,7 @@ const fmtDate = (d: Date) => d.toLocaleDateString("en-US", { year: "numeric", mo
 
 type Letter = Awaited<ReturnType<typeof getLetterhead>>;
 
-function RfqCopy({ rfq, to, letterhead }: { rfq: RfqView; to: RfqView["suppliers"][number] | null; letterhead: Letter }) {
+function RfqCopy({ rfq, to, letterhead }: { rfq: RfqView; to: RfqView["supplier"]; letterhead: Letter }) {
   return (
     <div className="space-y-8 break-after-page" data-testid="print-rfq">
       <header className="flex items-start justify-between">
@@ -75,12 +75,11 @@ function RfqCopy({ rfq, to, letterhead }: { rfq: RfqView; to: RfqView["suppliers
   );
 }
 
-/** The RFQ to send to suppliers (browser "Save as PDF"): one copy per supplier asked, or just the one chosen. */
-export default async function PrintRfqPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ supplier?: string }> }) {
+/** The RFQ to send to its supplier (browser "Save as PDF"). */
+export default async function PrintRfqPage({ params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAuth();
   if (!hasRole(auth, "ADMIN", "OFFICE")) return <p>You don&apos;t have access to this page.</p>;
   const { id } = await params;
-  const { supplier } = await searchParams;
   let rfq;
   try {
     rfq = await getRfq(auth, id);
@@ -89,13 +88,11 @@ export default async function PrintRfqPage({ params, searchParams }: { params: P
     throw e;
   }
   const letterhead = await getLetterhead(auth);
-  const picked = supplier ? rfq.suppliers.filter((s) => s.id === supplier) : rfq.suppliers;
-  const copies: (RfqView["suppliers"][number] | null)[] = picked.length ? picked : [null];
   return (
     <div className="space-y-8 text-sm text-slate-900">
       <div className="flex justify-end"><PrintButton /></div>
       {rfq.status === "CANCELLED" && <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-900">CANCELLED</p>}
-      {copies.map((to, i) => <RfqCopy key={to?.id ?? i} rfq={rfq} to={to} letterhead={letterhead} />)}
+      <RfqCopy rfq={rfq} to={rfq.supplier} letterhead={letterhead} />
     </div>
   );
 }

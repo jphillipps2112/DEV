@@ -34,8 +34,12 @@ export default async function RfqsPage({ searchParams }: { searchParams: Promise
         columns={[
           { key: "rfq", label: "RFQ" },
           { key: "status", label: "Status" },
-          { key: "suppliers", label: "Suppliers asked" },
+          { key: "supplier", label: "Supplier" },
           { key: "lines", label: "Lines", kind: "number" },
+          { key: "priced", label: "Priced", kind: "number" },
+          { key: "total", label: "Total", kind: "money", total: true },
+          { key: "lead", label: "Longest lead (days)", kind: "number" },
+          { key: "inRequest", label: "Suppliers in request", kind: "number" },
           { key: "sent", label: "Sent", kind: "date" },
           { key: "respondBy", label: "Respond by", kind: "date" },
         ]}
@@ -45,8 +49,12 @@ export default async function RfqsPage({ searchParams }: { searchParams: Promise
           values: {
             rfq: r.label,
             status: RFQ_STATUS_LABELS[r.status],
-            suppliers: r.suppliers.join(", "),
+            supplier: r.supplier ?? "—",
             lines: String(r.lines),
+            priced: String(r.priced),
+            total: r.total,
+            lead: r.longestLead === null ? null : String(r.longestLead),
+            inRequest: String(r.inRequest),
             sent: r.sentAt?.toISOString().slice(0, 10) ?? null,
             respondBy: r.respondBy?.toISOString().slice(0, 10) ?? null,
           },
