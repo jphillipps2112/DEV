@@ -28,7 +28,7 @@ export default async function ReceivingPage({ searchParams }: { searchParams: Pr
           aria-label="Search receiving"
           className="w-96 rounded-md border border-slate-300 bg-white px-3 py-2"
         />
-        <button className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-100">Search</button>
+        <button className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">Search</button>
         {q && <Link href="/receiving" className={`text-sm ${link}`}>Clear</Link>}
       </form>
 

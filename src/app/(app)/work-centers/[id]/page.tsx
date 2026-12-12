@@ -53,7 +53,7 @@ export default async function EditWorkCenterPage({ params }: { params: Promise<{
           actions={
             <form action={setWorkCenterActiveAction.bind(null, id, !w.active)} className="flex items-center gap-3">
               {!w.active && <Badge tone="amber">Inactive</Badge>}
-              <button className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-100">{w.active ? "Deactivate" : "Reactivate"}</button>
+              <button className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">{w.active ? "Deactivate" : "Reactivate"}</button>
             </form>
           }
         />

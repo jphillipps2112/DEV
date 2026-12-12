@@ -33,7 +33,7 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
       <Link href="/employees" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Employees</Link>
       <RecordHeaderCard>
       <PageHeader title={e.name} picture={<RecordPicture image={picture} alt={`${e.name} photo`} placeholder="No photo" edit={canEditImage(auth, "EMPLOYEE") ? { kind: "employees", recordId: id, path: `/employees/${id}` } : undefined} />}
-        actions={<a href={`/employees/badges?id=${id}`} target="_blank" className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm hover:bg-slate-100">Print badge</a>} />
+        actions={<a href={`/employees/badges?id=${id}`} target="_blank" className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">Print badge</a>} />
       <div className="max-w-3xl">
       <EmployeeForm
         action={updateEmployeeAction.bind(null, id)}

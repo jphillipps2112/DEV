@@ -1045,6 +1045,21 @@ Online customers, invoices and items later.
   material" is now a white button next to it. Shop Floor sees the status (without Purchasing links) but not the button. Logic in
   `services/job-material-status.ts` (`jobMaterialStatus`, `reserveAndRequest`); screens `jobs/[id]/material-status.tsx`,
   `job-materials.tsx`. 366 logic + 72 browser tests.
+- **Record screens consistent: jump bar, grid tools, buttons** (branch `record-screens-consistent`, owner 2026-12-12: "a consistent look
+  between each screen including navigation, grid layout including sorting, filtering, grouping as well as the location and color of
+  buttons"). Every record screen (customer, supplier, work center, employee, part, quote, sales order, job, PO, RFQ, receiver,
+  shipment) uses the shared header card, with the title on the left and its buttons top-right (yellow = create or the main step,
+  white = secondary, red text = remove, cancel or void; one size everywhere). Under the header a **jump bar** ("Jump to: Top ·
+  Details · Revisions · Routing …") stays at the top while scrolling; it lists the screen's sections by itself (`data-jump` on each
+  section; `RecordSection` does it), so new screens get it too. **Every line grid** inside a record (PO, sales order, quote, RFQ,
+  receiver and shipment lines; job and part routing; job materials; BOM; contacts, locations, billing rates, alternates, the
+  supplier's POs and RFQs, scrap reasons, product classes) now sorts by clicking a column title (again to reverse, a third time back
+  to the record's own order), has **Find in these lines** (every word must match) and **Group by** a column (collapsible groups with
+  counts), remembered per kind of grid in the browser, with Reset; typing in the cells still saves as before. Each line gives its
+  values (`EditableRow values`); rows without values (a fixed first row, the add row) keep their place. **Part screen tightened**:
+  its Create quote / sales order / stock job / purchase order buttons moved up beside Archive, and the part's details form is its
+  own "Details" section under the header. Components `src/components/jump-bar.tsx`, `LineGrid` in `line-grid.tsx`.
+  369 logic + 73 browser tests.
 - Not yet: overtime is not decided automatically (entries use the first pay class, Regular; Admin/Office correct
   it); no clock-in/out for the whole shift (time is per job step); Shop Floor can't receive POs; POs can't be
   voided after receiving; outside-service vendors are still text, not suppliers;
@@ -1196,6 +1211,7 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-12 | Update part master from a won quote: one draft revision per quote line, sent once; routing replaced in step order; top-level part materials only (typed-in and sub-assembly materials stay on the quote, listed as such); unit costs aren't sent back. The active revision changes only through "Make active". |
 | 2026-12-12 | Database clean-up (owner: strength first, for the headless ERP): retired columns are removed once nothing uses them and their data is carried over; every link between records is a real database link with an index; the rules are checked by a test on the schema. |
 | 2026-12-12 | Database rules (owner): the database refuses negative or impossible values and doubles of one-of-a-kind flags itself; old rows that break a value rule don't stop a release (reported, enforced on new writes). Part Material text moved into notes. Reorder point and standard make quantity stay on every part. Create/New buttons on record screens are yellow. |
+| 2026-12-12 | Record screens (owner): the same header card, button places and colours, a jump bar of sections, and sort / find / group on every line grid, like the list tables. |
 | 2026-12-12 | Job materials (owner): one button reserves free stock and requests the rest (also moving not-yet-bought requests onto stock that came in); each line shows Needs action / To buy / On order / Ready to issue / All issued with the quantities behind it; materials are added with Part search or Quick material until the job ships. |
 | 2026-12-12 | Wording (owner): the word "component" is not used on screens or in messages; what goes into a part is a "material" everywhere. |
 | 2026-12-12 | RFQs (owner): one supplier per RFQ; asking several suppliers makes linked RFQs (one request) with the same lines; prices and lead times are typed on the RFQ's lines; a compare screen shows the request side by side; "Accept this RFQ" makes the PO and opens it, marks the RFQ Accepted and the others Not chosen (win/loss per supplier). Old multi-supplier RFQs were split per supplier, prices and POs kept. Supplier replies can be typed on drafts too (prices often come back by phone). |

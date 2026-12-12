@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { RecordHeaderCard, RecordSection } from "@/components/record-card";
 import { canEditImage, imageFor } from "@/server/services/images";
 import { RecordPicture } from "@/components/record-picture";
 import { requireAuth } from "@/server/auth/current";
@@ -65,7 +66,7 @@ async function NextStep({
             : `Set up the routing and bill of materials below, then add ${partLabel(part)} to ${quoteNumberLabel(quote.number)}. Its routing and materials are copied in.`}
         </p>
         {already ? (
-          <Link href={`/quotes/${quote.id}`} className="rounded-md bg-safety px-3 py-1.5 text-sm text-charcoal hover:bg-safety-dark">
+          <Link href={`/quotes/${quote.id}`} className="rounded-md bg-safety px-3 py-1.5 text-sm font-medium text-charcoal hover:bg-safety-dark">
             Back to {quoteNumberLabel(quote.number)}
           </Link>
         ) : (
@@ -82,7 +83,7 @@ async function NextStep({
     return (
       <div className={box} data-testid="next-step">
         <p className="text-sm">Set up the routing and bill of materials below, then start the job. The routing is copied in as the job’s steps.</p>
-        <Link href={`/jobs/new?${q}`} className="rounded-md bg-safety px-3 py-1.5 text-sm text-charcoal hover:bg-safety-dark">
+        <Link href={`/jobs/new?${q}`} className="rounded-md bg-safety px-3 py-1.5 text-sm font-medium text-charcoal hover:bg-safety-dark">
           Start a job for this part
         </Link>
       </div>
@@ -129,15 +130,15 @@ export default async function PartPage({
     <div className="space-y-6">
       <Link href="/parts" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Parts</Link>
       {/* Header: the part's own details */}
-      <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm" data-testid="record-header">
+      <RecordHeaderCard>
         <PageHeader
           title={partLabel(part)}
           picture={<RecordPicture image={picture} alt={`${partLabel(part)} picture`} edit={canEditImage(auth, "PART") ? { kind: "parts", recordId: id, path: `/parts/${id}` } : undefined} />}
           actions={
-            <form action={setPartActiveAction.bind(null, id, !part.active)} className="flex items-center">
-              <span className="mr-3"><StatusBadge status={part.revisionStatus} /></span>
-              {!part.active && <span className="mr-3"><Badge tone="amber">Archived</Badge></span>}
-              <button className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-100">
+            <form action={setPartActiveAction.bind(null, id, !part.active)} className="flex flex-wrap items-center justify-end gap-2">
+              <StatusBadge status={part.revisionStatus} />
+              {!part.active && <Badge tone="amber">Archived</Badge>}
+                    <button className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">
                 {part.active ? "Archive" : "Restore"}
               </button>
             </form>
@@ -198,33 +199,35 @@ export default async function PartPage({
           </div>
         )}
         <MakeActiveButton action={activateRevisionAction.bind(null, id)} show={part.revisionStatus === "DRAFT" && part.active} />
-        <fieldset disabled={part.revisionStatus === "INACTIVE"} className="max-w-3xl disabled:opacity-70">
-        <PartForm
-          action={updatePartAction.bind(null, id)}
-          customers={customers.map((c) => ({ id: c.id, name: c.name }))}
-          productClasses={productClasses}
-          values={{
-            type: part.type,
-            customerId: part.customerId,
-            partNumber: part.partNumber,
-            revision: part.revision,
-            description: part.description,
-            productClassId: part.productClassId,
-            notes: part.notes,
-            stockUnit: part.stockUnit,
-            buyUnit: part.buyUnit,
-            buyToStockFactor: dec(part.buyToStockFactor),
-            minOrderQty: dec(part.minOrderQty),
-            makeLotQty: dec(part.makeLotQty),
-            reorderPoint: dec(part.reorderPoint),
-            issueMethod: part.issueMethod,
-            unitCost: dec(part.unitCost),
-          }}
-          submitLabel="Save changes"
-        />
-        </fieldset>
-      </section>
-      <section className="space-y-3" data-testid="part-revisions">
+      </RecordHeaderCard>
+      <RecordSection title="Details" testId="part-details" card>
+          <fieldset disabled={part.revisionStatus === "INACTIVE"} className="max-w-3xl disabled:opacity-70">
+          <PartForm
+            action={updatePartAction.bind(null, id)}
+            customers={customers.map((c) => ({ id: c.id, name: c.name }))}
+            productClasses={productClasses}
+            values={{
+              type: part.type,
+              customerId: part.customerId,
+              partNumber: part.partNumber,
+              revision: part.revision,
+              description: part.description,
+              productClassId: part.productClassId,
+              notes: part.notes,
+              stockUnit: part.stockUnit,
+              buyUnit: part.buyUnit,
+              buyToStockFactor: dec(part.buyToStockFactor),
+              minOrderQty: dec(part.minOrderQty),
+              makeLotQty: dec(part.makeLotQty),
+              reorderPoint: dec(part.reorderPoint),
+              issueMethod: part.issueMethod,
+              unitCost: dec(part.unitCost),
+            }}
+            submitLabel="Save changes"
+          />
+          </fieldset>
+      </RecordSection>
+      <section className="scroll-mt-14 space-y-3" data-testid="part-revisions" id="sec-revisions" data-jump="Revisions">
         <h2 className="text-lg font-semibold">Revisions</h2>
         <p className="text-sm text-steel">
           One revision is active at a time: it’s the one new quotes, sales orders and jobs use. Inactive revisions are kept,

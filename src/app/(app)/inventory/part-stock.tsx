@@ -21,7 +21,7 @@ export async function PartStock({
   const s = await getPartStock(auth, part.id);
   const canManage = hasRole(auth, "ADMIN", "OFFICE");
   return (
-    <section className="space-y-4" data-testid="part-stock">
+    <section className="scroll-mt-14 space-y-4" data-testid="part-stock" id="sec-stock" data-jump="Stock">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Stock</h2>
         {canManage && (

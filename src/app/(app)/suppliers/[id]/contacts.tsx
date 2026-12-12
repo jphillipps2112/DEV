@@ -21,6 +21,7 @@ export function SupplierContactsGrid({ supplierId, contacts }: { supplierId: str
         <EditableRow
           key={c.id}
           testId="supplier-contact-row"
+          values={{ Name: c.name, Title: c.title, Email: c.email, Phone: c.phone }}
           colSpan={COLUMNS.length}
           action={updateSupplierContactAction.bind(null, supplierId, c.id)}
           actions={

@@ -294,7 +294,7 @@ function WorksheetBody({
             Replace the typed prices ({typedPrices.map((s) => s.quantity.toLocaleString("en-US")).join(", ")} pcs) with the worksheet&apos;s
           </label>
         )}
-        <button type="button" onClick={onDone} className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm hover:bg-slate-100">
+        <button type="button" onClick={onDone} className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">
           {canEdit ? "Cancel" : "Close"}
         </button>
         {canEdit && (

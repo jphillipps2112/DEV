@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { RecordHeaderCard } from "@/components/record-card";
 import { chargesForJob } from "@/server/services/misc-charges";
 import { producedForJob } from "@/server/services/job-finish";
 import { requireAuth } from "@/server/auth/current";
@@ -18,7 +19,7 @@ import { updateJobDetailsAction, updateJobMaterialAction, updateJobOperationActi
 import { FreeformJobTools } from "./freeform-job-tools";
 import { JobAddButtons, BuyForJobForm, IssueMaterialForm, RemoveMaterialButton, ReserveStockButton } from "./job-materials";
 import { MaterialStatusCell, MaterialSummary } from "./material-status";
-import { jobMaterialStatus } from "@/server/services/job-material-status";
+import { jobMaterialStatus, MATERIAL_STATE_LABELS } from "@/server/services/job-material-status";
 import { imageFor } from "@/server/services/images";
 import { RecordPicture } from "@/components/record-picture";
 import { openLotsFor } from "@/server/services/inventory";
@@ -108,7 +109,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       <Link href="/jobs" className={`text-sm ${link}`}>← Jobs</Link>
 
       {/* Header: the job as a whole */}
-      <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm" data-testid="record-header">
+      <RecordHeaderCard>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-4">
             {partPicture && <RecordPicture image={partPicture} alt={`${partLabel(job.part)} picture`} />}
@@ -216,13 +217,13 @@ export default async function JobPage({ params, searchParams }: { params: Promis
             {job.notes && <HeaderField label="Notes" wide><span className="whitespace-pre-line">{job.notes}</span></HeaderField>}
           </div>
         )}
-      </section>
+      </RecordHeaderCard>
 
       {canManage && job.freeform && (
         <FreeformJobTools jobId={job.id} number={job.part.partNumber} description={job.part.description} canEdit={changeable} />
       )}
 
-      <section className="space-y-2">
+      <section className="scroll-mt-14 space-y-2" id="sec-routing" data-jump="Routing">
         <h2 className="text-lg font-semibold">Routing</h2>
         <LineGrid columns={stepColumns} testId="job-steps">
           {job.operations.map((o) => {
@@ -235,6 +236,12 @@ export default async function JobPage({ params, searchParams }: { params: Promis
               <EditableRow
                 key={o.id}
                 testId="job-step-row"
+                values={{
+                  Seq: o.sequence, Where: outside ? `Outside${o.vendor ? `: ${o.vendor}` : ""}` : o.workCenter?.name, Description: o.description,
+                  "Setup hrs": outside ? null : o.setupHours, "Run min/pc": outside ? null : o.runMinutesPerPiece,
+                  "Outside $/pc": outside ? o.outsideCostPerPiece : null, "Lot charge $": outside ? o.outsideLotCharge : null,
+                  Progress: STEP_STATUS_LABELS[o.status],
+                }}
                 colSpan={stepColumns.length}
                 action={editable ? updateJobOperationAction.bind(null, job.id, o.id) : undefined}
                 cells={
@@ -302,7 +309,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
           <Link href={`/jobs/${job.id}/pull-ticket`} target="_blank" className="font-medium underline">Print the pull ticket</Link>
         </p>
       )}
-      <section className="space-y-2" data-testid="job-materials">
+      <section className="scroll-mt-14 space-y-2" data-testid="job-materials" id="sec-materials" data-jump="Materials">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">Materials</h2>
           {canManage && workable && job.materials.some((m) => !m.madeInHouse) && (
@@ -323,6 +330,12 @@ export default async function JobPage({ params, searchParams }: { params: Promis
               <EditableRow
                 key={m.id}
                 testId="job-material-row"
+                values={{
+                  Material: m.description, "Step · issue": m.madeInHouse ? null : `${m.step === null ? "First step" : `Step ${m.step}`} · ${m.issueMethod === "BACKFLUSH" ? "backflush" : "by hand"}`,
+                  "Per piece": m.quantityPer, [`For ${job.quantity.toLocaleString("en-US")} pcs`]: m.required,
+                  Status: st ? MATERIAL_STATE_LABELS[st.state] : m.madeInHouse ? "Made on a sub-job" : null,
+                  Issued: m.stocked && !m.madeInHouse ? m.issued : null, "Unit cost": m.unitCost,
+                }}
                 colSpan={materialColumns.length}
                 action={editable ? updateJobMaterialAction.bind(null, job.id, m.id) : undefined}
                 cells={
@@ -402,7 +415,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       </section>
 
       {job.subJobs.length > 0 && (
-        <section className="space-y-3" data-testid="sub-jobs">
+        <section className="scroll-mt-14 space-y-3" data-testid="sub-jobs" id="sec-sub-jobs" data-jump="Sub-jobs">
           <h2 className="text-lg font-semibold">Sub-jobs</h2>
           <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
             <table className="w-full text-left text-sm">
@@ -434,7 +447,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       )}
 
       {job.plannedCost && (
-        <section className="space-y-2 rounded-lg border border-slate-200 bg-white p-5" data-testid="planned-cost">
+        <section className="scroll-mt-14 space-y-2 rounded-lg border border-slate-200 bg-white p-5" data-testid="planned-cost" id="sec-planned-cost" data-jump="Planned cost">
           <h2 className="text-lg font-semibold">Planned cost</h2>
           <dl className="grid gap-3 sm:grid-cols-5">
             <div><dt className="text-sm text-slate-500">Labor</dt><dd className="tabular-nums">{formatMoney(job.plannedCost.labor)}</dd></div>
@@ -483,7 +496,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       )}
 
       {entryRows.length > 0 && (
-        <section className="space-y-3" data-testid="job-time">
+        <section className="scroll-mt-14 space-y-3" data-testid="job-time" id="sec-time" data-jump="Time">
           <h2 className="text-lg font-semibold">Time on this job</h2>
           <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
             <table className="w-full text-left text-sm">
@@ -546,7 +559,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       ) : !job.customer ? (
         <p className="text-sm text-slate-600">Made for stock: when the last step is finished, the good pieces go into stock.</p>
       ) : (
-      <section className="space-y-3" data-testid="job-shipping">
+      <section className="scroll-mt-14 space-y-3" data-testid="job-shipping" id="sec-shipping" data-jump="Shipping">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">
             Shipping{" "}
@@ -555,7 +568,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
             </span>
           </h2>
           {canShip && (
-            <Link href={`/shipments/new?job=${job.id}`} className="rounded-md bg-safety px-4 py-2 text-sm font-medium text-charcoal hover:bg-safety-dark">
+            <Link href={`/shipments/new?job=${job.id}`} className="rounded-md bg-safety px-3 py-1.5 text-sm font-medium text-charcoal hover:bg-safety-dark">
               Ship
             </Link>
           )}

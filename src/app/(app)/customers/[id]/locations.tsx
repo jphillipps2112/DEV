@@ -49,6 +49,10 @@ export function LocationsGrid({ customerId, locations }: { customerId: string; l
         <EditableRow
           key={l.id}
           testId="location-row"
+          values={{
+            Location: l.name, "Address line 1": l.line1, "Address line 2": l.line2, City: l.city, State: l.state, ZIP: l.postalCode,
+            Country: l.country, Contacts: l.contacts,
+          }}
           colSpan={COLUMNS.length}
           action={updateLocationAction.bind(null, customerId, l.id)}
           actions={

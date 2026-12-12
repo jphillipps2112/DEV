@@ -51,7 +51,7 @@ test("partial shipment from a job, then a combined final shipment, packing slip,
   await expect(heading(page, /J-1001/).getByText("Open")).toBeVisible();
 
   // Combined shipment: the rest of J-1001, and 8 of J-1002 marked final (closing it short)
-  await page.getByRole("link", { name: "Shipping" }).click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Shipping" }).click();
   await page.getByRole("link", { name: "New shipment" }).click();
   await formWith(page, "Continue").getByLabel("Customer", { exact: true }).selectOption({ label: "Dayton Hydraulics" });
   await page.getByRole("button", { name: "Continue" }).click();

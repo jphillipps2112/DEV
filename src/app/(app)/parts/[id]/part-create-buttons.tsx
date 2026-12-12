@@ -18,11 +18,11 @@ export function PartCreateButtons({
   if (part.customerId) q.set("customer", part.customerId);
   const made = part.type === "MANUFACTURED";
   return (
-    <div className="flex flex-wrap gap-2" data-testid="part-create">
+    <span className="flex flex-wrap gap-2" data-testid="part-create">
       {made && <Link href={`/quotes/new?${q}`} className={btn}>Create quote</Link>}
       {made && <Link href={`/sales-orders/new?${q}`} className={btn}>Create sales order</Link>}
       {(made || hasRouting) && <Link href={`/jobs/new?part=${part.id}&for=stock`} className={btn}>Create stock job</Link>}
       <Link href={`/purchasing/new?part=${part.id}`} className={btn}>Create purchase order</Link>
-    </div>
+    </span>
   );
 }

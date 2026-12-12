@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { RecordHeaderCard } from "@/components/record-card";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { getReceiver } from "@/server/services/receiving";
 import { UserFacingError } from "@/server/services/errors";
 import { formatMoney, priceText } from "@/lib/money";
 import { NoAccess } from "@/components/ui";
-import { HeaderField, LineGrid } from "@/components/line-grid";
+import { HeaderField, EditableRow, LineGrid } from "@/components/line-grid";
 
 export const metadata = { title: "Receiver — WorkingMan ERP" };
 
@@ -25,12 +26,12 @@ export default async function ReceiverPage({ params }: { params: Promise<{ id: s
   }
   const columns = [
     { label: "#" }, { label: "Item" }, { label: "Received", right: true }, { label: "Price ($)", right: true }, { label: "Total", right: true },
-    { label: "Lot / heat" }, { label: "Bin" }, { label: "Cert note" }, { label: "Went to" },
+    { label: "Lot / heat" }, { label: "Bin" }, { label: "Cert note" }, { label: "Went to" }, { label: "" },
   ];
   return (
     <div className="space-y-6">
       <Link href="/receiving" className={`text-sm ${link}`}>← Receiving</Link>
-      <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm" data-testid="record-header">
+      <RecordHeaderCard>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <h1 className="text-2xl font-semibold">{r.label}</h1>
           <Link href={`/receiving/new?po=${r.po.id}`} className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">Another receiver for {r.po.label}</Link>
@@ -42,25 +43,34 @@ export default async function ReceiverPage({ params }: { params: Promise<{ id: s
           <HeaderField label="Packing slip">{r.packingSlip ?? "—"}</HeaderField>
           {r.notes && <HeaderField label="Notes" wide><span className="whitespace-pre-line">{r.notes}</span></HeaderField>}
         </div>
-      </section>
-      <section className="space-y-2">
+      </RecordHeaderCard>
+      <section className="scroll-mt-14 space-y-2" id="sec-lines-received" data-jump="Lines received">
         <h2 className="text-lg font-semibold">Lines received</h2>
         <LineGrid columns={columns} testId="receiver-lines">
-          <tbody>
-            {r.lines.map((l) => (
-              <tr key={l.id} className="border-t border-slate-100" data-testid="receiver-line">
-                <td className="px-2 py-1.5 text-steel">{l.sequence}</td>
-                <td className="px-2 py-1.5">{l.description}</td>
-                <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums">{l.quantity} {l.unit}</td>
-                <td className="px-2 py-1.5 text-right tabular-nums">{priceText(l.unitPrice)}</td>
-                <td className="px-2 py-1.5 text-right tabular-nums">{formatMoney(l.total)}</td>
-                <td className="px-2 py-1.5">{l.lotNumber ?? (l.stocked ? "—" : "")}</td>
-                <td className="px-2 py-1.5">{l.location ?? ""}</td>
-                <td className="px-2 py-1.5">{l.certNote ?? ""}</td>
-                <td className="px-2 py-1.5" data-testid="receiver-line-to">{l.distribution ?? ""}</td>
-              </tr>
-            ))}
-          </tbody>
+          {r.lines.map((l) => (
+            <EditableRow
+              key={l.id}
+              testId="receiver-line"
+              colSpan={columns.length}
+              values={{
+                "#": l.sequence, Item: l.description, Received: l.quantity, "Price ($)": l.unitPrice, Total: l.total,
+                "Lot / heat": l.lotNumber, Bin: l.location, "Cert note": l.certNote, "Went to": l.distribution,
+              }}
+              cells={
+                <>
+                  <td className="px-2 py-1.5 text-steel">{l.sequence}</td>
+                  <td className="px-2 py-1.5">{l.description}</td>
+                  <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums">{l.quantity} {l.unit}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">{priceText(l.unitPrice)}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">{formatMoney(l.total)}</td>
+                  <td className="px-2 py-1.5">{l.lotNumber ?? (l.stocked ? "—" : "")}</td>
+                  <td className="px-2 py-1.5">{l.location ?? ""}</td>
+                  <td className="px-2 py-1.5">{l.certNote ?? ""}</td>
+                  <td className="px-2 py-1.5" data-testid="receiver-line-to">{l.distribution ?? ""}</td>
+                </>
+              }
+            />
+          ))}
         </LineGrid>
       </section>
     </div>

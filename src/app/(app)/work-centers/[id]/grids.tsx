@@ -21,6 +21,7 @@ export function BillingRatesGrid({
       <EditableRow
         testId="wc-rate-row"
         colSpan={columns.length}
+        values={{ "Billing rate": standardName, "Price ($/h)": standardRate }}
         cells={
           <>
             <td className="px-2 py-1.5 font-medium">{standardName}</td>
@@ -32,6 +33,7 @@ export function BillingRatesGrid({
         <EditableRow
           key={r.id}
           testId="wc-rate-row"
+          values={{ "Billing rate": r.name, "Price ($/h)": r.rate }}
           colSpan={columns.length}
           action={setWorkCenterRateAction.bind(null, workCenterId, r.id)}
           cells={
@@ -73,6 +75,7 @@ export function AlternatesGrid({
         <EditableRow
           key={a.id}
           testId="wc-alternate-row"
+          values={{ "Machine that can take this one's work": a.name, Status: a.active ? "Active" : "Inactive" }}
           colSpan={columns.length}
           actions={
             <ActionButton action={removeWorkCenterAlternateAction.bind(null, workCenterId, a.id)} tone="danger" confirmText={`Stop moving this machine's work to ${a.name}?`}>

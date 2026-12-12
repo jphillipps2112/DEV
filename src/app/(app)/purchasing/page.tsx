@@ -27,7 +27,7 @@ export default async function PurchasingPage({ searchParams }: { searchParams: P
           <option value="ALL">All</option>
           {Object.entries(PO_STATUS_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
-        <button className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-100">Search</button>
+        <button className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">Search</button>
       </form>
       {orders.length === 0 ? (
         <p className="text-slate-600">No purchase orders here.</p>

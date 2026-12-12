@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { RecordHeaderCard } from "@/components/record-card";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { getPurchaseOrder, PO_STATUS_LABELS } from "@/server/services/purchasing";
@@ -56,7 +57,7 @@ export default async function PurchaseOrderPage({ params, searchParams }: { para
       <Link href="/purchasing" className={`text-sm ${link}`}>← Purchasing</Link>
 
       {/* Header: the order as a whole */}
-      <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm" data-testid="record-header">
+      <RecordHeaderCard>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <h1 className="flex flex-wrap items-center gap-3 text-2xl font-semibold">
             {po.label} <Badge tone={receiving ? "amber" : "slate"}>{PO_STATUS_LABELS[po.status]}</Badge>
@@ -82,10 +83,10 @@ export default async function PurchaseOrderPage({ params, searchParams }: { para
             </HeaderField>
           </div>
         </AutoSaveForm>
-      </section>
+      </RecordHeaderCard>
 
       {/* Lines */}
-      <section className="space-y-2">
+      <section className="scroll-mt-14 space-y-2" id="sec-lines" data-jump="Lines">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-semibold">Lines <span className="text-base font-normal text-slate-600">· total {formatMoney(po.total)}</span></h2>
           {draft && <p className="text-sm text-steel">Type in a cell and press Enter or Tab to save. When it’s sent to the supplier, use “Mark as ordered”.</p>}
@@ -141,6 +142,10 @@ export default async function PurchaseOrderPage({ params, searchParams }: { para
               <EditableRow
                 key={l.id}
                 testId="po-line"
+                values={{
+                  "#": l.sequence, Item: l.description, Qty: l.quantity, Unit: l.unit, "Price ($)": l.unitPrice, Total: l.total,
+                  Due: dateInput(l.dueDate), "For jobs / stock": l.forJobs.map((j) => j.label).join(", ") || "Stock", Received: l.received,
+                }}
                 colSpan={columns.length}
                 action={draft ? updatePoLineAction.bind(null, po.id, l.id) : undefined}
                 detail={detail}

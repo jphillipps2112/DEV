@@ -70,7 +70,7 @@ export async function PartStructure({ auth, part, makeOpen = false }: { auth: Au
         </p>
       )}
       {manufactured && (
-        <section className="space-y-2" data-testid="part-routing">
+        <section className="scroll-mt-14 space-y-2" data-testid="part-routing" id="sec-routing" data-jump="Routing">
           <h2 className="text-lg font-semibold">Routing</h2>
           <p className="text-sm text-steel">The usual steps to make one lot of this part, in order. Change a box and press Enter or Tab to save it.</p>
           <LineGrid columns={ROUTING_COLUMNS} testId="routing-grid">
@@ -82,6 +82,11 @@ export async function PartStructure({ auth, part, makeOpen = false }: { auth: Au
                 <EditableRow
                   key={o.id}
                   testId="routing-row"
+                  values={{
+                    Step: i + 1, Where: outside ? `Outside${o.vendor ? `: ${o.vendor}` : ""}` : o.workCenter?.name, Description: o.description,
+                    "Setup hrs": outside ? null : formatQty(o.setupHours), "Run min/pc": outside ? null : formatQty(o.runMinutesPerPiece),
+                    "Outside $/pc": outside ? o.costPerPiece.toFixed(4) : null, "Lot charge $": outside ? o.lotCharge.toFixed(2) : null,
+                  }}
                   colSpan={ROUTING_COLUMNS.length}
                   action={readOnly ? undefined : updatePartOperationAction.bind(null, part.id, o.id)}
                   cells={
@@ -117,7 +122,7 @@ export async function PartStructure({ auth, part, makeOpen = false }: { auth: Au
       )}
 
       {manufactured && (
-        <section className="space-y-2" data-testid="part-bom">
+        <section className="scroll-mt-14 space-y-2" data-testid="part-bom" id="sec-bill-of-materials" data-jump="Bill of materials">
           <h2 className="text-lg font-semibold">Bill of materials</h2>
           <p className="text-sm text-steel">
             What one of this part is made from. Quantities are in each material’s stock unit. Manufactured materials can have
@@ -130,6 +135,11 @@ export async function PartStructure({ auth, part, makeOpen = false }: { auth: Au
                 <EditableRow
                   key={l.id}
                   testId="bom-row"
+                  values={{
+                    Material: partLabel(l.component), Description: l.component.description, Type: PART_TYPE_LABELS[l.component.type],
+                    "Qty per": formatQty(l.quantityPer), "Used at step": stepChoices.find((c) => c.value === l.operationId)?.label ?? "First step",
+                    Note: l.notes,
+                  }}
                   colSpan={BOM_COLUMNS.length}
                   action={readOnly ? undefined : updateBomLineAction.bind(null, part.id, l.id)}
                   cells={
@@ -204,7 +214,7 @@ export async function PartStructure({ auth, part, makeOpen = false }: { auth: Au
       )}
 
       {exploded && exploded.rows.length > 0 && (
-        <section className="space-y-3" data-testid="part-exploded">
+        <section className="scroll-mt-14 space-y-3" data-testid="part-exploded" id="sec-all-levels" data-jump="All levels">
           <h2 className="text-lg font-semibold">{hasSubLevels ? "All levels" : "Material cost"}</h2>
           <p className="text-sm text-steel">
             Everything that goes into one {partLabel(part)}, at every level, with quantities multiplied through the
@@ -254,7 +264,7 @@ export async function PartStructure({ auth, part, makeOpen = false }: { auth: Au
         </section>
       )}
 
-      <section className="space-y-2" data-testid="part-used-in">
+      <section className="scroll-mt-14 space-y-2" data-testid="part-used-in" id="sec-used-in" data-jump="Used in">
         <h2 className="text-lg font-semibold">Used in</h2>
         {usedIn.length === 0 ? (
           <p className="text-sm text-steel">Not used in any other part’s bill of materials.</p>

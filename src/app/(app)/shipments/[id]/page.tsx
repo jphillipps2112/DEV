@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { RecordHeaderCard } from "@/components/record-card";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { jobNumberLabel } from "@/server/services/jobs";
@@ -53,7 +54,7 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
       <Link href="/shipments" className={`text-sm ${link}`}>← Shipping</Link>
 
       {/* Header: the shipment as a whole */}
-      <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm" data-testid="record-header">
+      <RecordHeaderCard>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <h1 className="flex items-center gap-3 text-2xl font-semibold">
             {shipmentNumberLabel(s.number)}
@@ -78,15 +79,19 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
           </p>
         )}
         {canEdit ? <AutoSaveForm action={updateShipmentDetailsAction.bind(null, s.id)} testId="shipment-header" className="space-y-1">{fields}</AutoSaveForm> : fields}
-      </section>
+      </RecordHeaderCard>
 
-      <section className="space-y-2">
+      <section className="scroll-mt-14 space-y-2" id="sec-what-shipped" data-jump="What shipped">
         <h2 className="text-lg font-semibold">What shipped</h2>
         <LineGrid columns={columns} testId="shipment-lines">
           {s.lines.map((l) => (
             <EditableRow
               key={l.id}
               testId="shipment-line"
+              values={{
+                Job: jobNumberLabel(l.job.number), Part: `${partLabel(l.job.part)} ${l.job.part.description ?? ""}`.trim(), PO: l.job.customerPo,
+                Ordered: l.ordered, "Shipped before": l.shippedBefore, "This shipment": l.quantity, Backordered: l.finalShipment ? 0 : l.backordered,
+              }}
               colSpan={columns.length}
               cells={
                 <>

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { RecordHeaderCard, RecordSection } from "@/components/record-card";
-import { LineGrid } from "@/components/line-grid";
+import { EditableRow, LineGrid } from "@/components/line-grid";
 import { canEditImage, imageFor } from "@/server/services/images";
 import { RecordPicture } from "@/components/record-picture";
 import { requireAuth } from "@/server/auth/current";
@@ -46,21 +46,21 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
         actions={
           <div className="flex items-center gap-2">
             {s.active && (
-              <Link href={`/purchasing/new?supplier=${id}`} className="rounded-md bg-safety px-3 py-2 text-sm font-medium text-charcoal hover:bg-safety-dark">
+              <Link href={`/purchasing/new?supplier=${id}`} className="rounded-md bg-safety px-3 py-1.5 text-sm font-medium text-charcoal hover:bg-safety-dark">
                 Create PO
               </Link>
             )}
             {s.active && (
-              <Link href={`/rfqs/new?supplier=${id}`} className="rounded-md bg-safety px-3 py-2 text-sm font-medium text-charcoal hover:bg-safety-dark">
+              <Link href={`/rfqs/new?supplier=${id}`} className="rounded-md bg-safety px-3 py-1.5 text-sm font-medium text-charcoal hover:bg-safety-dark">
                 Create RFQ
               </Link>
             )}
-            <Link href={`/suppliers/${id}/receive`} className="rounded-md bg-safety px-3 py-2 text-sm font-medium text-charcoal hover:bg-safety-dark">
+            <Link href={`/suppliers/${id}/receive`} className="rounded-md bg-safety px-3 py-1.5 text-sm font-medium text-charcoal hover:bg-safety-dark">
               Receive material
             </Link>
             <form action={setSupplierActiveAction.bind(null, id, !s.active)}>
               {!s.active && <span className="mr-3"><Badge tone="amber">Archived</Badge></span>}
-              <button className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-100">{s.active ? "Archive" : "Restore"}</button>
+              <button className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">{s.active ? "Archive" : "Restore"}</button>
             </form>
           </div>
         }
@@ -84,37 +84,49 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
         />
       </RecordSection>
       <RecordSection title="Purchase orders">
-        <LineGrid columns={[{ label: "PO" }, { label: "Status" }, { label: "Due" }, { label: "Total", right: true }]} testId="supplier-pos">
+        <LineGrid columns={[{ label: "PO" }, { label: "Status" }, { label: "Due" }, { label: "Total", right: true }, { label: "" }]} testId="supplier-pos">
           {orders.map((o) => (
-            <tbody key={o.id} className="border-b border-slate-200 last:border-b-0" data-testid="supplier-po-row">
-              <tr className="hover:bg-offwhite/60">
-                <td className="px-2 py-1.5"><Link href={`/purchasing/${o.id}`} className={link}>{poNumberLabel(o.number)}</Link></td>
-                <td className="px-2 py-1.5">{PO_STATUS_LABELS[o.status]}</td>
-                <td className="px-2 py-1.5">{fmt(o.dueDate)}</td>
-                <td className="px-2 py-1.5 text-right tabular-nums">{formatMoney(o.total)}</td>
-              </tr>
-            </tbody>
+            <EditableRow
+              key={o.id}
+              testId="supplier-po-row"
+              colSpan={5}
+              values={{ PO: poNumberLabel(o.number), Status: PO_STATUS_LABELS[o.status], Due: o.dueDate ? o.dueDate.toISOString().slice(0, 10) : null, Total: o.total }}
+              cells={
+                <>
+                  <td className="px-2 py-1.5"><Link href={`/purchasing/${o.id}`} className={link}>{poNumberLabel(o.number)}</Link></td>
+                  <td className="px-2 py-1.5">{PO_STATUS_LABELS[o.status]}</td>
+                  <td className="px-2 py-1.5">{fmt(o.dueDate)}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">{formatMoney(o.total)}</td>
+                </>
+              }
+            />
           ))}
           {orders.length === 0 && (
-            <tbody><tr><td colSpan={4} className="px-3 py-2 text-sm text-slate-600">None yet.</td></tr></tbody>
+            <tbody><tr><td colSpan={5} className="px-3 py-2 text-sm text-slate-600">None yet.</td></tr></tbody>
           )}
         </LineGrid>
       </RecordSection>
       <RecordSection title="RFQs" hint={won + lost > 0 ? `Accepted ${won} · not chosen ${lost}` : undefined}>
-        <LineGrid columns={[{ label: "RFQ" }, { label: "Status" }, { label: "Sent" }, { label: "Priced" }, { label: "Total", right: true }]} testId="supplier-rfqs">
+        <LineGrid columns={[{ label: "RFQ" }, { label: "Status" }, { label: "Sent" }, { label: "Priced" }, { label: "Total", right: true }, { label: "" }]} testId="supplier-rfqs">
           {rfqs.map((r) => (
-            <tbody key={r.id} className="border-b border-slate-200 last:border-b-0" data-testid="supplier-rfq-row">
-              <tr className="hover:bg-offwhite/60">
-                <td className="px-2 py-1.5"><Link href={`/rfqs/${r.id}`} className={link}>{r.label}</Link></td>
-                <td className="px-2 py-1.5">{RFQ_STATUS_LABELS[r.status]}</td>
-                <td className="px-2 py-1.5">{fmt(r.sentAt)}</td>
-                <td className="px-2 py-1.5">{r.priced} of {r.lines} lines</td>
-                <td className="px-2 py-1.5 text-right tabular-nums">{formatMoney(r.total)}</td>
-              </tr>
-            </tbody>
+            <EditableRow
+              key={r.id}
+              testId="supplier-rfq-row"
+              colSpan={6}
+              values={{ RFQ: r.label, Status: RFQ_STATUS_LABELS[r.status], Sent: r.sentAt ? r.sentAt.toISOString().slice(0, 10) : null, Priced: r.priced, Total: r.total }}
+              cells={
+                <>
+                  <td className="px-2 py-1.5"><Link href={`/rfqs/${r.id}`} className={link}>{r.label}</Link></td>
+                  <td className="px-2 py-1.5">{RFQ_STATUS_LABELS[r.status]}</td>
+                  <td className="px-2 py-1.5">{fmt(r.sentAt)}</td>
+                  <td className="px-2 py-1.5">{r.priced} of {r.lines} lines</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">{formatMoney(r.total)}</td>
+                </>
+              }
+            />
           ))}
           {rfqs.length === 0 && (
-            <tbody><tr><td colSpan={5} className="px-3 py-2 text-sm text-slate-600">None yet.</td></tr></tbody>
+            <tbody><tr><td colSpan={6} className="px-3 py-2 text-sm text-slate-600">None yet.</td></tr></tbody>
           )}
         </LineGrid>
       </RecordSection>

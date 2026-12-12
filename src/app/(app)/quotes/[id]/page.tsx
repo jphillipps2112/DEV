@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { RecordHeaderCard } from "@/components/record-card";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { getQuote, quoteNumberLabel, STATUS_CHANGES } from "@/server/services/quotes";
@@ -97,7 +98,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
       <Link href="/quotes" className="text-sm text-charcoal underline decoration-steel/50 underline-offset-2 hover:decoration-charcoal">← Quotes</Link>
 
       {/* Header: the quote as a whole */}
-      <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm" data-testid="record-header">
+      <RecordHeaderCard>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <h1 className="flex items-center gap-3 text-2xl font-semibold">
             {quoteNumberLabel(quote.number)} <QuoteStatusBadge status={quote.status} />
@@ -185,10 +186,10 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
             <HeaderField label="Internal notes (not printed)" wide><span className="whitespace-pre-line">{quote.internalNotes ?? "—"}</span></HeaderField>
           </div>
         )}
-      </section>
+      </RecordHeaderCard>
 
       {quote.status === "WON" && (
-        <section className="space-y-4 rounded-lg border-2 border-green-200 bg-green-50/40 p-5">
+        <section className="scroll-mt-14 space-y-4 rounded-lg border-2 border-green-200 bg-green-50/40 p-5" id="sec-create-sales-order" data-jump="Create sales order">
           <h2 className="text-lg font-semibold">Create sales order</h2>
           {orders.length > 0 && (
             <p className="text-sm" data-testid="quote-orders">
@@ -229,7 +230,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
 
       {/* Lines */}
       <SectionsProvider defaultOpen={false}>
-      <section className="space-y-2">
+      <section className="scroll-mt-14 space-y-2" id="sec-lines" data-jump="Lines">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-semibold">Lines</h2>
           <div className="flex flex-wrap items-baseline gap-3">
@@ -247,6 +248,11 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
             <QuoteLineRow
               key={line.id}
               number={i + 1}
+              values={{
+                "#": i + 1, Item: `${line.part.partNumber ? partLabel(line.part) : ""} ${line.part.description ?? ""} ${line.part.productClass ?? ""}`.trim(),
+                "Billing rate": line.billingRate?.name ?? quoteRateName, "Material $/pc": line.materialCostPerPiece,
+                Steps: line.operations.length + line.outside.length, Charges: line.charges.length ? line.chargesTotal : null,
+              }}
               quoteId={quote.id}
               line={line}
               editable={editable}
