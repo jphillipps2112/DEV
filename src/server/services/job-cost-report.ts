@@ -7,6 +7,8 @@ import { jobActualLabor } from "./time-tracking";
 import { toCents } from "./job-cost";
 import { chargesForJob } from "./misc-charges";
 import { producedForJob } from "./job-finish";
+import { jobActualsInTx } from "./job-actuals";
+import { tenantDb } from "../db/tenant";
 
 /**
  * Job cost summary: estimate (planned) against actual, and profit. Admin + Office.
@@ -15,9 +17,12 @@ import { producedForJob } from "./job-finish";
  *            copied onto the step (what the quote used).
  *   Actual,   per in-house step = Σ its time entries: labor (hours × pay × pay class × (1 + burden))
  *            + machine (hours × machine + overhead rate).
- *   Outside  = planned vendor cost (vendor bills aren't linked to jobs yet, so actual = planned).
- *   Material = planned from the job's materials; actual = issued from stock less returns, plus
- *            non-stock purchases received for the job.
+ *   Outside  = estimate from the step's cost per piece × qty + lot charge; actual = what was received on the step's
+ *            purchase order lines, at the price paid (nothing until it is received).
+ *   Material = planned from the job's materials; actual = issued from stock less returns, plus typed-in
+ *            material received for the job. Reserved stock is not a cost.
+ *   Committed = sent POs for the job not yet received (material and outside services), shown beside actual.
+ *   Timing rules: see job-actuals.ts.
  *   Revenue  = unit price × pieces shipped (order quantity until something ships), plus the order line's
  *            miscellaneous charges (tooling, handling…) when this is the line's first job.
  *   Stock    = pieces made for stock are credited back: estimate per piece × stock quantity, actual = the value
@@ -45,6 +50,10 @@ export type StepLine = {
   actual: string;
   variance: string; // actual − estimate (positive = over estimate)
   noTime: boolean; // an in-house step finished without time entries
+  /** Outside steps: on a sent PO, not yet received. */
+  committed: string | null;
+  /** Outside steps: done (or under way) but nothing received or on order for it. */
+  notBought: boolean;
 };
 
 /** Margin as a percentage with one decimal, or null when there is no revenue. */
@@ -56,14 +65,20 @@ export function marginPercent(profit: Prisma.Decimal, revenue: Prisma.Decimal) {
 /** One job's estimate and actual, without its sub-jobs. */
 async function oneJob(ctx: Ctx, jobId: string) {
   const job = await getJob(ctx, jobId);
-  const [labor, shipping] = await Promise.all([jobActualLabor(ctx, jobId), shipmentsForJob(ctx, jobId)]);
+  const [labor, shipping, actuals] = await Promise.all([
+    jobActualLabor(ctx, jobId),
+    shipmentsForJob(ctx, jobId),
+    tenantDb(ctx.companyId).$transaction((tx) => jobActualsInTx(tx, ctx.companyId, [jobId])),
+  ]);
   const qty = D(job.quantity);
 
   const exact = new Map<number, { est: Prisma.Decimal; act: Prisma.Decimal; planned: Prisma.Decimal; hours: Prisma.Decimal }>();
   const steps: StepLine[] = job.operations.map((o) => {
     if (o.kind === "OUTSIDE") {
       const est = D(o.outsideCostPerPiece ?? 0).mul(qty).add(D(o.outsideLotCharge ?? 0));
-      exact.set(o.sequence, { est, act: est, planned: ZERO, hours: ZERO });
+      const act = actuals.outsideByStep.get(o.id) ?? ZERO;
+      const committed = actuals.committedOutsideByStep.get(o.id) ?? ZERO;
+      exact.set(o.sequence, { est, act, planned: ZERO, hours: ZERO });
       return {
         sequence: o.sequence,
         where: `Outside${o.vendor ? `: ${o.vendor}` : ""}${o.description ? ` · ${o.description}` : ""}`,
@@ -77,9 +92,11 @@ async function oneJob(ctx: Ctx, jobId: string) {
         estimate: toCents(est),
         actualLabor: null,
         actualMachine: null,
-        actual: toCents(est),
-        variance: "0.00",
+        actual: toCents(act),
+        variance: toCents(act.sub(est)),
         noTime: false,
+        committed: toCents(committed),
+        notBought: o.status !== "PENDING" && act.isZero() && committed.isZero(),
       };
     }
     const hours = D(o.setupHours).add(D(o.runMinutesPerPiece).mul(qty).div(60));
@@ -104,6 +121,8 @@ async function oneJob(ctx: Ctx, jobId: string) {
       actual: toCents(act),
       variance: toCents(act.sub(est)),
       noTime: o.status === "DONE" && !t,
+      committed: null,
+      notBought: false,
     };
   });
 
@@ -121,20 +140,23 @@ async function oneJob(ctx: Ctx, jobId: string) {
     machine: sum(inHouse.map((s) => s.actualMachine)),
     inHouse: exactSum(inHouse, "act"),
     outside: exactSum(outside, "act"),
-    material: D(job.actualMaterial ?? 0),
+    material: actuals.material,
   };
+  const committed = { outside: actuals.committedOutside, material: actuals.committedMaterial };
 
   const hours = { planned: exactSum(inHouse, "planned"), actual: exactSum(inHouse, "hours") };
-  return { job, labor, shipping, qty, steps, inHouse, outside, est, act, hours, estimate: est.inHouse.add(est.outside).add(est.material), actual: act.inHouse.add(act.outside).add(act.material) };
+  return { job, labor, shipping, qty, steps, inHouse, outside, est, act, committed, hours, estimate: est.inHouse.add(est.outside).add(est.material), actual: act.inHouse.add(act.outside).add(act.material) };
 }
 
 export async function jobCostReport(ctx: Ctx, jobId: string) {
   requireRole(ctx, "ADMIN", "OFFICE");
-  const { job, labor, shipping, qty, steps, outside, est, act, hours, estimate, actual } = await oneJob(ctx, jobId);
+  const { job, labor, shipping, qty, steps, est, act, committed, hours, estimate, actual } = await oneJob(ctx, jobId);
   // Sub-jobs (assemblies made as J-1001-01 …): their own estimate and actual, rolled up.
   const subs = await Promise.all(job.subJobs.map((s) => oneJob(ctx, s.id)));
   const subEstimate = subs.reduce((t, s) => t.add(s.estimate), ZERO);
   const subActual = subs.reduce((t, s) => t.add(s.actual), ZERO);
+  const subCommitted = subs.reduce((t, s) => t.add(s.committed.material).add(s.committed.outside), ZERO);
+  const committedTotal = committed.material.add(committed.outside).add(subCommitted);
 
   const madeTotal = estimate.add(subEstimate);
   const madeActual = actual.add(subActual);
@@ -174,12 +196,12 @@ export async function jobCostReport(ctx: Ctx, jobId: string) {
     steps,
     subJobs: subs.map((s) => ({ label: s.job.label, part: s.job.part, estimate: toCents(s.estimate), actual: toCents(s.actual) })),
     rows: [
-      { key: "inHouse", label: "In-house (labor + machine)", estimate: toCents(est.inHouse), actual: toCents(act.inHouse) },
-      { key: "outside", label: "Outside services", estimate: toCents(est.outside), actual: toCents(act.outside) },
-      { key: "material", label: "Material", estimate: toCents(est.material), actual: toCents(act.material) },
-      ...(subs.length ? [{ key: "subJobs", label: "Sub-jobs", estimate: toCents(subEstimate), actual: toCents(subActual) }] : []),
+      { key: "inHouse", label: "In-house (labor + machine)", estimate: toCents(est.inHouse), actual: toCents(act.inHouse), committed: "0.00" },
+      { key: "outside", label: "Outside services", estimate: toCents(est.outside), actual: toCents(act.outside), committed: toCents(committed.outside) },
+      { key: "material", label: "Material", estimate: toCents(est.material), actual: toCents(act.material), committed: toCents(committed.material) },
+      ...(subs.length ? [{ key: "subJobs", label: "Sub-jobs", estimate: toCents(subEstimate), actual: toCents(subActual), committed: toCents(subCommitted) }] : []),
       ...(job.stockQuantity > 0 || produced.quantity.gt(0)
-        ? [{ key: "stock", label: `Put into stock (${produced.quantity.gt(0) ? produced.quantity.toString() : job.stockQuantity} pcs)`, estimate: toCents(stockEstimate.neg()), actual: toCents(produced.value.neg()) }]
+        ? [{ key: "stock", label: `Put into stock (${produced.quantity.gt(0) ? produced.quantity.toString() : job.stockQuantity} pcs)`, estimate: toCents(stockEstimate.neg()), actual: toCents(produced.value.neg()), committed: "0.00" }]
         : []),
     ].map((r) => ({ ...r, variance: toCents(D(r.actual).sub(r.estimate)) })),
     actualSplit: { labor: toCents(act.labor), machine: toCents(act.machine) },
@@ -187,6 +209,7 @@ export async function jobCostReport(ctx: Ctx, jobId: string) {
       estimate: toCents(estimateTotal),
       actual: toCents(actualTotal),
       variance: toCents(actualTotal.sub(estimateTotal)),
+      committed: toCents(committedTotal),
       plannedHours: plannedHours.toFixed(2),
       actualHours: actualHours.toFixed(2),
     },
@@ -209,7 +232,9 @@ export async function jobCostReport(ctx: Ctx, jobId: string) {
       ...(job.plannedCost!.missing > 0 ? [`${job.plannedCost!.missing} planned step or material has no rate or cost, so the estimate is low.`] : []),
       ...(labor.missing > 0 ? [`${labor.missing} time ${labor.missing === 1 ? "entry has" : "entries have"} no pay rate or machine rate, so actual cost is low.`] : []),
       ...(steps.some((s) => s.noTime) ? ["Some in-house steps were finished without time entries."] : []),
-      ...(outside.length ? ["Outside services show the planned vendor cost (vendor bills aren't linked to jobs yet)."] : []),
+      ...(steps.some((s) => s.notBought)
+        ? ["An outside service step is under way or done but nothing was received or ordered for it on a purchase order, so it has no actual cost yet."]
+        : []),
     ],
   };
 }

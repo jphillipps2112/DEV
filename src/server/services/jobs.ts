@@ -1,4 +1,5 @@
 import { planJobStockInTx } from "./job-reserve";
+import { jobActualsInTx } from "./job-actuals";
 import { z } from "zod";
 import { itemOf } from "@/lib/items";
 import { formatQty } from "@/lib/quantity";
@@ -279,14 +280,10 @@ export async function getJob(ctx: Ctx, id: string) {
     orderBy: { subNumber: "asc" },
   });
   const showPrices = hasRole(ctx, ...CAN_MANAGE);
-  // Actual material so far: stock issued less returned, plus non-stock purchases for the job.
-  const [moves, bought] = showPrices
-    ? await Promise.all([
-        db.stockMove.aggregate({ where: { jobId: j.id }, _sum: { value: true } }),
-        db.poLineAllocation.aggregate({ where: { jobId: j.id, line: { partId: null } }, _sum: { valueReceived: true } }),
-      ])
-    : [null, null];
-  const actualMaterial = (moves?._sum.value ?? new Prisma.Decimal(0)).neg().add(bought?._sum.valueReceived ?? 0);
+  // Actual material so far: issued from stock less returns, plus typed-in material received for the job
+  // (outside services received on POs are outside cost, not material: see job-actuals.ts).
+  const actuals = showPrices ? await db.$transaction((tx) => jobActualsInTx(tx, ctx.companyId, [j.id])) : null;
+  const actualMaterial = actuals?.material ?? new Prisma.Decimal(0);
   const own = jobPlannedCost(j);
   const subCosts = subs.map((s) => jobPlannedCost(s));
   const rollUp = subCosts.reduce((sum, c) => sum.add(c.total), own.total);

@@ -90,6 +90,7 @@ export default async function JobCostPage({ params }: { params: Promise<{ id: st
               <th className={`${cell} text-right`}>Estimate</th>
               <th className={`${cell} text-right`}>Actual</th>
               <th className={`${cell} text-right`}>Over (+) / under (−)</th>
+              <th className={`${cell} text-right`}>Committed (on order)</th>
             </tr>
           </thead>
           <tbody>
@@ -106,6 +107,7 @@ export default async function JobCostPage({ params }: { params: Promise<{ id: st
                 <td className={num}>{formatMoney(row.estimate)}</td>
                 <td className={num}>{formatMoney(row.actual)}</td>
                 <td className={`${num} ${varianceClass(row.variance)}`}>{signed(row.variance)}</td>
+                <td className={num} data-testid={`cost-committed-${row.key}`}>{row.committed === "0.00" ? "—" : formatMoney(row.committed)}</td>
               </tr>
             ))}
             <tr className="font-semibold">
@@ -113,12 +115,13 @@ export default async function JobCostPage({ params }: { params: Promise<{ id: st
               <td className={num}>{formatMoney(r.totals.estimate)}</td>
               <td className={num}>{formatMoney(r.totals.actual)}</td>
               <td className={`${num} ${varianceClass(r.totals.variance)}`} data-testid="cost-total-variance">{signed(r.totals.variance)}</td>
+              <td className={num} data-testid="cost-committed-total">{r.totals.committed === "0.00" ? "—" : formatMoney(r.totals.committed)}</td>
             </tr>
             <tr>
               <td className={cell}>Cost per piece</td>
               <td className={num}>{formatMoney(r.revenue.perPieceEstimate)}</td>
               <td className={num}>{r.revenue.perPieceActual ? formatMoney(r.revenue.perPieceActual) : "—"}</td>
-              <td className={cell} />
+              <td className={cell} colSpan={2} />
             </tr>
           </tbody>
         </table>
@@ -151,6 +154,8 @@ export default async function JobCostPage({ params }: { params: Promise<{ id: st
                 <td className={cell}>
                   {s.where}
                   {s.noTime && <span className="block text-xs text-amber-700">finished without time entries</span>}
+                  {s.committed && s.committed !== "0.00" && <span className="block text-xs text-slate-600">on order: {formatMoney(s.committed)}</span>}
+                  {s.notBought && <span className="block text-xs text-amber-700">nothing received or ordered on a PO yet</span>}
                 </td>
                 <td className={num}>{s.plannedHours ?? "—"}</td>
                 <td className={num}>{s.actualSetupHours ?? "—"}</td>
@@ -195,8 +200,10 @@ export default async function JobCostPage({ params }: { params: Promise<{ id: st
       )}
       <p className="text-xs text-slate-600">
         Estimate: planned hours × the work center&apos;s all-in rate copied onto each step, planned outside cost, and planned
-        material. Actual: time clocked on the shop floor (pay × pay class × burden, plus machine rate), material issued
-        and bought for the job. Over (+) means it cost more than estimated.
+        material. Actual, counted when it happens: labor and machine when time is stopped on the shop floor (pay × pay class ×
+        burden, plus machine rate); material when it is issued to the job (reserved stock is still inventory) or received for
+        it; outside services when their purchase order line is received, at the price paid. Committed: sent purchase orders for
+        the job not yet received. Over (+) means it cost more than estimated.
       </p>
     </div>
   );
