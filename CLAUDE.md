@@ -751,8 +751,7 @@ Online customers, invoices and items later.
   PO** (was "New purchase order") and **Receive material**: a screen (`/suppliers/<id>/receive`) listing every open line on
   the supplier's ordered and partly received POs (drafts aren't offered), earliest due first (then PO number), with what was
   ordered, received and is still to come, and who it is for (jobs or stock); each line has the same receive form as on the PO.
-  This is the first part of the shop-wide Receiving screen. **Create RFQ** waits for RFQs to be built. The "start from either
-  end" plan is done apart from that. 324 logic + 62 browser tests.
+  This is the first part of the shop-wide Receiving screen. **Create RFQ** came with RFQs (piece E). 324 logic + 62 browser tests.
 - **Part search everywhere** (branch `part-search-everywhere`, owner request). The quote's PART SEARCH window is now one shared
   component (`src/components/part-search.tsx`, `PartSearchButton`; search action `parts/search-actions.ts`; service
   `searchParts` with a purpose: **SELL** = a customer's quote, order or job: their made parts and shop parts; **MAKE** = a stock
@@ -849,6 +848,23 @@ Online customers, invoices and items later.
   screen also makes a receiver; PO receipts link to their receiver and show the bin and where it went. Table `Receiver`,
   `PoReceipt.receiverId` and `distribution` (no data conversion: receipts made before this have no receiver). Logic in
   `receiveDelivery` (`services/purchasing.ts`) and `services/receiving.ts`. 345 logic + 68 browser tests.
+- **RFQs** (branch `rfqs`, piece E of the purchasing and shop floor plan). **Purchasing → RFQs** (Admin + Office): requests
+  for quote RFQ-1001… per company, Draft → **Mark as sent** → Closed (every line on a PO) or Cancelled; "Back to draft" while
+  sent. **New RFQ** (also **Create RFQ** on a supplier's screen, which fills in that supplier): first supplier, respond-by date,
+  notes printed on the RFQ. **Suppliers asked**: as many as wanted ("Ask another supplier"; removing one clears its prices).
+  **Lines** (draft only), with the same three buttons as POs: **SEARCH JOB REQUIREMENTS** (one line per part, rounded up to
+  whole buy units and the minimum order, each job's share kept; a requirement already on an open RFQ shows "On RFQ-…"), **PART
+  SEARCH** and **QUICK PART** (typed item, e.g. an outside service); quantity and a note for the supplier typed in place.
+  **Print RFQ** per supplier (letterhead, "Attn:", respond-by, items with quantity, blank columns for their price and lead
+  time, notes, footer; save as PDF to email). Once sent, **Enter replies** per supplier (price per unit, lead time in days,
+  note; blank = no quote) and **Compare prices** (lowest in bold); each line is ordered from the lowest price (then shortest
+  lead time) unless "Order from" picks another supplier. **Create purchase orders** makes one draft PO per supplier ("From
+  RFQ-1001") with the jobs' portions on its lines; the RFQ header lists the POs and the RFQ closes when every line is on one.
+  Taking a line off that PO (or cancelling the PO) reopens the RFQ. Tables `Rfq`, `RfqSupplier`, `RfqLine`,
+  `RfqLineRequirement`, `RfqQuote` (no data conversion). Logic in `services/rfqs.ts`; the requirement search window is shared
+  with POs (`src/components/requirement-search.tsx`). **Piece E done: the purchasing and shop floor plan (A–E) is finished.**
+  Not yet: RFQs from the estimating screens (quote materials / outside services), emailing RFQs from the app.
+  348 logic + 69 browser tests.
 - **Jobs reserve stock and make requirements** (branch `job-reserve`, piece A of the purchasing plan; owner: "Reserve it").
   When a job is made (any way: New job, Create jobs, sales order release, stock job, sub-jobs) and when a material or an
   outside-service step is added to an open job, the job **checks stock**: each bought-in material still needed is
@@ -1060,5 +1076,6 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-11 | Receiving: every delivery is a numbered receiver for one PO; receipts made before receivers keep none (not converted). A receiver's lines start blank ("Fill in everything still to come" fills them) so nothing is received by mistake. Receiving stays Admin + Office for now. |
 | 2026-12-11 | PO buttons: a requirement for a part already on the draft PO joins that line (its stock extra is used first), so a PO has one line per part. |
 | 2026-12-11 | Issuing at the scan station only takes material that is on the job's materials list; the office adds anything else first. |
+| 2026-12-12 | RFQs: one RFQ goes to several suppliers; each line is ordered from the lowest price unless the buyer picks another; "Create purchase orders" makes one draft PO per supplier carrying the jobs' portions. Printed (save as PDF) rather than emailed until an email service is chosen. |
 | 2026-12-11 | Shop floor scanning: the station signs the person out after each start or stop (shared PC). Steps added on the floor (step 0) don't count toward planned piece-count rules or the Short flag. Scrap reasons are switched off, never deleted; the name is copied onto each time entry. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

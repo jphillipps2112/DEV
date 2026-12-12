@@ -42,7 +42,7 @@ const optionalDate = z
 type AllocForCount = { quantity: Prisma.Decimal; quantityReceived: Prisma.Decimal; line: { purchaseOrder: { status: string } } };
 
 /** How much a set of PO allocations has bought: cancelled POs count nothing, closed-short ones only what came. */
-function orderedOf(allocs: AllocForCount[]) {
+export function orderedOf(allocs: AllocForCount[]) {
   return allocs.reduce((s, a) => {
     const status = a.line.purchaseOrder.status;
     if (status === "CANCELLED") return s;
@@ -51,7 +51,7 @@ function orderedOf(allocs: AllocForCount[]) {
   }, ZERO);
 }
 
-const allocInclude = {
+export const allocInclude = {
   allocations: {
     include: { line: { select: { stockFactor: true, purchaseOrder: { select: { id: true, number: true, status: true } } } } },
   },
@@ -207,8 +207,19 @@ export async function materialSupply(ctx: Ctx, jobId: string) {
 
 // ---------- buying ----------
 
+/** Stock units → what to buy in the part's buy unit: rounded up to whole buy units and at least the minimum order. */
+export function buyQuantity(
+  part: { buyUnit: string | null; buyToStockFactor: Prisma.Decimal; minOrderQty: Prisma.Decimal | null },
+  stock: Prisma.Decimal,
+) {
+  const factor = part.buyUnit ? part.buyToStockFactor : new Prisma.Decimal(1);
+  let buy = part.buyUnit ? stock.div(factor).toDecimalPlaces(0, Prisma.Decimal.ROUND_UP) : roundQty(stock);
+  if (part.minOrderQty && buy.lt(part.minOrderQty)) buy = part.minOrderQty;
+  return buy;
+}
+
 /** An outside service's planned price per piece: cost per piece plus the lot charge spread over the job. */
-function outsidePrice(op: { outsideCostPerPiece: Prisma.Decimal; outsideLotCharge: Prisma.Decimal }, quantity: number) {
+export function outsidePrice(op: { outsideCostPerPiece: Prisma.Decimal; outsideLotCharge: Prisma.Decimal }, quantity: number) {
   return op.outsideCostPerPiece.add(quantity > 0 ? op.outsideLotCharge.div(quantity) : 0).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
 }
 
