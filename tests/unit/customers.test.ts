@@ -24,7 +24,9 @@ describe("customers", () => {
       billingState: "OH",
       shippingSameAsBilling: "on",
     });
-    expect(c).toMatchObject({ email: "buyer@example.com", phone: null, shippingCity: "Dayton" });
+    expect(c).toMatchObject({ email: "buyer@example.com", phone: null });
+    // "Same as billing" puts the address on the first location, Main.
+    expect(await db.customerLocation.findFirstOrThrow({ where: { customerId: c.id } })).toMatchObject({ name: "Main", isDefault: true, city: "Dayton" });
 
     await createCustomer(a, { name: "Acme Hydraulics", paymentTerms: "NET_15" });
     expect((await listCustomers(a)).map((x) => x.name)).toEqual(["Acme Hydraulics", "Boeing Supplier Co"]);

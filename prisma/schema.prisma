@@ -33,13 +33,11 @@ model Company {
   logoUpdatedAt DateTime?
 
   timeZone             String             @default("America/New_York") // decides "today" for late jobs etc.
-  defaultMarkupPercent Decimal            @default(25) @db.Decimal(6, 2) // used for new quote lines
   showWorkingManFooter Boolean            @default(true) // "<name> is a WorkingMan Shop" on printed forms
   inventoryValuation   InventoryValuation @default(AVERAGE) // how stock is valued; fixed once stock has moved
   laborBurdenPercent   Decimal            @default(0) @db.Decimal(6, 2) // payroll taxes, insurance, benefits on top of wages
 
-  // Pricing worksheet defaults for new quote lines (markup % on cost per row). defaultMarkupPercent above is no longer
-  // used (replaced by these 2026-12-11; drop in a later release).
+  // Pricing worksheet defaults for new quote lines (markup % on cost per row).
   defaultPricingMethod  PricingMethod @default(BILLING_RATE)
   defaultMarkupInHouse  Decimal       @default(25) @db.Decimal(8, 4)
   defaultMarkupLabor    Decimal       @default(25) @db.Decimal(8, 4)
@@ -80,7 +78,6 @@ model Company {
   employeeWcs          EmployeeWorkCenter[]
   rateClasses          RateClass[]
   scrapReasonCodes     ScrapReasonCode[]
-  wcGroups             WorkCenterGroup[]
   salesOrders          SalesOrder[]
   soLines              SalesOrderLine[]
   images               RecordImage[]
@@ -155,6 +152,7 @@ model Session {
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([companyId])
 }
 
 /// Payment terms offered on customers. Shaped to map onto QuickBooks Online terms later.
@@ -185,13 +183,6 @@ model Customer {
   billingState      String?
   billingPostalCode String?
   billingCountry    String?
-
-  shippingLine1      String?
-  shippingLine2      String?
-  shippingCity       String?
-  shippingState      String?
-  shippingPostalCode String?
-  shippingCountry    String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -257,6 +248,7 @@ model Contact {
 
   @@unique([companyId, id])
   @@index([companyId, customerId])
+  @@index([companyId, locationId])
 }
 
 /// A machine or department that work is routed through, with the hourly rate
@@ -272,7 +264,6 @@ model WorkCenter {
   machineRate   Decimal?       @db.Decimal(10, 2) // machine + overhead per hour, without operator wages (actual cost)
   /// What an operator on this machine costs per hour, before burden (for estimating with Cost + markup).
   laborCostRate Decimal?       @db.Decimal(10, 2)
-  groupId       String? // NO LONGER USED (replaced by WorkCenterAlternate 2026-12-11); drop in a later release
   /// Whether this machine's work may move to its alternates on its own (scheduler) or only by hand.
   reassignMode  ReassignMode   @default(MANUAL)
   /// Finite: the scheduler fills only the hours this machine has. Infinite: no limit (e.g. a department).
@@ -282,7 +273,6 @@ model WorkCenter {
   updatedAt     DateTime       @updatedAt
 
   company      Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  group        WorkCenterGroup?      @relation(fields: [companyId, groupId], references: [companyId, id])
   quoteOps     QuoteOperation[]
   jobOps       JobOperation[]
   partOps      PartOperation[]
@@ -297,7 +287,6 @@ model WorkCenter {
   @@unique([companyId, name])
   @@unique([companyId, code])
   @@unique([companyId, id])
-  @@index([companyId, groupId])
 }
 
 /// How a quote line is priced. BILLING_RATE: in-house work at the billing rate (plus a markup %), material and
@@ -388,6 +377,7 @@ model QuoteLineCharge {
   miscCharge MiscCharge? @relation(fields: [companyId, miscChargeId], references: [companyId, id], onDelete: NoAction)
 
   @@index([companyId, quoteLineId])
+  @@index([companyId, miscChargeId])
 }
 
 /// A flat charge on one sales order line (printed on the acknowledgment; what a future invoice bills).
@@ -405,6 +395,7 @@ model SalesOrderLineCharge {
   miscCharge MiscCharge?    @relation(fields: [companyId, miscChargeId], references: [companyId, id], onDelete: NoAction)
 
   @@index([companyId, salesOrderLineId])
+  @@index([companyId, miscChargeId])
 }
 
 /// A work center's price per hour for one billing rate.
@@ -513,22 +504,6 @@ model WorkCenterAlternate {
   @@index([companyId, alternateId])
 }
 
-/// NO LONGER USED (replaced by WorkCenterAlternate 2026-12-11); kept until a later release drops it.
-model WorkCenterGroup {
-  id          String   @id @default(cuid())
-  companyId   String
-  name        String
-  description String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  workCenters WorkCenter[]
-
-  @@unique([companyId, name])
-  @@unique([companyId, id])
-}
-
 /// A person who works in the shop. Not the same as a login: many operators have none.
 /// Pay rate is seen by Admins only.
 model Employee {
@@ -579,7 +554,8 @@ model RateClass {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  timeEntries TimeEntry[]
 
   @@unique([companyId, name])
   @@unique([companyId, id])
@@ -598,7 +574,8 @@ model ScrapReasonCode {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  timeEntries TimeEntry[]
 
   @@unique([companyId, name])
   @@unique([companyId, id])
@@ -679,7 +656,8 @@ model Part {
   salesOrderLines SalesOrderLine[]
   jobRequirements JobRequirement[]
 
-  rfqLines RfqLine[]
+  rfqLines           RfqLine[]
+  sentFromQuoteLines QuoteLine[] @relation("QuoteSentToPart")
 
   @@unique([companyId, customerId, partNumber, revision])
   @@unique([companyId, id])
@@ -713,6 +691,7 @@ model PartOperation {
 
   @@unique([companyId, id])
   @@index([companyId, partId])
+  @@index([companyId, workCenterId])
 }
 
 /// One line of a manufactured part's bill of materials: a component (purchased or
@@ -738,6 +717,7 @@ model BomLine {
 
   @@unique([companyId, parentPartId, componentPartId])
   @@index([companyId, componentPartId])
+  @@index([companyId, operationId])
 }
 
 enum QuoteStatus {
@@ -788,6 +768,9 @@ model Quote {
   @@unique([companyId, number])
   @@unique([companyId, id])
   @@index([companyId, status])
+  @@index([companyId, customerId])
+  @@index([companyId, contactId])
+  @@index([companyId, billingRateId])
 }
 
 /// One part on a quote, with its costing inputs.
@@ -802,15 +785,13 @@ model QuoteLine {
   /// The draft revision "Update part master from this quote" made (null = not sent back).
   sentToPartId         String?
   materialCostPerPiece Decimal       @default(0) @db.Decimal(12, 4)
-  markupPercent        Decimal       @default(25) @db.Decimal(6, 2)
   /// This line's own billing rate; null = the quote's.
   billingRateId        String?
   /// True for lines with their own materials list (every line made after quote materials arrived, or once one is
   /// added): the material cost is the list's total when it has rows, and jobs take their materials from the list.
   /// False = an older line: material cost was typed, and jobs take the part's bill of materials.
   materialsListed      Boolean       @default(false)
-  /// Pricing worksheet: how the line is priced, and the markup % on cost for each row. markupPercent above is no
-  /// longer used (replaced by these 2026-12-11; drop in a later release).
+  /// Pricing worksheet: how the line is priced, and the markup % on cost for each row.
   pricingMethod        PricingMethod @default(BILLING_RATE)
   burdenPercent        Decimal       @default(0) @db.Decimal(6, 2) // the company's labor burden %, copied when the line is made
   markupInHouse        Decimal       @default(25) @db.Decimal(8, 4) // Billing rate method: on the in-house work at the billing rate
@@ -832,9 +813,13 @@ model QuoteLine {
   quantities      QuoteQuantity[]
   charges         QuoteLineCharge[]
   salesOrderLines SalesOrderLine[]
+  sentToPart      Part?                 @relation("QuoteSentToPart", fields: [companyId, sentToPartId], references: [companyId, id], onDelete: NoAction)
 
   @@unique([companyId, id])
   @@index([companyId, quoteId])
+  @@index([companyId, billingRateId])
+  @@index([companyId, partId])
+  @@index([companyId, sentToPartId])
 }
 
 /// A step on a work center. The hourly rate is copied from the work center when
@@ -859,6 +844,7 @@ model QuoteOperation {
   workCenter WorkCenter @relation(fields: [companyId, workCenterId], references: [companyId, id], onDelete: NoAction)
 
   @@index([companyId, quoteLineId])
+  @@index([companyId, workCenterId])
 }
 
 /// A bought-in material on a quote line: copied from the part's bill of materials (all levels, quantities
@@ -885,6 +871,7 @@ model QuoteMaterial {
   part    Part?     @relation(fields: [companyId, partId], references: [companyId, id], onDelete: NoAction)
 
   @@index([companyId, quoteLineId])
+  @@index([companyId, partId])
 }
 
 /// Work sent to a vendor (plating, heat treat, ...).
@@ -975,6 +962,10 @@ model Job {
   @@unique([companyId, id])
   @@index([companyId, status, dueDate])
   @@index([companyId, salesOrderLineId])
+  @@index([companyId, customerId])
+  @@index([companyId, partId])
+  @@index([companyId, quoteId])
+  @@index([companyId, parentJobId])
 }
 
 enum SalesOrderStatus {
@@ -1017,6 +1008,7 @@ model SalesOrder {
   @@unique([companyId, id])
   @@index([companyId, customerId])
   @@index([companyId, status])
+  @@index([companyId, quoteId])
 }
 
 model SalesOrderLine {
@@ -1045,6 +1037,8 @@ model SalesOrderLine {
 
   @@unique([companyId, salesOrderId, lineNumber])
   @@unique([companyId, id])
+  @@index([companyId, partId])
+  @@index([companyId, quoteLineId])
 }
 
 enum JobOperationKind {
@@ -1133,6 +1127,8 @@ model JobMaterial {
 
   @@unique([companyId, id])
   @@index([companyId, jobId])
+  @@index([companyId, partId])
+  @@index([companyId, operationId])
 }
 
 enum ShipmentStatus {
@@ -1171,6 +1167,7 @@ model Shipment {
   @@unique([companyId, number])
   @@unique([companyId, id])
   @@index([companyId, shipDate])
+  @@index([companyId, customerId])
 }
 
 model ShipmentLine {
@@ -1257,6 +1254,7 @@ model StockMove {
   @@index([companyId, jobId])
   @@index([companyId, jobMaterialId])
   @@index([companyId, producedJobId])
+  @@index([companyId, lotId])
 }
 
 /// A company the shop buys from (material, hardware, outside services).
@@ -1264,7 +1262,6 @@ model Supplier {
   id           String       @id @default(cuid())
   companyId    String
   name         String
-  contactName  String? // NO LONGER USED (replaced by SupplierContact 2026-12-11); drop in a later release
   phone        String?
   email        String?
   website      String?
@@ -1340,6 +1337,7 @@ model PurchaseOrder {
 
   @@unique([companyId, number])
   @@unique([companyId, id])
+  @@index([companyId, supplierId])
 }
 
 /// One thing ordered: a part (received into stock) or anything typed in (tooling, a service).
@@ -1395,6 +1393,7 @@ model PoLineAllocation {
   @@index([companyId, poLineId])
   @@index([companyId, jobId])
   @@index([companyId, requirementId])
+  @@index([companyId, jobMaterialId])
 }
 
 enum RequirementStatus {
@@ -1433,6 +1432,9 @@ model JobRequirement {
   @@unique([companyId, id])
   @@index([companyId, status])
   @@index([companyId, jobId])
+  @@index([companyId, jobMaterialId])
+  @@index([companyId, jobOperationId])
+  @@index([companyId, partId])
 }
 
 /// Each time something on a PO line arrives.
@@ -1458,6 +1460,7 @@ model PoReceipt {
 
   @@index([companyId, poLineId])
   @@index([companyId, receiverId])
+  @@index([companyId, lotId])
 }
 
 /// A receiver (RCV-1001): one delivery from a supplier against one purchase order, with the lines that came.
@@ -1481,6 +1484,7 @@ model Receiver {
   @@unique([companyId, number])
   @@unique([companyId, id])
   @@index([companyId, purchaseOrderId])
+  @@index([companyId, supplierId])
 }
 
 enum ImageKind {
@@ -1515,13 +1519,6 @@ enum TimeEntryKind {
   PRODUCTION
 }
 
-enum ScrapReason {
-  SETUP_PIECE
-  MACHINING_ERROR
-  MATERIAL_DEFECT
-  OTHER
-}
-
 /// Time an employee spent on a job step at the shop tablet: setup or production, with the good and
 /// scrapped pieces made. Rates are copied when the entry is stopped, so later pay changes don't
 /// change a finished job's cost.
@@ -1539,7 +1536,6 @@ model TimeEntry {
   hours           Decimal?      @db.Decimal(10, 4)
   goodQuantity    Int           @default(0)
   scrapQuantity   Int           @default(0)
-  scrapReason     ScrapReason? // NO LONGER SET (replaced by the company list 2026-12-11); drop in a later release
   /// The scrap reason from the company list: its id and its name when the entry was saved.
   scrapReasonId   String?
   scrapReasonName String?
@@ -1561,16 +1557,21 @@ model TimeEntry {
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
-  company      Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  job          Job          @relation(fields: [companyId, jobId], references: [companyId, id], onDelete: Cascade)
-  jobOperation JobOperation @relation(fields: [companyId, jobOperationId], references: [companyId, id], onDelete: Cascade)
-  employee     Employee     @relation(fields: [companyId, employeeId], references: [companyId, id], onDelete: NoAction)
-  workCenter   WorkCenter?  @relation(fields: [companyId, workCenterId], references: [companyId, id], onDelete: NoAction)
+  company         Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  job             Job              @relation(fields: [companyId, jobId], references: [companyId, id], onDelete: Cascade)
+  jobOperation    JobOperation     @relation(fields: [companyId, jobOperationId], references: [companyId, id], onDelete: Cascade)
+  employee        Employee         @relation(fields: [companyId, employeeId], references: [companyId, id], onDelete: NoAction)
+  workCenter      WorkCenter?      @relation(fields: [companyId, workCenterId], references: [companyId, id], onDelete: NoAction)
+  scrapReasonCode ScrapReasonCode? @relation(fields: [companyId, scrapReasonId], references: [companyId, id], onDelete: NoAction)
+  rateClass       RateClass?       @relation(fields: [companyId, rateClassId], references: [companyId, id], onDelete: NoAction)
 
   @@unique([companyId, id])
   @@index([companyId, jobId])
   @@index([companyId, jobOperationId])
   @@index([companyId, employeeId, endedAt])
+  @@index([companyId, workCenterId])
+  @@index([companyId, scrapReasonId])
+  @@index([companyId, rateClassId])
 }
 
 enum RfqStatus {
@@ -1618,6 +1619,7 @@ model RfqSupplier {
 
   @@unique([companyId, rfqId, supplierId])
   @@unique([companyId, id])
+  @@index([companyId, supplierId])
 }
 
 /// What is asked for: a part (in its buy unit) or something typed in.
@@ -1656,6 +1658,9 @@ model RfqLine {
   @@unique([companyId, id])
   @@index([companyId, rfqId])
   @@index([companyId, quoteId])
+  @@index([companyId, partId])
+  @@index([companyId, awardedSupplierId])
+  @@index([companyId, poLineId])
 }
 
 /// The jobs' requirements an RFQ line is asking prices for (stock units).
@@ -1690,4 +1695,5 @@ model RfqQuote {
   rfqSupplier RfqSupplier @relation(fields: [companyId, rfqSupplierId], references: [companyId, id], onDelete: Cascade)
 
   @@unique([companyId, rfqLineId, rfqSupplierId])
+  @@index([companyId, rfqSupplierId])
 }

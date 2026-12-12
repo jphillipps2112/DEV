@@ -99,6 +99,6 @@ describe("company settings", () => {
     await updateCompanySettings(a, settings({ name: "Alpha Renamed" }));
     expect((await getLetterhead(b)).name).toBe("Bravo");
     expect(await getCompanyLogo(a)).toBeNull();
-    expect((await db.company.findUniqueOrThrow({ where: { id: b.companyId } })).defaultMarkupPercent.toString()).toBe("25");
+    expect((await db.company.findUniqueOrThrow({ where: { id: b.companyId } })).defaultMarkupLabor.toString()).toBe("25");
   });
 });

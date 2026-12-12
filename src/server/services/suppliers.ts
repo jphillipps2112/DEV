@@ -157,6 +157,6 @@ export async function deleteSupplierContact(ctx: Ctx, contactId: string) {
 }
 
 /** The name to print as "Attn:" on a purchase order: the primary contact (or the old single contact). */
-export function attentionOf(s: { contactName: string | null; contacts?: { name: string; isPrimary: boolean }[] }) {
-  return s.contacts?.find((c) => c.isPrimary)?.name ?? s.contactName ?? null;
+export function attentionOf(s: { contacts?: { name: string; isPrimary: boolean }[] }) {
+  return s.contacts?.find((c) => c.isPrimary)?.name ?? null;
 }

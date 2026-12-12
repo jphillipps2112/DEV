@@ -86,10 +86,12 @@ export async function getCustomer(ctx: Ctx, id: string) {
 
 export async function createCustomer(ctx: Ctx, input: CustomerInput) {
   requireRole(ctx, ...CAN_USE);
-  const data = customerSchema.parse(input);
+  const { shippingLine1, shippingLine2, shippingCity, shippingState, shippingPostalCode, shippingCountry, ...data } = customerSchema.parse(input);
+  const typed = { shippingLine1, shippingLine2, shippingCity, shippingState, shippingPostalCode, shippingCountry, ...data };
   try {
-    // The shipping address (or billing, when there is none) becomes the customer's first location, "Main".
-    const ship = Boolean(data.shippingLine1 || data.shippingCity);
+    // The shipping address (or billing, when there is none) becomes the customer's first location, "Main". The
+    // customer record itself keeps only the billing address.
+    const ship = Boolean(shippingLine1 || shippingCity);
     const from = ship ? "shipping" : "billing";
     return await tenantDb(ctx.companyId).$transaction(async (tx) => {
       const customer = await tx.customer.create({ data: { ...data, companyId: ctx.companyId } });
@@ -99,12 +101,12 @@ export async function createCustomer(ctx: Ctx, input: CustomerInput) {
           customerId: customer.id,
           name: "Main",
           isDefault: true,
-          line1: data[`${from}Line1`],
-          line2: data[`${from}Line2`],
-          city: data[`${from}City`],
-          state: data[`${from}State`],
-          postalCode: data[`${from}PostalCode`],
-          country: data[`${from}Country`],
+          line1: typed[`${from}Line1`],
+          line2: typed[`${from}Line2`],
+          city: typed[`${from}City`],
+          state: typed[`${from}State`],
+          postalCode: typed[`${from}PostalCode`],
+          country: typed[`${from}Country`],
         },
       });
       return customer;
@@ -115,7 +117,7 @@ export async function createCustomer(ctx: Ctx, input: CustomerInput) {
   }
 }
 
-/** Ship-to addresses are kept as locations once the customer exists, so editing leaves the old shipping fields alone. */
+/** Ship-to addresses are kept as locations; the shipping fields are only read when the customer is made. */
 export async function updateCustomer(ctx: Ctx, id: string, input: CustomerInput) {
   requireRole(ctx, ...CAN_USE);
   const { shippingLine1, shippingLine2, shippingCity, shippingState, shippingPostalCode, shippingCountry, ...data } = customerSchema.parse(input);

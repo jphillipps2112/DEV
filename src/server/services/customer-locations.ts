@@ -60,8 +60,8 @@ export async function listLocations(ctx: Ctx, customerId: string) {
 }
 
 /**
- * The default ship-to address. Customers made before locations existed, or whose default was never
- * set, fall back to their shipping address and then their billing address.
+ * The default ship-to address: the customer's default location (every customer has one), or their billing
+ * address if it has no address.
  */
 export async function defaultShipTo(db: Db | Tx, customerId: string): Promise<Address> {
   const customer = await getCustomerFor(db, customerId);
@@ -69,15 +69,14 @@ export async function defaultShipTo(db: Db | Tx, customerId: string): Promise<Ad
   if (loc && (loc.line1 || loc.city)) {
     return { name: customer.name, line1: loc.line1, line2: loc.line2, city: loc.city, state: loc.state, postalCode: loc.postalCode, country: loc.country };
   }
-  const ship = Boolean(customer.shippingLine1 || customer.shippingCity);
   return {
     name: customer.name,
-    line1: ship ? customer.shippingLine1 : customer.billingLine1,
-    line2: ship ? customer.shippingLine2 : customer.billingLine2,
-    city: ship ? customer.shippingCity : customer.billingCity,
-    state: ship ? customer.shippingState : customer.billingState,
-    postalCode: ship ? customer.shippingPostalCode : customer.billingPostalCode,
-    country: ship ? customer.shippingCountry : customer.billingCountry,
+    line1: customer.billingLine1,
+    line2: customer.billingLine2,
+    city: customer.billingCity,
+    state: customer.billingState,
+    postalCode: customer.billingPostalCode,
+    country: customer.billingCountry,
   };
 }
 
