@@ -1027,6 +1027,11 @@ Online customers, invoices and items later.
   "order from" choice are gone. New database rules: price and lead time not negative; an RFQ past draft has a supplier. Logic in
   `services/rfqs.ts` (`askAnotherSupplier`, `acceptRfq`, `compareRequest`); screens `rfqs/[id]/page.tsx`, `rfqs/[id]/compare`.
   361 logic + 71 browser tests.
+- **"Material", not "component"** (branch `material-wording`, owner 2026-12-12: "I do not believe the word component should be
+  used"). Every screen and message now says **material** for what goes into a part's bill of materials: the BOM grid's
+  "Material" column, **Add material** (the same button name as on quotes and jobs), "No materials.", "Material added.", the
+  part search's "Materials" count, and the server's messages ("Choose a material.", "That material is already on the list…").
+  Code names (`componentPartId` and the like) are unchanged; only words people see changed. 361 logic + 71 browser tests.
 - Not yet: overtime is not decided automatically (entries use the first pay class, Regular; Admin/Office correct
   it); no clock-in/out for the whole shift (time is per job step); Shop Floor can't receive POs; POs can't be
   voided after receiving; outside-service vendors are still text, not suppliers;
@@ -1178,6 +1183,7 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-12 | Update part master from a won quote: one draft revision per quote line, sent once; routing replaced in step order; top-level part materials only (typed-in and sub-assembly materials stay on the quote, listed as such); unit costs aren't sent back. The active revision changes only through "Make active". |
 | 2026-12-12 | Database clean-up (owner: strength first, for the headless ERP): retired columns are removed once nothing uses them and their data is carried over; every link between records is a real database link with an index; the rules are checked by a test on the schema. |
 | 2026-12-12 | Database rules (owner): the database refuses negative or impossible values and doubles of one-of-a-kind flags itself; old rows that break a value rule don't stop a release (reported, enforced on new writes). Part Material text moved into notes. Reorder point and standard make quantity stay on every part. Create/New buttons on record screens are yellow. |
+| 2026-12-12 | Wording (owner): the word "component" is not used on screens or in messages; what goes into a part is a "material" everywhere. |
 | 2026-12-12 | RFQs (owner): one supplier per RFQ; asking several suppliers makes linked RFQs (one request) with the same lines; prices and lead times are typed on the RFQ's lines; a compare screen shows the request side by side; "Accept this RFQ" makes the PO and opens it, marks the RFQ Accepted and the others Not chosen (win/loss per supplier). Old multi-supplier RFQs were split per supplier, prices and POs kept. Supplier replies can be typed on drafts too (prices often come back by phone). |
 | 2026-12-11 | Shop floor scanning: the station signs the person out after each start or stop (shared PC). Steps added on the floor (step 0) don't count toward planned piece-count rules or the Short flag. Scrap reasons are switched off, never deleted; the name is copied onto each time entry. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |

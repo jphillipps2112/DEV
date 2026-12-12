@@ -158,7 +158,7 @@ test("an assembly using an old component revision shows a warning and switches i
     await expect(page.getByRole("heading", { name: number })).toBeVisible();
     parts[number] = page.url();
   }
-  await searchAndAdd(page, "SH-7", { button: "Add component", qty: "2" });
+  await searchAndAdd(page, "SH-7", { button: "Add material", qty: "2" });
   await expect(page.getByTestId("bom-row")).toHaveCount(1);
 
   // Shaft Rev B: a draft can't be picked as a component; once active, the assembly is warned.

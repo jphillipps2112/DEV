@@ -326,7 +326,7 @@ function Materials({ quoteId, line, productClasses, editable, rfqs, ask }: { quo
           <PartSearchButton
             purpose="ANY"
             productClasses={productClasses}
-            intro="Any part, active revisions only (bar stock, hardware, made components). Type the quantity per piece first; each Add puts the part on this line's materials at its cost."
+            intro="Any part, active revisions only (bar stock, hardware, made parts). Type the quantity per piece first; each Add puts the part on this line's materials at its cost."
             quantityLabel="Qty per piece"
             addedTo="this line's materials"
             emptyHint="Try fewer words or another filter, or type the material in the last row."

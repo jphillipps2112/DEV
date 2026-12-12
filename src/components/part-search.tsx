@@ -133,7 +133,7 @@ function PartSearchBody({
     { key: "customer", label: "Customer" },
     { key: "class", label: "Product class" },
     { key: "steps", label: "Steps", right: true },
-    { key: "components", label: "Components", right: true },
+    { key: "components", label: "Materials", right: true },
     { key: "onHand", label: "On hand", right: true },
   ];
 

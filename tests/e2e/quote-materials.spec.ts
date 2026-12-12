@@ -40,7 +40,7 @@ test("a quoted part brings its materials; they are edited on the quote and go to
 
   await newPart(page, { number: "CRS-1.0", desc: "1 in cold rolled bar", purchased: { stock: "in", buy: "bar", per: "144", cost: "86.40" } });
   await newPart(page, { number: "ABC-123", rev: "A", desc: "TEST" });
-  await searchAndAdd(page, "CRS-1.0", { button: "Add component", qty: "6" });
+  await searchAndAdd(page, "CRS-1.0", { button: "Add material", qty: "6" });
   await expect(page.getByTestId("bom-row").filter({ visible: true })).toHaveCount(1);
   const step = formWith(page, "Add step");
   await step.getByLabel("Work center", { exact: true }).selectOption({ label: "Lathe" });

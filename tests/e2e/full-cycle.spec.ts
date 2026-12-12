@@ -353,7 +353,7 @@ for (const s of SCENARIOS) {
     await out.getByLabel("Lot charge ($)").fill(s.outside.lot);
     await out.getByRole("button", { name: "Add step" }).click();
     await expect(page.getByTestId("routing-row").filter({ visible: true })).toHaveCount(s.steps.length + 1);
-    await searchAndAdd(page, s.bar.number, { button: "Add component", qty: s.bar.inchesPerPiece });
+    await searchAndAdd(page, s.bar.number, { button: "Add material", qty: s.bar.inchesPerPiece });
     const bomRow = page.getByTestId("bom-row").filter({ visible: true });
     await expect(bomRow).toHaveCount(1);
     await bomRow.getByLabel("Used at step").selectOption({ label: "Step 10 · Saw" });
