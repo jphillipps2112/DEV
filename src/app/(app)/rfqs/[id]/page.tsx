@@ -152,6 +152,11 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
             <EditableRow
               key={l.id}
               testId="rfq-line"
+              values={{
+                "#": l.sequence, Item: l.description, Qty: l.quantity, Unit: l.unit, "Price ($)": l.unitPrice, "Lead time (days)": l.leadDays,
+                Total: l.total, For: l.forQuote ? l.forQuote.label : l.forJobs.map((j) => j.label).join(", ") || "Stock",
+                [draft ? "Note for the supplier" : "Supplier's note"]: draft ? l.note : l.replyNote,
+              }}
               colSpan={columns.length}
               action={open ? updateRfqLineAction.bind(null, rfq.id, l.id) : undefined}
               actions={draft ? <RemoveRfqLineButton id={rfq.id} lineId={l.id} /> : undefined}

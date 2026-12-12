@@ -32,6 +32,10 @@ export function ContactsGrid({ customerId, contacts, locations }: { customerId: 
         <EditableRow
           key={c.id}
           testId="contact-row"
+          values={{
+            Name: c.name, Title: c.title, Email: c.email, Phone: c.phone,
+            Location: locations.find((l) => l.value === c.locationId)?.label ?? "Default location",
+          }}
           colSpan={COLUMNS.length}
           action={updateContactAction.bind(null, customerId, c.id)}
           actions={

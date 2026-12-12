@@ -16,6 +16,7 @@ export function ProductClassesGrid({ classes, canEdit }: { classes: ProductClass
         <EditableRow
           key={c.id}
           testId="product-class-row"
+          values={{ "Product class": c.name, Description: c.description, Parts: c.partCount, Status: c.active ? "In use" : "Not used" }}
           colSpan={COLUMNS.length}
           action={canEdit ? updateProductClassAction.bind(null, c.id) : undefined}
           actions={

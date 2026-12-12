@@ -24,7 +24,7 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="archived" value="1" defaultChecked={archived === "1"} /> Show archived
         </label>
-        <button className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-100">Search</button>
+        <button className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">Search</button>
       </form>
       {suppliers.length === 0 ? (
         <p className="text-slate-600">{q ? "No suppliers match that search." : "No suppliers yet. Add the companies you buy from."}</p>

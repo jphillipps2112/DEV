@@ -26,7 +26,7 @@ export default async function RfqsPage({ searchParams }: { searchParams: Promise
           <option value="ALL">All</option>
           {Object.entries(RFQ_STATUS_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
-        <button className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-100">Search</button>
+        <button className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">Search</button>
       </form>
       <DataTable
         id="rfqs"

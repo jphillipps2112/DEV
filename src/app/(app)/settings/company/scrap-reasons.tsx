@@ -15,6 +15,7 @@ export function ScrapReasonsGrid({ reasons }: { reasons: ScrapReasonView[] }) {
         <EditableRow
           key={r.id}
           testId="scrap-reason-row"
+          values={{ "Scrap reason": r.name, "Operator says what happened": r.needsNote ? "Yes" : "No", Status: r.active ? "In use" : "Not used" }}
           colSpan={COLUMNS.length}
           action={updateScrapReasonAction.bind(null, r.id)}
           actions={<ActionButton action={setScrapReasonActiveAction.bind(null, r.id, !r.active)}>{r.active ? "Stop using" : "Use again"}</ActionButton>}

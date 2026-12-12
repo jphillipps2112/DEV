@@ -39,7 +39,7 @@ export default async function NewShipmentPage({ searchParams }: { searchParams: 
             <div className="flex-1">
               <SelectField label="Customer" name="customer" required options={customers.map((c) => ({ value: c.id, label: c.name }))} />
             </div>
-            <button className="rounded-md bg-safety px-4 py-2 text-sm font-medium text-charcoal hover:bg-safety-dark">Continue</button>
+            <button className="rounded-md bg-safety px-3 py-1.5 text-sm font-medium text-charcoal hover:bg-safety-dark">Continue</button>
           </form>
         )}
       </div>

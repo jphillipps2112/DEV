@@ -53,7 +53,7 @@ export default async function NewJobPage({
             aria-label="Search sales orders"
             className="w-96 rounded-md border border-slate-300 bg-white px-3 py-2"
           />
-          <button className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-100">Search</button>
+          <button className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">Search</button>
           {q && <Link href="/jobs/new" className={`text-sm ${link}`}>Show all</Link>}
         </form>
         <div className="overflow-x-auto rounded-lg border border-charcoal/20 bg-white shadow-sm">

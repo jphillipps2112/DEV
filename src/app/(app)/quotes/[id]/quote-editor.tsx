@@ -10,7 +10,7 @@ import { FreeformLineTools } from "./add-line";
 import { PricingWorksheetButton } from "./pricing-worksheet";
 import { LineCharges } from "@/components/line-charges";
 import { StepAddCells } from "@/components/step-add-cells";
-import { AddInput, AddRow, CellInput, CellSelect, EditableRow, GridSection, LineGrid } from "@/components/line-grid";
+import { AddInput, AddRow, CellInput, CellSelect, EditableRow, GridSection, LineGrid, type RowValues } from "@/components/line-grid";
 import { PartSearchButton } from "@/components/part-search";
 import { AskPricesButton, RowRfqs, type AskContext, type RowRfq } from "./ask-prices";
 import {
@@ -51,6 +51,8 @@ export function QuoteLineRow({
   quoteId, line, number, workCenters, editable, rates, quoteRateName, chargeOptions, note, productClasses, rfqs, ask,
 }: {
   quoteId: string; line: QuoteLineView; number: number; workCenters: Option[]; editable: boolean; rates: Option[]; quoteRateName: string;
+  /** Sort/filter/group values for the quote's lines grid (read by LineGrid). */
+  values?: RowValues;
   /** RFQs asked for this quote's materials and outside services, by row id. */
   rfqs: Record<string, RowRfq[]>;
   /** Suppliers and draft RFQs for "Ask for prices" (drafts only). */

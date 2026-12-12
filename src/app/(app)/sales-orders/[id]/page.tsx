@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { RecordHeaderCard } from "@/components/record-card";
 import { requireAuth } from "@/server/auth/current";
 import { hasRole } from "@/server/auth/permissions";
 import { getSalesOrder, LINE_PROGRESS_LABELS } from "@/server/services/sales-orders";
@@ -68,7 +69,7 @@ export default async function SalesOrderPage({ params, searchParams }: { params:
       <Link href="/sales-orders" className={`text-sm ${link}`}>← Sales orders</Link>
 
       {/* Header: the order as a whole */}
-      <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm" data-testid="record-header">
+      <RecordHeaderCard>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <h1 className="flex flex-wrap items-center gap-3 text-2xl font-semibold">
             {o.label}
@@ -115,10 +116,10 @@ export default async function SalesOrderPage({ params, searchParams }: { params:
           </div>
           {open && <p className="text-xs text-steel">Fields save when you leave them. A new customer PO is copied onto this order&apos;s jobs.</p>}
         </AutoSaveForm>
-      </section>
+      </RecordHeaderCard>
 
       {/* Lines */}
-      <section className="space-y-2">
+      <section className="scroll-mt-14 space-y-2" id="sec-lines" data-jump="Lines">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-semibold">Lines</h2>
           {open && <p className="text-sm text-steel">Type in a cell and press Enter or Tab to save. Blank dates use the order&apos;s. Make jobs and add charges under “Jobs & charges”.</p>}
@@ -166,6 +167,11 @@ export default async function SalesOrderPage({ params, searchParams }: { params:
               <EditableRow
                 key={l.id}
                 testId="so-line"
+                values={{
+                  "#": l.lineNumber, Item: `${partLabel(l.item)} ${l.item.description ?? ""}`.trim(), Qty: l.quantity, "Unit price ($)": l.unitPrice,
+                  Total: l.total, "Need by": dateValue(l.needBy), Promised: dateValue(l.promiseDate), Progress: LINE_PROGRESS_LABELS[l.progress],
+                  Jobs: l.jobs.map((j) => j.label).join(", "),
+                }}
                 colSpan={columns.length}
                 action={open ? updateSalesOrderLineAction.bind(null, o.id, l.id) : undefined}
                 detail={detail}

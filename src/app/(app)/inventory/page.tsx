@@ -27,7 +27,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="low" value="1" defaultChecked={low === "1"} /> At or below reorder point only
         </label>
-        <button className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-100">Search</button>
+        <button className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">Search</button>
       </form>
       {stock.rows.length === 0 ? (
         <p className="text-slate-600">

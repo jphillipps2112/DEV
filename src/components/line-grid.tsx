@@ -13,7 +13,7 @@
  */
 
 import {
-  createContext, startTransition, useActionState, useContext, useEffect, useId, useRef, useState,
+  Children, createContext, Fragment, isValidElement, startTransition, useActionState, useContext, useEffect, useId, useRef, useState,
   type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes,
 } from "react";
 import type { FormState } from "./form";
@@ -141,20 +141,177 @@ export function HeaderField({ label, children, wide }: { label: string; children
 
 export type GridColumn = { label: string; right?: boolean; className?: string };
 
-/** The grid. Children are `<tbody>`s: one per line (so a line can have a detail row), then `AddRow`. */
+/** A sort/filter/group value per column label, given by each line (`EditableRow values`). */
+export type RowValues = Record<string, string | number | null | undefined>;
+
+type GridSettings = { sort: { label: string; dir: 1 | -1 } | null; find: string; groupBy: string };
+const NO_SETTINGS: GridSettings = { sort: null, find: "", groupBy: "" };
+
+const asText = (v: RowValues[string]) => (v === null || v === undefined ? "" : String(v));
+function compare(a: RowValues[string], b: RowValues[string]) {
+  const x = asText(a);
+  const y = asText(b);
+  if (x === "" || y === "") return x === y ? 0 : x === "" ? 1 : -1; // blanks last
+  const nx = Number(x.replace(/[$,]/g, ""));
+  const ny = Number(y.replace(/[$,]/g, ""));
+  if (!Number.isNaN(nx) && !Number.isNaN(ny)) return nx - ny;
+  return x.localeCompare(y, undefined, { numeric: true, sensitivity: "base" });
+}
+
+const valuesOf = (n: ReactNode): RowValues | undefined =>
+  isValidElement(n) ? (n.props as { values?: RowValues }).values : undefined;
+
+/**
+ * The grid. Children are `<tbody>`s: one per line (so a line can have a detail row), then `AddRow`.
+ * When the lines give `values` (owner 2026-12-12: the same sorting, filtering and grouping as the list tables),
+ * the grid gets a tool bar: **Find in these lines**, **Group by** a column (collapsible groups with counts), and
+ * column titles that sort (click again to reverse, a third time back to the record's own order). Settings are
+ * remembered per kind of grid in this browser. Rows without values (a fixed first row, the add row) keep their place.
+ */
 export function LineGrid({ columns, children, testId }: { columns: GridColumn[]; children: ReactNode; testId?: string }) {
+  const all = Children.toArray(children);
+  const lines = all.filter((n) => valuesOf(n));
+  // Rows without values (a fixed first row, "No lines", the add row) keep their place before or after the lines.
+  const firstLine = all.findIndex((n) => valuesOf(n));
+  const leading = firstLine > 0 ? all.slice(0, firstLine).filter((n) => !valuesOf(n)) : [];
+  const rest = all.filter((n, i) => !valuesOf(n) && (firstLine < 0 || i > firstLine));
+  const usable = columns.filter((c) => c.label && lines.some((n) => asText(valuesOf(n)![c.label]) !== ""));
+  const tools = lines.length > 1 && usable.length > 0;
+
+  const [s, setS] = useState<GridSettings>(NO_SETTINGS);
+  const [loaded, setLoaded] = useState(false);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const storeKey = `wm-grid:${testId ?? "grid"}`;
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(storeKey);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reading browser storage after the first render
+      if (saved) setS({ ...NO_SETTINGS, ...JSON.parse(saved), find: "" });
+    } catch {}
+    setLoaded(true);
+  }, [storeKey]);
+  useEffect(() => {
+    if (loaded) localStorage.setItem(storeKey, JSON.stringify({ sort: s.sort, groupBy: s.groupBy }));
+  }, [s, loaded, storeKey]);
+
+  const sortBy = (label: string) =>
+    setS((cur) => ({
+      ...cur,
+      sort: cur.sort?.label !== label ? { label, dir: 1 } : cur.sort.dir === 1 ? { label, dir: -1 } : null,
+    }));
+
+  let shown = lines;
+  if (tools) {
+    const find = s.find.trim().toLowerCase();
+    if (find) {
+      const words = find.split(/\s+/);
+      shown = shown.filter((n) => {
+        const text = Object.values(valuesOf(n)!).map(asText).join(" ").toLowerCase();
+        return words.every((w) => text.includes(w));
+      });
+    }
+    if (s.sort && usable.some((c) => c.label === s.sort!.label)) {
+      const { label, dir } = s.sort;
+      shown = [...shown].sort((a, b) => dir * compare(valuesOf(a)![label], valuesOf(b)![label]));
+    }
+  }
+  const groupCol = tools && s.groupBy && usable.some((c) => c.label === s.groupBy) ? s.groupBy : "";
+  const groups: { key: string; rows: ReactNode[] }[] = [];
+  if (groupCol) {
+    for (const n of shown) {
+      const key = asText(valuesOf(n)![groupCol]) || "(blank)";
+      const g = groups.find((x) => x.key === key);
+      if (g) g.rows.push(n);
+      else groups.push({ key, rows: [n] });
+    }
+    if (!s.sort || s.sort.label !== groupCol) groups.sort((a, b) => compare(a.key, b.key));
+  }
+  const toggle = (key: string) =>
+    setCollapsed((cur) => {
+      const next = new Set(cur);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+
   return (
-    <div className="overflow-x-auto rounded-lg border border-charcoal/20 bg-white shadow-sm" data-testid={testId}>
-      <table className="w-full text-left text-sm">
-        <thead>
-          <tr className="border-b-[3px] border-safety bg-charcoal text-offwhite">
-            {columns.map((c) => (
-              <th key={c.label} scope="col" className={`whitespace-nowrap px-2 py-2 font-semibold ${c.right ? "text-right" : ""} ${c.className ?? ""}`}>{c.label}</th>
-            ))}
-          </tr>
-        </thead>
-        {children}
-      </table>
+    <div className="space-y-1.5">
+      {tools && (
+        <div className="flex flex-wrap items-center gap-2 text-sm" data-testid={testId ? `${testId}-tools` : "grid-tools"}>
+          <input
+            type="search"
+            aria-label="Find in these lines"
+            placeholder="Find in these lines…"
+            value={s.find}
+            onChange={(e) => setS({ ...s, find: e.target.value })}
+            className="w-56 rounded-md border border-slate-300 bg-white px-2 py-1"
+          />
+          <label className="flex items-center gap-1 text-steel">
+            Group by
+            <select
+              aria-label="Group by"
+              value={groupCol}
+              onChange={(e) => { setS({ ...s, groupBy: e.target.value }); setCollapsed(new Set()); }}
+              className="rounded-md border border-slate-300 bg-white px-2 py-1 text-charcoal"
+            >
+              <option value="">Nothing</option>
+              {usable.map((c) => <option key={c.label} value={c.label}>{c.label}</option>)}
+            </select>
+          </label>
+          {(s.sort || s.find || groupCol) && (
+            <button type="button" onClick={() => setS(NO_SETTINGS)} className="rounded-md px-2 py-1 text-charcoal underline decoration-steel/50 underline-offset-2 hover:bg-slate-100">
+              Reset
+            </button>
+          )}
+          {s.find && <span className="text-steel" role="status">{shown.length} of {lines.length} lines</span>}
+        </div>
+      )}
+      <div className="overflow-x-auto rounded-lg border border-charcoal/20 bg-white shadow-sm" data-testid={testId}>
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr className="border-b-[3px] border-safety bg-charcoal text-offwhite">
+              {columns.map((c) => {
+                const sortable = tools && usable.includes(c);
+                const on = sortable && s.sort?.label === c.label ? s.sort.dir : 0;
+                return (
+                  <th key={c.label} scope="col" aria-sort={on === 1 ? "ascending" : on === -1 ? "descending" : undefined}
+                    className={`whitespace-nowrap px-2 py-2 font-semibold ${c.right ? "text-right" : ""} ${c.className ?? ""}`}>
+                    {sortable ? (
+                      <button type="button" onClick={() => sortBy(c.label)} title="Sort by this column"
+                        className={`inline-flex items-center gap-1 hover:text-safety ${c.right ? "flex-row-reverse" : ""}`}>
+                        {c.label}
+                        <span aria-hidden="true" className={on ? "text-safety" : "text-offwhite/40"}>{on === -1 ? "▼" : on === 1 ? "▲" : "↕"}</span>
+                      </button>
+                    ) : c.label}
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          {leading}
+          {groupCol
+            ? groups.map((g) => (
+                <Fragment key={`g:${g.key}`}>
+                  <tbody data-testid="grid-group">
+                    <tr className="border-b border-slate-200 bg-slate-100">
+                      <td colSpan={columns.length} className="px-2 py-1.5">
+                        <button type="button" onClick={() => toggle(g.key)} aria-expanded={!collapsed.has(g.key)} className="font-semibold">
+                          <span aria-hidden="true">{collapsed.has(g.key) ? "▸" : "▾"}</span> {groupCol}: {g.key}{" "}
+                          <span className="font-normal text-steel">({g.rows.length})</span>
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>
+                  {!collapsed.has(g.key) && g.rows}
+                </Fragment>
+              ))
+            : shown}
+          {tools && s.find && shown.length === 0 && (
+            <tbody><tr><td colSpan={columns.length} className="px-3 py-3 text-slate-600">No lines match “{s.find}”.</td></tr></tbody>
+          )}
+          {rest}
+        </table>
+      </div>
     </div>
   );
 }
@@ -169,6 +326,8 @@ export function EditableRow({
 }: {
   /** Extra classes for the line's <tbody> (e.g. a heavier border between quote lines). */
   className?: string;
+  /** What the grid sorts, filters and groups this line by, per column label (read by LineGrid). */
+  values?: RowValues;
   /** Extra classes for the line's own row. */
   rowClassName?: string;
   action?: Action;
