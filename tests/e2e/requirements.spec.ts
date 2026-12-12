@@ -42,7 +42,7 @@ test("buy for a job → requirement → PO with extra for stock → receiving pu
   // Buy for this job (blank = what's left)
   await row.getByText("Buy for this job").click();
   await row.getByRole("button", { name: "Add to job requirements" }).click();
-  await expect(row.getByTestId("material-supply")).toContainText("To buy 60 in");
+  await expect(row.getByTestId("material-supply")).toContainText("To buy: 60 in");
 
   // Purchasing → Job requirements → put it on a new PO
   await page.goto("/purchasing");

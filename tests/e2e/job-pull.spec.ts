@@ -72,7 +72,7 @@ test("check stock & pull: bar from stock by lot and bin, screws to purchasing, p
   await expect(visible(page, "pulled-note")).toBeVisible();
   const mats = visible(page, "job-material-row");
   await expect(mats.first().getByTestId("material-issued")).toContainText("60 in");
-  await expect(mats.nth(1).getByTestId("material-supply")).toContainText("To buy 20 ea");
+  await expect(mats.nth(1).getByTestId("material-supply")).toContainText("To buy: 20 ea");
 
   await page.goto("/purchasing/requirements");
   await expect(visible(page, "requirement-row")).toHaveCount(1);

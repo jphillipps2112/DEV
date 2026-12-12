@@ -1032,6 +1032,19 @@ Online customers, invoices and items later.
   "Material" column, **Add material** (the same button name as on quotes and jobs), "No materials.", "Material added.", the
   part search's "Materials" count, and the server's messages ("Choose a material.", "That material is already on the list…").
   Code names (`componentPartId` and the like) are unchanged; only words people see changed. 361 logic + 71 browser tests.
+- **Job materials made clear** (branch `job-materials-status`, owner 2026-12-12: "clearer on how to … automatically allocate any
+  available stock … how to add additional materials … which … have been put on allocation, which are still open job
+  requirements that need to be purchased, which … have been purchased and … purchased and received"). The job's Materials
+  section has a yellow **Reserve stock & request the rest** button (with the number of lines needing it): reserves free stock
+  for every material not yet covered, moves requests that aren't on a PO or RFQ yet onto stock that has come in since (the
+  request shrinks or closes), and asks Purchasing for the rest; pressing it again changes nothing. A new **Status** column shows
+  per line a headline (**Needs action** red, **To buy** orange, **On order** amber, **Ready to issue** blue, **All issued** green)
+  and every quantity that applies: Not covered, Reserved, To buy (requirements), On order (PO links), Received (PO links),
+  Issued. A **summary** above the grid counts lines per headline, with what each means. Under the grid, **Part search** and
+  **Quick material** (typed in; replaces the old last row) add materials any time until the job ships. "Check stock & pull
+  material" is now a white button next to it. Shop Floor sees the status (without Purchasing links) but not the button. Logic in
+  `services/job-material-status.ts` (`jobMaterialStatus`, `reserveAndRequest`); screens `jobs/[id]/material-status.tsx`,
+  `job-materials.tsx`. 366 logic + 72 browser tests.
 - Not yet: overtime is not decided automatically (entries use the first pay class, Regular; Admin/Office correct
   it); no clock-in/out for the whole shift (time is per job step); Shop Floor can't receive POs; POs can't be
   voided after receiving; outside-service vendors are still text, not suppliers;
@@ -1183,6 +1196,7 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-12 | Update part master from a won quote: one draft revision per quote line, sent once; routing replaced in step order; top-level part materials only (typed-in and sub-assembly materials stay on the quote, listed as such); unit costs aren't sent back. The active revision changes only through "Make active". |
 | 2026-12-12 | Database clean-up (owner: strength first, for the headless ERP): retired columns are removed once nothing uses them and their data is carried over; every link between records is a real database link with an index; the rules are checked by a test on the schema. |
 | 2026-12-12 | Database rules (owner): the database refuses negative or impossible values and doubles of one-of-a-kind flags itself; old rows that break a value rule don't stop a release (reported, enforced on new writes). Part Material text moved into notes. Reorder point and standard make quantity stay on every part. Create/New buttons on record screens are yellow. |
+| 2026-12-12 | Job materials (owner): one button reserves free stock and requests the rest (also moving not-yet-bought requests onto stock that came in); each line shows Needs action / To buy / On order / Ready to issue / All issued with the quantities behind it; materials are added with Part search or Quick material until the job ships. |
 | 2026-12-12 | Wording (owner): the word "component" is not used on screens or in messages; what goes into a part is a "material" everywhere. |
 | 2026-12-12 | RFQs (owner): one supplier per RFQ; asking several suppliers makes linked RFQs (one request) with the same lines; prices and lead times are typed on the RFQ's lines; a compare screen shows the request side by side; "Accept this RFQ" makes the PO and opens it, marks the RFQ Accepted and the others Not chosen (win/loss per supplier). Old multi-supplier RFQs were split per supplier, prices and POs kept. Supplier replies can be typed on drafts too (prices often come back by phone). |
 | 2026-12-11 | Shop floor scanning: the station signs the person out after each start or stop (shared PC). Steps added on the floor (step 0) don't count toward planned piece-count rules or the Short flag. Scrap reasons are switched off, never deleted; the name is copied onto each time entry. |
