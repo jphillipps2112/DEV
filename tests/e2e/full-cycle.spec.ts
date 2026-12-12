@@ -238,9 +238,12 @@ function expectedCosts(s: Scenario) {
       machine += divRound(h4 * scaled(wc.get(st.wc)!.machine, 2), BigInt(10000));
     }
   const outside = scaled(s.outside.costPc, 2) * qty + scaled(s.outside.lot, 2);
+  // Outside actual = what was received on its PO line: the PO price per piece is cost/pc + lot ÷ qty (4 places).
+  const outsidePrice4 = divRound(scaled(s.outside.costPc, 4) * qty + scaled(s.outside.lot, 4), qty);
+  const outsideActual = divRound(outsidePrice4 * qty, BigInt(100));
   // Material: inches per piece × qty × (cost per bar ÷ inches per bar); actual = what was received for the job
   const material = divRound(scaled(s.bar.inchesPerPiece, 4) * qty * scaled(s.bar.costPerBar, 2), scaled(s.bar.perBar, 0) * BigInt(10000));
-  return { inHouseEstimate, labor, machine, actualInHouse: labor + machine, outside, material, hours: minutes / 60 };
+  return { inHouseEstimate, labor, machine, actualInHouse: labor + machine, outside, outsideActual, material, hours: minutes / 60 };
 }
 
 // ---------- helpers ----------
@@ -399,14 +402,18 @@ for (const s of SCENARIOS) {
     await expect(mat.getByTestId("material-supply")).toContainText("To buy");
     await page.goto("/purchasing/requirements");
     await page.getByLabel(new RegExp(`^Buy ${s.bar.number} .* for J-1001$`)).check();
+    // The outside service went to Purchasing when the job was made; it goes on the same PO here.
+    await page.getByLabel(new RegExp(`^Buy Step \\d+: ${s.outside.service}.* for J-1001$`)).check();
     const buy = formWith(page, "Put on purchase order");
     await buy.getByLabel("Supplier").selectOption({ label: supplier });
     await buy.getByRole("button", { name: "Put on purchase order" }).click();
     await expect(page.getByRole("heading", { name: /PO-1001/ })).toBeVisible();
-    const poLine = page.getByTestId("po-line").filter({ visible: true }).first();
+    const poLine = page.getByTestId("po-line").filter({ visible: true }).filter({ hasText: s.bar.number });
+    const outLine = page.getByTestId("po-line").filter({ visible: true }).filter({ hasText: s.outside.service });
     await expect(poLine.getByTestId("po-line-jobs")).toContainText("For J-1001");
+    await expect(outLine.getByTestId("po-line-jobs")).toContainText("For J-1001");
     await page.getByRole("button", { name: "Mark as ordered" }).click();
-    const rec = page.getByTestId("receive-form").filter({ visible: true }).first();
+    const rec = poLine.getByTestId("receive-form");
     await rec.getByLabel("Lot / heat number").fill(`HEAT ${s.key.slice(0, 1)}-88412`);
     await rec.getByLabel("Bin / location").fill("Bar rack 2");
     await rec.getByRole("button", { name: "Receive" }).click();
@@ -443,6 +450,15 @@ for (const s of SCENARIOS) {
     await outCard.getByRole("button", { name: "Complete" }).click();
     await expect(page.getByText("Nothing to work on here.")).toBeVisible();
     note(`shop floor: ${s.steps.reduce((n, st) => n + st.entries.length, 0)} time entries clocked; outside service completed`);
+
+    // The service comes back with the vendor's paperwork: received on its PO line, which is when it costs the job.
+    await page.goto("/purchasing");
+    await page.getByRole("link", { name: "PO-1001" }).first().click();
+    await expect(page.getByRole("heading", { name: /PO-1001/ })).toBeVisible();
+    const outRec = page.getByTestId("po-line").filter({ visible: true }).filter({ hasText: s.outside.service }).getByTestId("receive-form");
+    await outRec.getByRole("button", { name: "Receive" }).click();
+    await expect(page.getByTestId("po-line").filter({ visible: true }).filter({ hasText: s.outside.service }).getByTestId("po-line-jobs")).toContainText("received");
+    note("outside service received on PO-1001: its cost goes on the job now");
 
     // --- The office corrects each entry to the real clock times (the test runs in seconds) ---
     await page.goto(jobUrl);
@@ -488,11 +504,12 @@ for (const s of SCENARIOS) {
     await expect(cell("inHouse", 1)).toHaveText(money(exp.inHouseEstimate));
     await expect(cell("inHouse", 2)).toHaveText(money(exp.actualInHouse));
     await expect(cell("outside", 1)).toHaveText(money(exp.outside));
+    await expect(cell("outside", 2)).toHaveText(money(exp.outsideActual));
     await expect(cell("material", 1)).toHaveText(money(exp.material));
     await expect(cell("material", 2)).toHaveText(money(exp.material));
     await expect(page.getByTestId("cost-row-inHouse")).toContainText(`labor ${money(exp.labor)} + machine ${money(exp.machine)}`);
     const estTotal = exp.inHouseEstimate + exp.outside + exp.material;
-    const actTotal = exp.actualInHouse + exp.outside + exp.material;
+    const actTotal = exp.actualInHouse + exp.outsideActual + exp.material;
     await expect(page.getByTestId("cost-actual-total")).toHaveText(money(actTotal));
     await expect(page.getByTestId("cost-actual-hours")).toHaveText(`${exp.hours.toFixed(2)} actual`);
     // Revenue = shipped × unit price (read from the report header), profit = revenue − actual
@@ -512,7 +529,7 @@ for (const s of SCENARIOS) {
       shipped: s.shipQty,
       unitPrice: `$${unit}`,
       estimate: { inHouse: money(exp.inHouseEstimate), outside: money(exp.outside), material: money(exp.material), total: money(estTotal) },
-      actual: { labor: money(exp.labor), machine: money(exp.machine), outside: money(exp.outside), material: money(exp.material), total: money(actTotal), hours: exp.hours.toFixed(2) },
+      actual: { labor: money(exp.labor), machine: money(exp.machine), outside: money(exp.outsideActual), material: money(exp.material), total: money(actTotal), hours: exp.hours.toFixed(2) },
       revenue: money(revenue),
       actualProfit: money(revenue - actTotal),
       reportText: (await page.getByTestId("cost-headline").innerText()).replace(/\n+/g, " | "),

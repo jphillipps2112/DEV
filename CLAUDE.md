@@ -1059,7 +1059,18 @@ Online customers, invoices and items later.
   values (`EditableRow values`); rows without values (a fixed first row, the add row) keep their place. **Part screen tightened**:
   its Create quote / sales order / stock job / purchase order buttons moved up beside Archive, and the part's details form is its
   own "Details" section under the header. Components `src/components/jump-bar.tsx`, `LineGrid` in `line-grid.tsx`.
-  369 logic + 73 browser tests.
+  366 logic + 73 browser tests.
+- **Job costing: costs land when they happen** (branch `job-costing-timing`, owner 2026-12-12: "applying costs to the job at the
+  appropriate times by industry standards … material allocations, the purchasing and receiving of materials and subcontracted work and
+  finally labor entry"). Checked and fixed, all in one place (`services/job-actuals.ts`, used by the job page, the job cost summary
+  and the value of pieces finished into stock): **reserved stock** is still inventory, no cost; **material** costs the job when it is
+  **issued** (by hand, pulled, backflushed, scanned; returns take it off) or, bought for the job, when it is **received** at the price
+  paid; **outside services** cost the job when their **PO line is received**, at the price paid (before, the planned cost counted as
+  actual from day one, and a received service was counted again as material: fixed); **labor and machine** cost the job when a time
+  entry is **stopped** (unchanged). **Committed** (sent POs for the job not yet received, material and outside services) is a new
+  column on the job cost summary and per outside step ("on order: $76.00"); drafts are not commitments. An outside step under way or
+  done with nothing received or ordered is flagged ("no actual cost yet"). The full-cycle story test now buys and receives the outside
+  service on the PO and checks its cost to the cent. 369 logic + 73 browser tests.
 - Not yet: overtime is not decided automatically (entries use the first pay class, Regular; Admin/Office correct
   it); no clock-in/out for the whole shift (time is per job step); Shop Floor can't receive POs; POs can't be
   voided after receiving; outside-service vendors are still text, not suppliers;
@@ -1211,6 +1222,7 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-12 | Update part master from a won quote: one draft revision per quote line, sent once; routing replaced in step order; top-level part materials only (typed-in and sub-assembly materials stay on the quote, listed as such); unit costs aren't sent back. The active revision changes only through "Make active". |
 | 2026-12-12 | Database clean-up (owner: strength first, for the headless ERP): retired columns are removed once nothing uses them and their data is carried over; every link between records is a real database link with an index; the rules are checked by a test on the schema. |
 | 2026-12-12 | Database rules (owner): the database refuses negative or impossible values and doubles of one-of-a-kind flags itself; old rows that break a value rule don't stop a release (reported, enforced on new writes). Part Material text moved into notes. Reorder point and standard make quantity stay on every part. Create/New buttons on record screens are yellow. |
+| 2026-12-12 | Job costing timing (owner, industry standard): reserved = no cost; material on issue, or on receipt when bought for the job; outside services on PO receipt at the price paid; labor and machine when time is stopped; sent but unreceived POs shown as committed, not cost. |
 | 2026-12-12 | Record screens (owner): the same header card, button places and colours, a jump bar of sections, and sort / find / group on every line grid, like the list tables. |
 | 2026-12-12 | Job materials (owner): one button reserves free stock and requests the rest (also moving not-yet-bought requests onto stock that came in); each line shows Needs action / To buy / On order / Ready to issue / All issued with the quantities behind it; materials are added with Part search or Quick material until the job ships. |
 | 2026-12-12 | Wording (owner): the word "component" is not used on screens or in messages; what goes into a part is a "material" everywhere. |

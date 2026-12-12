@@ -1,4 +1,5 @@
 import { Prisma } from "@/generated/prisma/client";
+import { jobActualsInTx } from "./job-actuals";
 import { tenantDb } from "../db/tenant";
 import { UserFacingError } from "./errors";
 import { getValuation, receiveInTx, takeInTx } from "./inventory";
@@ -58,23 +59,15 @@ export function suggestStock(
 async function actualCostInTx(tx: Tx, companyId: string, jobId: string) {
   const jobs = await tx.job.findMany({
     where: { companyId, OR: [{ id: jobId }, { parentJobId: jobId }], status: { not: "CANCELLED" } },
-    select: { id: true, quantity: true, operations: { where: { kind: "OUTSIDE" }, select: { outsideCostPerPiece: true, outsideLotCharge: true } } },
+    select: { id: true },
   });
   const ids = jobs.map((j) => j.id);
-  const [time, moves, bought] = await Promise.all([
+  const [time, actuals] = await Promise.all([
     tx.timeEntry.aggregate({ where: { companyId, jobId: { in: ids }, endedAt: { not: null } }, _sum: { laborCost: true, machineCost: true } }),
-    tx.stockMove.aggregate({ where: { companyId, jobId: { in: ids } }, _sum: { value: true } }),
-    tx.poLineAllocation.aggregate({ where: { companyId, jobId: { in: ids }, line: { partId: null } }, _sum: { valueReceived: true } }),
+    jobActualsInTx(tx, companyId, ids),
   ]);
-  const outside = jobs.reduce(
-    (t, j) => j.operations.reduce((s, o) => s.add(D(o.outsideCostPerPiece ?? 0).mul(j.quantity)).add(D(o.outsideLotCharge ?? 0)), t),
-    D(0),
-  );
-  return D(time._sum.laborCost ?? 0)
-    .add(time._sum.machineCost ?? 0)
-    .add(D(moves._sum.value ?? 0).neg())
-    .add(bought._sum.valueReceived ?? 0)
-    .add(outside);
+  // Labor + machine from stopped time, material issued/received, outside services received (see job-actuals.ts).
+  return D(time._sum.laborCost ?? 0).add(time._sum.machineCost ?? 0).add(actuals.material).add(actuals.outside);
 }
 
 /** Called when a job becomes Complete: puts the pieces beyond the order into stock. */
