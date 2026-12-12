@@ -47,6 +47,11 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
                 Create PO
               </Link>
             )}
+            {s.active && (
+              <Link href={`/rfqs/new?supplier=${id}`} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-100">
+                Create RFQ
+              </Link>
+            )}
             <Link href={`/suppliers/${id}/receive`} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-100">
               Receive material
             </Link>

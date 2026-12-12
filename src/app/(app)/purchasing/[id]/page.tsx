@@ -11,7 +11,7 @@ import { AutoSaveForm, CellInput, CellTextArea, EditableRow, HeaderField, LineGr
 import { AddAllocationForm, PoStatusButtons, ReceiveLineForm, RemoveAllocationButton, RemovePoLineButton } from "../po-forms";
 import { updatePoLineAction, updatePurchaseOrderAction } from "../actions";
 import { PoAddButtons } from "./po-add-buttons";
-import { listRequirements } from "@/server/services/requirements";
+import { requirementOptions } from "../requirement-options";
 import { listProductClasses } from "@/server/services/product-classes";
 import { startingPart } from "../../parts/starting-part";
 
@@ -39,7 +39,7 @@ export default async function PurchaseOrderPage({ params, searchParams }: { para
     draft ? listProductClasses(auth) : [],
     finished ? [] : listJobs(auth, { status: "ACTIVE" }),
     draft ? startingPart(auth, startPart) : null,
-    draft ? listRequirements(auth) : [],
+    draft ? requirementOptions(auth) : [],
   ]);
   const jobOptions = jobs.map((j) => ({ value: j.id, label: `${j.label} · ${partLabel(j.part)} · ${j.customer?.name ?? "For stock"}` }));
 
@@ -182,10 +182,7 @@ export default async function PurchaseOrderPage({ params, searchParams }: { para
           <PoAddButtons
             poId={po.id}
             supplierId={po.supplier.id}
-            requirements={requirements.map((r) => ({
-              id: r.id, job: { label: r.job.label, customer: r.job.customer }, part: r.part ? { label: r.part.label } : null,
-              description: r.description, unit: r.unit, toBuy: r.toBuy, onHand: r.onHand, neededBy: r.neededBy, note: r.note,
-            }))}
+            requirements={requirements}
             jobs={jobOptions}
             productClasses={productClasses.map((c) => ({ id: c.id, name: c.name }))}
             startPartSearch={!!started}
