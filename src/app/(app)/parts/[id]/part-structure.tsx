@@ -19,7 +19,7 @@ const ROUTING_COLUMNS: GridColumn[] = [
   { label: "Outside $/pc", right: true }, { label: "Lot charge $", right: true }, { label: "" },
 ];
 const BOM_COLUMNS: GridColumn[] = [
-  { label: "Component" }, { label: "Description" }, { label: "Type" }, { label: "Qty per", right: true }, { label: "Used at step" },
+  { label: "Material" }, { label: "Description" }, { label: "Type" }, { label: "Qty per", right: true }, { label: "Used at step" },
   { label: "Note" }, { label: "" },
 ];
 
@@ -120,7 +120,7 @@ export async function PartStructure({ auth, part, makeOpen = false }: { auth: Au
         <section className="space-y-2" data-testid="part-bom">
           <h2 className="text-lg font-semibold">Bill of materials</h2>
           <p className="text-sm text-steel">
-            What one of this part is made from. Quantities are in each component’s stock unit. Manufactured components can have
+            What one of this part is made from. Quantities are in each material’s stock unit. Manufactured materials can have
             their own bill of materials (sub-assemblies).
           </p>
           <LineGrid columns={BOM_COLUMNS} testId="bom-grid">
@@ -181,13 +181,13 @@ export async function PartStructure({ auth, part, makeOpen = false }: { auth: Au
               );
             })}
             {bomLines.length === 0 && (
-              <tbody><tr><td colSpan={BOM_COLUMNS.length} className="px-3 py-3 text-slate-600">No components.</td></tr></tbody>
+              <tbody><tr><td colSpan={BOM_COLUMNS.length} className="px-3 py-3 text-slate-600">No materials.</td></tr></tbody>
             )}
           </LineGrid>
           {!readOnly && (
             <div className="flex flex-wrap items-center gap-3" data-testid="bom-add">
               <PartSearchButton
-                label="Add component"
+                label="Add material"
                 purpose="ANY"
                 productClasses={productClasses.map((c) => ({ id: c.id, name: c.name }))}
                 intro="Any part, active revisions only. Type the quantity per one of this part first; each Add puts the part on the bill of materials (set its step and note in the grid)."

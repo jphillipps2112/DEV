@@ -175,7 +175,7 @@ const quantityPerField = decimalField("quantity per", { places: 6, max: 99_999_9
 });
 
 export const bomLineSchema = z.object({
-  componentPartId: z.string({ error: "Choose a component." }).min(1, { error: "Choose a component." }),
+  componentPartId: z.string({ error: "Choose a material." }).min(1, { error: "Choose a material." }),
   quantityPer: quantityPerField,
   notes: optionalText(200),
   operationId: optionalText(100),
@@ -203,8 +203,8 @@ export async function addBomLine(ctx: Ctx, parentPartId: string, input: z.input<
   await editablePart(ctx, parentPartId);
   const db = tenantDb(ctx.companyId);
   const component = await db.part.findFirst({ where: { id: data.componentPartId } });
-  if (!component) throw new UserFacingError("Component not found.");
-  if (!component.active) throw new UserFacingError("That component is archived.");
+  if (!component) throw new UserFacingError("Material not found.");
+  if (!component.active) throw new UserFacingError("That material is archived.");
   if (component.revisionStatus !== "ACTIVE") {
     const active = await db.part.findFirst({
       where: { customerId: component.customerId, partNumber: { equals: component.partNumber, mode: "insensitive" }, revisionStatus: "ACTIVE" },
@@ -218,7 +218,7 @@ export async function addBomLine(ctx: Ctx, parentPartId: string, input: z.input<
     return await db.$transaction(
       async (tx) => {
         const existing = await tx.bomLine.findFirst({ where: { parentPartId, componentPartId: component.id } });
-        if (existing) throw new UserFacingError("That component is already on the list. Change its quantity instead.");
+        if (existing) throw new UserFacingError("That material is already on the list. Change its quantity instead.");
         const edges = await tx.bomLine.findMany({ select: { parentPartId: true, componentPartId: true, quantityPer: true } });
         if (wouldCreateLoop(parentPartId, component.id, edges)) throw new UserFacingError(LOOP);
         const last = await tx.bomLine.findFirst({ where: { parentPartId }, orderBy: { sequence: "desc" }, select: { sequence: true } });
@@ -247,7 +247,7 @@ export async function updateBomLine(ctx: Ctx, lineId: string, input: z.input<typ
   const data = bomLineUpdateSchema.parse(input);
   const db = tenantDb(ctx.companyId);
   const line = await db.bomLine.findFirst({ where: { id: lineId } });
-  if (!line) throw new UserFacingError("Component line not found.");
+  if (!line) throw new UserFacingError("Material line not found.");
   await editablePart(ctx, line.parentPartId);
   const operationId = await checkStep(ctx, line.parentPartId, data.operationId);
   await db.bomLine.update({ where: { id: lineId, companyId: ctx.companyId }, data: { ...data, operationId } });
@@ -258,7 +258,7 @@ export async function removeBomLine(ctx: Ctx, lineId: string) {
   requireRole(ctx, ...CAN_USE);
   const db = tenantDb(ctx.companyId);
   const line = await db.bomLine.findFirst({ where: { id: lineId } });
-  if (!line) throw new UserFacingError("Component line not found.");
+  if (!line) throw new UserFacingError("Material line not found.");
   await editablePart(ctx, line.parentPartId);
   await db.bomLine.delete({ where: { id: lineId, companyId: ctx.companyId } });
   return line.parentPartId;
@@ -272,10 +272,10 @@ export async function switchBomLineToActive(ctx: Ctx, lineId: string) {
   requireRole(ctx, ...CAN_USE);
   const db = tenantDb(ctx.companyId);
   const line = await db.bomLine.findFirst({ where: { id: lineId }, include: { component: true } });
-  if (!line) throw new UserFacingError("Component line not found.");
+  if (!line) throw new UserFacingError("Material line not found.");
   await editablePart(ctx, line.parentPartId);
   const c = line.component;
-  if (c.revisionStatus === "ACTIVE") throw new UserFacingError("That component is already the active revision.");
+  if (c.revisionStatus === "ACTIVE") throw new UserFacingError("That material is already the active revision.");
   const active = await db.part.findFirst({
     where: { customerId: c.customerId, partNumber: { equals: c.partNumber, mode: "insensitive" }, revisionStatus: "ACTIVE" },
   });

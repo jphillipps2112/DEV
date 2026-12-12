@@ -31,7 +31,7 @@ test("a material is tied to a routing step and set to backflush; the job shows i
     await step.getByRole("button", { name: "Add step" }).click();
   }
   await expect(page.getByTestId("routing-row").filter({ visible: true })).toHaveCount(2);
-  await searchAndAdd(page, "BAR-1", { button: "Add component", qty: "3" });
+  await searchAndAdd(page, "BAR-1", { button: "Add material", qty: "3" });
   const row = page.getByTestId("bom-row").filter({ visible: true });
   await expect(row).toHaveCount(1);
   await row.getByLabel("Used at step").selectOption({ label: "Step 20 · Deburr" });

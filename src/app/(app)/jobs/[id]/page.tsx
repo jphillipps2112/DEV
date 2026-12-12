@@ -405,7 +405,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
             <PartSearchButton
               purpose="ANY"
               productClasses={productClasses.map((c) => ({ id: c.id, name: c.name }))}
-              intro="Any part, active revisions only (bar stock, hardware, made components). Type the quantity per piece first; each Add makes a material line at the part's cost."
+              intro="Any part, active revisions only (bar stock, hardware, made parts). Type the quantity per piece first; each Add makes a material line at the part's cost."
               quantityLabel="Qty per piece"
               addedTo="the job's materials"
               emptyHint="Try fewer words or another filter, or type the material in the last row."

@@ -42,7 +42,7 @@ test("material is backflushed when its step is done, and issued and returned by 
   await step.getByRole("button", { name: "Add step" }).click();
   await expect(visible(page, "routing-row")).toHaveCount(1);
   for (const [num, qty] of [["BAR-1", "6"], ["SCR-1", "2"]]) {
-    await searchAndAdd(page, num, { button: "Add component", qty });
+    await searchAndAdd(page, num, { button: "Add material", qty });
     const bomRow = visible(page, "bom-row").filter({ hasText: num });
     await expect(bomRow).toHaveCount(1);
     if (num === "BAR-1") {

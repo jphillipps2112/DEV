@@ -22,7 +22,7 @@ async function newPart(page: Page, p: { number: string; desc: string; purchased?
 }
 
 async function addComponent(page: Page, number: string, qty: string) {
-  await searchAndAdd(page, number, { button: "Add component", qty });
+  await searchAndAdd(page, number, { button: "Add material", qty });
 }
 
 test("build a multi-level assembly with routing; loops are refused", async ({ browser }) => {
@@ -91,7 +91,7 @@ test("build a multi-level assembly with routing; loops are refused", async ({ br
   await page.getByTestId("bom-row").filter({ visible: true }).getByRole("link", { name: "PART-B" }).click();
   await expect(page.getByRole("heading", { name: "PART-B" })).toBeVisible();
   await expect(page.getByTestId("part-used-in").filter({ visible: true })).toContainText("PART-A");
-  await page.getByRole("button", { name: "Add component", exact: true }).click();
+  await page.getByRole("button", { name: "Add material", exact: true }).click();
   const dialog = page.getByTestId("part-search").filter({ visible: true });
   await dialog.getByLabel("Search for a part").fill("PART-A");
   await dialog.getByLabel("Qty per").fill("1");

@@ -20,7 +20,7 @@ async function newPart(page: Page, p: { number: string; desc: string; purchased?
 }
 
 async function addComponent(page: Page, number: string, qty: string) {
-  await searchAndAdd(page, number, { button: "Add component", qty });
+  await searchAndAdd(page, number, { button: "Add material", qty });
   await expect(visible(page, "bom-row").filter({ hasText: number })).toHaveCount(1);
 }
 
