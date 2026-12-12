@@ -57,12 +57,12 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                 </Link>
               )}
               {customer.active && (
-                <Link href={`/sales-orders/new?customer=${id}`} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-100">
+                <Link href={`/sales-orders/new?customer=${id}`} className="rounded-md bg-safety px-3 py-2 text-sm font-medium text-charcoal hover:bg-safety-dark">
                   New sales order
                 </Link>
               )}
               {customer.active && (
-                <Link href={`/jobs/new?customer=${id}`} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-100">
+                <Link href={`/jobs/new?customer=${id}`} className="rounded-md bg-safety px-3 py-2 text-sm font-medium text-charcoal hover:bg-safety-dark">
                   New job
                 </Link>
               )}

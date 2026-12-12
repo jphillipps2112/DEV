@@ -48,11 +48,11 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
               </Link>
             )}
             {s.active && (
-              <Link href={`/rfqs/new?supplier=${id}`} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-100">
+              <Link href={`/rfqs/new?supplier=${id}`} className="rounded-md bg-safety px-3 py-2 text-sm font-medium text-charcoal hover:bg-safety-dark">
                 Create RFQ
               </Link>
             )}
-            <Link href={`/suppliers/${id}/receive`} className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-100">
+            <Link href={`/suppliers/${id}/receive`} className="rounded-md bg-safety px-3 py-2 text-sm font-medium text-charcoal hover:bg-safety-dark">
               Receive material
             </Link>
             <form action={setSupplierActiveAction.bind(null, id, !s.active)}>
