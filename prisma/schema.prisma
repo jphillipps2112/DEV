@@ -612,7 +612,6 @@ model Part {
   partNumber     String
   revision       String   @default("") // blank = no revision
   description    String
-  material       String? // NO LONGER SHOWN (replaced by productClassId); old text kept
   notes          String?
   active         Boolean  @default(true)
   productClassId String?

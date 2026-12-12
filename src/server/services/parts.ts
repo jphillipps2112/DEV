@@ -344,7 +344,7 @@ async function activationWarnings(
 export async function createPart(
   ctx: Ctx,
   input: PartInput,
-  opts: { revisionNote?: string | null; /** old free-text material, carried onto a new revision */ material?: string | null;
+  opts: { revisionNote?: string | null;
     /** a new revision may keep its source's product class even if that class is switched off */ keepClassId?: string | null } = {},
 ) {
   requireRole(ctx, ...CAN_USE);
@@ -361,7 +361,6 @@ export async function createPart(
       return tx.part.create({
         data: {
           ...data,
-          material: opts.material ?? null,
           companyId: ctx.companyId,
           revisionStatus: first ? "ACTIVE" : "DRAFT",
           revisionNote: opts.revisionNote?.trim() || null,
@@ -427,7 +426,7 @@ export async function createRevision(ctx: Ctx, id: string, revision: string, not
     reorderPoint: s(part.reorderPoint),
     unitCost: s(part.unitCost),
     issueMethod: part.issueMethod,
-  }, { revisionNote: note, material: part.material, keepClassId: part.productClassId });
+  }, { revisionNote: note, keepClassId: part.productClassId });
   await copyStructure(ctx, part.id, created.id);
   await copyPartImage(ctx, part.id, created.id);
   return created;
