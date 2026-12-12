@@ -799,6 +799,8 @@ model QuoteLine {
   freeformNumber       String? // freeform line: the customer's part number, if any
   freeformDescription  String? // freeform line: what is being made
   sortOrder            Int
+  /// The draft revision "Update part master from this quote" made (null = not sent back).
+  sentToPartId         String?
   materialCostPerPiece Decimal       @default(0) @db.Decimal(12, 4)
   markupPercent        Decimal       @default(25) @db.Decimal(6, 2)
   /// This line's own billing rate; null = the quote's.
