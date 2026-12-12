@@ -26,7 +26,7 @@ export default async function RequirementsPage({ searchParams }: { searchParams:
       <p className="max-w-3xl text-sm text-slate-600">
         Material jobs need that has to be bought. Tick the ones to buy from one supplier and put them on a purchase order; each
         part gets one line, rounded up to whole buy units, and anything extra goes into stock when it arrives. Add requirements
-        from a job’s materials with “Buy for this job”.
+        from a job’s Materials section: “Reserve stock &amp; request the rest”, or “Ask Purchasing to buy” on a material line.
       </p>
       <form className="flex flex-wrap items-center gap-3" role="search">
         <input name="q" defaultValue={q} placeholder="Material or customer" aria-label="Search requirements" className="w-72 rounded-md border border-slate-300 bg-white px-3 py-2" />

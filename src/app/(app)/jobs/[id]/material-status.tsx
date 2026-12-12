@@ -59,7 +59,7 @@ export function MaterialSummary({ statuses }: { statuses: MaterialStatus[] }) {
   const order: MaterialState[] = ["NEEDS_ACTION", "TO_BUY", "ON_ORDER", "READY", "ISSUED"];
   const count = (st: MaterialState) => statuses.filter((s) => s.state === st).length;
   const meaning: Record<MaterialState, string> = {
-    NEEDS_ACTION: "not reserved or requested yet: press Reserve stock",
+    NEEDS_ACTION: "not reserved or requested yet: press Reserve stock & request the rest, or Ask Purchasing to buy on the line",
     TO_BUY: "a job requirement Purchasing still has to put on a PO",
     ON_ORDER: "bought on a PO, waiting for it to arrive",
     READY: "reserved on the shelf or received, ready to issue",

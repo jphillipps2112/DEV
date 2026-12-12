@@ -11,7 +11,7 @@ import { addSalesOrderLine, createSalesOrder, getSalesOrder, releaseLine } from 
 import { createShipment, shippingCandidates as shippableFor } from "@/server/services/shipping";
 import { jobCostReport } from "@/server/services/job-cost-report";
 import { splitFinished, suggestStock } from "@/server/services/job-finish";
-import { makeCompany, resetDb } from "./helpers";
+import { buyOutsideSteps, makeCompany, resetDb } from "./helpers";
 
 beforeEach(resetDb);
 
@@ -28,6 +28,8 @@ async function shop(name = "A", part: { makeLotQty?: string; reorderPoint?: stri
 }
 
 async function finish(ctx: Awaited<ReturnType<typeof shop>>["ctx"], jobId: string, good: string) {
+  // The outside step's cost reaches the job when its PO line is received.
+  await buyOutsideSteps(ctx, jobId);
   const job = await getJob(ctx, jobId);
   for (const op of job.operations) await completeStep(ctx, op.id, good, true);
   return job;

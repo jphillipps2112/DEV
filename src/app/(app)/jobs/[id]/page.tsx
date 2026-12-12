@@ -344,7 +344,6 @@ export default async function JobPage({ params, searchParams }: { params: Promis
                       {m.description}
                       {m.forPart && <span className="block text-xs text-slate-500">for {m.forPart}</span>}
                       {m.notes && <span className="block text-xs text-slate-500">{m.notes}</span>}
-                      {changeable && workable && !m.madeInHouse && <BuyForJobForm jobId={job.id} materialId={m.id} unit={m.unit} />}
                     </td>
                     <td className="px-2 py-1.5">
                       {m.madeInHouse ? "—" : <>{m.step === null ? "First step" : `Step ${m.step}`} · {m.issueMethod === "BACKFLUSH" ? "backflush" : "by hand"}</>}
@@ -361,6 +360,9 @@ export default async function JobPage({ params, searchParams }: { params: Promis
                     <td className="px-2 py-1.5">
                       {st ? <MaterialStatusCell s={st} unit={m.unit} canManage={canManage} />
                         : <span className="text-slate-500">{m.madeInHouse ? "made on a sub-job" : "—"}</span>}
+                      {st && st.notCovered !== "0" && changeable && workable && (
+                        <BuyForJobForm jobId={job.id} materialId={m.id} unit={m.unit} left={st.notCovered} />
+                      )}
                     </td>
                     <td className="px-2 py-1.5" data-testid="material-issued">
                       {m.stocked && !m.madeInHouse ? (

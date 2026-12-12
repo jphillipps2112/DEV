@@ -141,20 +141,35 @@ export function IssueMaterialForm({
   );
 }
 
-/** "Buy for this job": asks Purchasing to buy material (blank quantity = what's still needed). */
-export function BuyForJobForm({ jobId, materialId, unit }: { jobId: string; materialId: string; unit: string }) {
+/**
+ * Shown in a line's Status cell only while some of it isn't covered (not reserved, requested, ordered or issued):
+ * one click asks Purchasing to buy exactly that much; "Different quantity" lets you type another amount.
+ */
+export function BuyForJobForm({ jobId, materialId, unit, left }: { jobId: string; materialId: string; unit: string; left: string }) {
   const [state, action, pending] = useActionState(buyForJobAction.bind(null, jobId, materialId), undefined);
+  const [other, setOther] = useState(false);
   return (
-    <details className="text-sm">
-      <summary className="cursor-pointer text-steel">Buy for this job</summary>
-      <form action={action} key={state?.ok ?? JSON.stringify(state)} className="mt-1 flex flex-wrap items-end gap-2" data-testid="buy-for-job">
-        <label className="sr-only" htmlFor={`bq-${materialId}`}>Quantity to buy ({unit})</label>
-        <input id={`bq-${materialId}`} name="quantity" inputMode="decimal" placeholder="what's left"
-          className="w-24 rounded-md border border-slate-300 bg-white px-2 py-1 text-right tabular-nums" />
-        <span className="text-slate-600">{unit}</span>
-        <button disabled={pending} className="rounded-md border border-slate-300 bg-white px-2 py-1 hover:bg-slate-100 disabled:opacity-60">Add to job requirements</button>
-        {(state?.error || state?.fields) && <p role="alert" className="w-full text-red-700">{state.fields?.quantity ?? state.error}</p>}
-      </form>
-    </details>
+    <form action={action} key={state?.ok ?? JSON.stringify(state)} className="mt-1 flex flex-wrap items-center gap-2 text-sm" data-testid="buy-for-job">
+      {other ? (
+        <>
+          <label className="sr-only" htmlFor={`bq-${materialId}`}>Quantity to buy ({unit})</label>
+          <input id={`bq-${materialId}`} name="quantity" inputMode="decimal" defaultValue={left} autoFocus
+            className="w-24 rounded-md border border-slate-300 bg-white px-2 py-1 text-right tabular-nums" />
+          <span className="text-slate-600">{unit}</span>
+          <button disabled={pending} className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-60">
+            Ask Purchasing to buy
+          </button>
+          <button type="button" onClick={() => setOther(false)} className="text-xs text-steel underline">Cancel</button>
+        </>
+      ) : (
+        <>
+          <button disabled={pending} className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-60">
+            Ask Purchasing to buy {left} {unit}
+          </button>
+          <button type="button" onClick={() => setOther(true)} className="text-xs text-steel underline">Different quantity</button>
+        </>
+      )}
+      {(state?.error || state?.fields) && <p role="alert" className="w-full text-red-700">{state.fields?.quantity ?? state.error}</p>}
+    </form>
   );
 }

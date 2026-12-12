@@ -7,7 +7,7 @@ import { completeStep } from "@/server/services/shop-floor";
 import { getPartStock } from "@/server/services/inventory";
 import { createSupplier } from "@/server/services/suppliers";
 import { addPoLine, createPurchaseOrder, markOrdered, receivePoLine } from "@/server/services/purchasing";
-import { makeCompany, resetDb } from "./helpers";
+import { buyOutsideSteps, makeCompany, resetDb } from "./helpers";
 
 beforeEach(resetDb);
 
@@ -26,6 +26,7 @@ describe("part type = how the part is usually got", () => {
     const job = await createJob(ctx, { purpose: "stock", partId: pin.id, quantity: "10", dueDate: "2099-03-01" });
     const j = await getJob(ctx, job.id);
     expect(j.operations).toHaveLength(1);
+    await buyOutsideSteps(ctx, job.id); // the outside cost reaches the job when its PO line is received
     await completeStep(ctx, j.operations[0].id, "10", true);
     expect(await getPartStock(ctx, pin.id)).toMatchObject({ onHand: "10", value: "30.00" }); // 10 × $3 outside cost
 

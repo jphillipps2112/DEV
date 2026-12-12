@@ -65,6 +65,9 @@ test("job materials: status per line, Reserve stock & request the rest, Part sea
   await expect(bar.getByTestId("material-state")).toHaveText("Needs action");
   await expect(bar.getByTestId("material-uncovered")).toHaveText("Not covered: 60 in");
   await expect(visible(page, "material-count-needs_action")).toHaveText("1");
+  // Only the uncovered line offers "Ask Purchasing to buy", for exactly what isn't covered.
+  await expect(bar.getByRole("button", { name: "Ask Purchasing to buy 60 in" })).toBeVisible();
+  await expect(glue.getByRole("button", { name: /^Ask Purchasing to buy/ })).toHaveCount(0);
 
   // One button: the other 40 in of stock is reserved, Purchasing is asked for the last 20 in.
   await page.getByRole("button", { name: /Reserve stock & request the rest/ }).click();
@@ -76,4 +79,14 @@ test("job materials: status per line, Reserve stock & request the rest, Part sea
   await expect(bar.getByTestId("material-to-buy")).toContainText("To buy: 20 in");
   await expect(visible(page, "material-count-needs_action")).toHaveText("0");
   await expect(visible(page, "material-count-to_buy")).toHaveText("2");
+  await expect(page.getByRole("button", { name: /^Ask Purchasing to buy/ }).filter({ visible: true })).toHaveCount(0);
+
+  // 13 in each: 10 in more. Ask Purchasing for it on the line, skipping stock.
+  await bar.getByLabel("Quantity per piece (in)").fill("13");
+  await bar.getByLabel("Quantity per piece (in)").press("Enter");
+  await expect(bar).toContainText("Saved.");
+  await page.reload();
+  await bar.getByRole("button", { name: "Ask Purchasing to buy 10 in" }).click();
+  await expect(bar.getByTestId("material-to-buy")).toContainText("To buy: 30 in");
+  await expect(bar.getByTestId("material-state")).toHaveText("To buy");
 });

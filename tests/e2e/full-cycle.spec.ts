@@ -397,8 +397,7 @@ for (const s of SCENARIOS) {
 
     // --- Buy the bar for the job: requirement → PO → ordered → received to the job ---
     const mat = page.getByTestId("job-material-row").filter({ visible: true }).first();
-    await mat.getByText("Buy for this job").click();
-    await mat.getByRole("button", { name: "Add to job requirements" }).click();
+    // None in stock: making the job already asked Purchasing for the bar.
     await expect(mat.getByTestId("material-supply")).toContainText("To buy");
     await page.goto("/purchasing/requirements");
     await page.getByLabel(new RegExp(`^Buy ${s.bar.number} .* for J-1001$`)).check();
@@ -409,7 +408,7 @@ for (const s of SCENARIOS) {
     await buy.getByRole("button", { name: "Put on purchase order" }).click();
     await expect(page.getByRole("heading", { name: /PO-1001/ })).toBeVisible();
     const poLine = page.getByTestId("po-line").filter({ visible: true }).filter({ hasText: s.bar.number });
-    const outLine = page.getByTestId("po-line").filter({ visible: true }).filter({ hasText: s.outside.service });
+    const outLine = page.getByTestId("po-line").filter({ visible: true }).filter({ has: page.locator(`input[value*="${s.outside.service}"]`) });
     await expect(poLine.getByTestId("po-line-jobs")).toContainText("For J-1001");
     await expect(outLine.getByTestId("po-line-jobs")).toContainText("For J-1001");
     await page.getByRole("button", { name: "Mark as ordered" }).click();
@@ -455,9 +454,9 @@ for (const s of SCENARIOS) {
     await page.goto("/purchasing");
     await page.getByRole("link", { name: "PO-1001" }).first().click();
     await expect(page.getByRole("heading", { name: /PO-1001/ })).toBeVisible();
-    const outRec = page.getByTestId("po-line").filter({ visible: true }).filter({ hasText: s.outside.service }).getByTestId("receive-form");
+    const outRec = page.getByTestId("po-line").filter({ visible: true }).filter({ has: page.locator(`input[value*="${s.outside.service}"]`) }).getByTestId("receive-form");
     await outRec.getByRole("button", { name: "Receive" }).click();
-    await expect(page.getByTestId("po-line").filter({ visible: true }).filter({ hasText: s.outside.service }).getByTestId("po-line-jobs")).toContainText("received");
+    await expect(page.getByTestId("po-line").filter({ visible: true }).filter({ has: page.locator(`input[value*="${s.outside.service}"]`) }).getByTestId("po-line-jobs")).toContainText("received");
     note("outside service received on PO-1001: its cost goes on the job now");
 
     // --- The office corrects each entry to the real clock times (the test runs in seconds) ---

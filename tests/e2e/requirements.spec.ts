@@ -39,9 +39,7 @@ test("buy for a job → requirement → PO with extra for stock → receiving pu
   const row = visible(page, "job-material-row").first();
   await expect(row).toContainText("60 in");
 
-  // Buy for this job (blank = what's left)
-  await row.getByText("Buy for this job").click();
-  await row.getByRole("button", { name: "Add to job requirements" }).click();
+  // None in stock: adding it already asked Purchasing for all of it.
   await expect(row.getByTestId("material-supply")).toContainText("To buy: 60 in");
 
   // Purchasing → Job requirements → put it on a new PO
