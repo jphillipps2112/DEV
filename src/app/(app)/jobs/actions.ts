@@ -1,5 +1,6 @@
 "use server";
 
+import { reserveAndRequest, reserveMessage } from "@/server/services/job-material-status";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ZodError } from "zod";
@@ -107,6 +108,18 @@ export async function addJobMaterialPartAction(jobId: string, partId: string, ex
 
 export async function addJobMaterialAction(jobId: string, _p: FormState, fd: FormData) {
   return change(jobId, (a) => jobs.addJobMaterial(a, jobId, form(fd)), "Added.");
+}
+
+/** "Reserve stock & request the rest" on the job's materials. */
+export async function reserveStockAction(jobId: string, _p: FormState, _fd: FormData): Promise<FormState> {
+  let msg = "";
+  const r = await change(jobId, async (a) => {
+    msg = reserveMessage(await reserveAndRequest(a, jobId));
+  });
+  if (r?.error || r?.fields) return r;
+  revalidatePath("/purchasing/requirements");
+  revalidatePath("/inventory");
+  return { ok: msg };
 }
 
 export async function updateJobMaterialAction(jobId: string, materialId: string, _p: FormState, fd: FormData) {

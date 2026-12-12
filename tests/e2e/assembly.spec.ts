@@ -92,7 +92,8 @@ test("assembly jobs: main job with sub-jobs, or one job for everything", async (
   await expect(visible(page, "job-material-row")).toHaveCount(1); // the sheet, for PART-C
 
   // Add a typed-in material, then remove it
-  const m = formWith(page, "Add material");
+  await page.getByRole("button", { name: "Quick material" }).click();
+  const m = page.getByTestId("quick-material");
   await m.getByLabel("Material", { exact: true }).fill("Loctite 242");
   await m.getByLabel("Qty per piece").fill("0.01");
   await m.getByLabel("Unit", { exact: true }).fill("bottle");

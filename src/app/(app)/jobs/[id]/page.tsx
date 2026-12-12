@@ -6,7 +6,6 @@ import { hasRole } from "@/server/auth/permissions";
 import { getJob } from "@/server/services/jobs";
 import { newerRevisions, partLabel } from "@/server/services/parts";
 import { listProductClasses } from "@/server/services/product-classes";
-import { PartSearchButton } from "@/components/part-search";
 import { NewerRevisionNote } from "@/components/revision-note";
 import { quoteNumberLabel } from "@/server/services/quotes";
 import { listWorkCenters } from "@/server/services/work-centers";
@@ -15,10 +14,11 @@ import { formatMoney } from "@/lib/money";
 import { fmtDue, JobStatusBadge, LateBadge } from "../job-badges";
 import { JobAddStepRow, JobStatusButtons, MoveStepForm, RemoveStepButton } from "./job-editor";
 import { AutoSaveForm, CellInput, CellTextArea, EditableRow, HeaderField, LineGrid, type GridColumn } from "@/components/line-grid";
-import { addJobMaterialPartAction, updateJobDetailsAction, updateJobMaterialAction, updateJobOperationAction } from "../actions";
+import { updateJobDetailsAction, updateJobMaterialAction, updateJobOperationAction } from "../actions";
 import { FreeformJobTools } from "./freeform-job-tools";
-import { JobAddMaterialRow, BuyForJobForm, IssueMaterialForm, RemoveMaterialButton } from "./job-materials";
-import { materialSupply } from "@/server/services/requirements";
+import { JobAddButtons, BuyForJobForm, IssueMaterialForm, RemoveMaterialButton, ReserveStockButton } from "./job-materials";
+import { MaterialStatusCell, MaterialSummary } from "./material-status";
+import { jobMaterialStatus } from "@/server/services/job-material-status";
 import { imageFor } from "@/server/services/images";
 import { RecordPicture } from "@/components/record-picture";
 import { openLotsFor } from "@/server/services/inventory";
@@ -62,7 +62,8 @@ export default async function JobPage({ params, searchParams }: { params: Promis
     workCenters.map((w) => [w.id, w.alternates.filter((a) => a.active).map((a) => ({ value: a.id, label: a.name }))]),
   );
   const partPicture = job.part.id ? await imageFor(auth, "PART", job.part.id) : null;
-  const supply = canManage ? await materialSupply(auth, job.id) : new Map<string, { toBuy: string; onOrder: string; pos: { id: string; label: string }[] }>();
+  const status = await jobMaterialStatus(auth, job.id);
+  const uncovered = [...status.values()].filter((s) => s.state === "NEEDS_ACTION").length;
   const lotsByPart = await openLotsFor(auth, job.materials.flatMap((m) => (m.partId && !m.madeInHouse ? [m.partId] : [])));
   const isSubJob = job.parentJob !== null;
   const produced = await producedForJob(auth.companyId, job.id);
@@ -97,7 +98,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   ];
   const materialColumns: GridColumn[] = [
     { label: "Material" }, { label: "Step · issue" }, { label: "Per piece", right: true },
-    { label: `For ${job.quantity.toLocaleString("en-US")} pcs`, right: true }, { label: "Issued" },
+    { label: `For ${job.quantity.toLocaleString("en-US")} pcs`, right: true }, { label: "Status" }, { label: "Issued" },
     ...(showCosts ? [{ label: "Unit cost", right: true }] : []),
     { label: "" },
   ];
@@ -305,15 +306,19 @@ export default async function JobPage({ params, searchParams }: { params: Promis
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">Materials</h2>
           {canManage && workable && job.materials.some((m) => !m.madeInHouse) && (
-            <Link href={`/jobs/${job.id}/pull`} className="rounded-md bg-safety px-3 py-1.5 text-sm font-medium text-charcoal hover:bg-safety-dark">
-              Check stock &amp; pull material
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              {changeable && <ReserveStockButton jobId={job.id} uncovered={uncovered} />}
+              <Link href={`/jobs/${job.id}/pull`} className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100">
+                Check stock &amp; pull material
+              </Link>
+            </div>
           )}
         </div>
+        <MaterialSummary statuses={[...status.values()]} />
         <LineGrid columns={materialColumns} testId="job-material-grid">
           {job.materials.map((m) => {
             const editable = changeable && !m.madeInHouse;
-            const sup = supply.get(m.id);
+            const st = status.get(m.id);
             return (
               <EditableRow
                 key={m.id}
@@ -326,16 +331,6 @@ export default async function JobPage({ params, searchParams }: { params: Promis
                       {m.description}
                       {m.forPart && <span className="block text-xs text-slate-500">for {m.forPart}</span>}
                       {m.notes && <span className="block text-xs text-slate-500">{m.notes}</span>}
-                      {sup && (sup.toBuy !== "0" || sup.onOrder !== "0") && (
-                        <span className="block text-xs text-slate-600" data-testid="material-supply">
-                          {sup.toBuy !== "0" && <>To buy {sup.toBuy} {m.unit} (<Link href="/purchasing/requirements" className="underline">requirements</Link>) </>}
-                          {sup.onOrder !== "0" && (
-                            <>On order {sup.onOrder} {m.unit}:{" "}
-                              {sup.pos.map((p, i) => <span key={p.id}>{i > 0 && ", "}<Link href={`/purchasing/${p.id}`} className="underline">{p.label}</Link></span>)}
-                            </>
-                          )}
-                        </span>
-                      )}
                       {changeable && workable && !m.madeInHouse && <BuyForJobForm jobId={job.id} materialId={m.id} unit={m.unit} />}
                     </td>
                     <td className="px-2 py-1.5">
@@ -350,11 +345,14 @@ export default async function JobPage({ params, searchParams }: { params: Promis
                       ) : <>{m.quantityPer} {m.unit}</>}
                     </td>
                     <td className="px-2 py-1.5 text-right tabular-nums">{m.required} {m.unit}</td>
+                    <td className="px-2 py-1.5">
+                      {st ? <MaterialStatusCell s={st} unit={m.unit} canManage={canManage} />
+                        : <span className="text-slate-500">{m.madeInHouse ? "made on a sub-job" : "—"}</span>}
+                    </td>
                     <td className="px-2 py-1.5" data-testid="material-issued">
                       {m.stocked && !m.madeInHouse ? (
                         <div className="space-y-1">
                           <span className="tabular-nums">{m.issued} {m.unit}</span>
-                          {m.reserved && <span className="block text-xs text-slate-600" data-testid="material-reserved">Reserved: {m.reserved} {m.unit}</span>}
                           {workable && (
                             <IssueMaterialForm
                               key={`${m.id}-${m.issued}`}
@@ -386,32 +384,20 @@ export default async function JobPage({ params, searchParams }: { params: Promis
               />
             );
           })}
-          {job.materials.length === 0 && !changeable && (
-            <tbody><tr><td colSpan={materialColumns.length} className="px-3 py-3 text-slate-600">No materials listed.</td></tr></tbody>
-          )}
-          {changeable && (
-            <JobAddMaterialRow
-              jobId={job.id}
-              showCost={showCosts}
-              steps={job.operations.map((o) => ({
-                value: o.id,
-                label: `Step ${o.sequence} · ${o.kind === "OUTSIDE" ? (o.description ?? "Outside") : (o.workCenter?.name ?? "")}`,
-              }))}
-            />
+          {job.materials.length === 0 && (
+            <tbody><tr><td colSpan={materialColumns.length} className="px-3 py-3 text-slate-600">No materials yet.{changeable && " Add them with Part search or Quick material below."}</td></tr></tbody>
           )}
         </LineGrid>
         {changeable && (
-          <div data-testid="material-add">
-            <PartSearchButton
-              purpose="ANY"
-              productClasses={productClasses.map((c) => ({ id: c.id, name: c.name }))}
-              intro="Any part, active revisions only (bar stock, hardware, made parts). Type the quantity per piece first; each Add makes a material line at the part's cost."
-              quantityLabel="Qty per piece"
-              addedTo="the job's materials"
-              emptyHint="Try fewer words or another filter, or type the material in the last row."
-              onAdd={addJobMaterialPartAction.bind(null, job.id)}
-            />
-          </div>
+          <JobAddButtons
+            jobId={job.id}
+            showCost={showCosts}
+            productClasses={productClasses.map((c) => ({ id: c.id, name: c.name }))}
+            steps={job.operations.map((o) => ({
+              value: o.id,
+              label: `Step ${o.sequence} · ${o.kind === "OUTSIDE" ? (o.description ?? "Outside") : (o.workCenter?.name ?? "")}`,
+            }))}
+          />
         )}
       </section>
 
