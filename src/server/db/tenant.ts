@@ -14,7 +14,6 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   "ProductClass",
   "QuoteMaterial",
   "WorkCenter",
-  "WorkCenterGroup",
   "WorkCenterAlternate",
   "BillingRate",
   "WorkCenterRate",

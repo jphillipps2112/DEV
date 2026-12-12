@@ -21,7 +21,6 @@ describe("supplier contacts", () => {
     const s = await createSupplier(ctx, { name: "Midwest Steel", contactName: "Lee" });
     let got = await getSupplier(ctx, s.id);
     expect(got.contacts.map((c) => [c.name, c.isPrimary])).toEqual([["Lee", true]]);
-    expect(got.contactName).toBeNull(); // people are kept as contacts now
 
     const pat = await addSupplierContact(ctx, s.id, { name: "Pat", title: "Accounts", email: "AP@Steel.com" });
     expect(pat.isPrimary).toBe(false);
@@ -53,9 +52,9 @@ describe("supplier contacts", () => {
     await expect(addSupplierContact(ctx, s.id, { name: "Bo", email: "not-an-email" })).rejects.toThrow();
   });
 
-  it("old single contacts still print until contacts are added", () => {
-    expect(attentionOf({ contactName: "Old Lee", contacts: [] })).toBe("Old Lee");
-    expect(attentionOf({ contactName: null, contacts: [] })).toBeNull();
+  it("a supplier with no contacts prints no Attn: line", () => {
+    expect(attentionOf({ contacts: [] })).toBeNull();
+    expect(attentionOf({ contacts: [{ name: "Lee", isPrimary: true }] })).toBe("Lee");
   });
 
   it("another company can't see or change them; Shop Floor can't use them", async () => {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Prisma, type ScrapReason, type TimeEntryKind } from "@/generated/prisma/client";
+import { Prisma, type TimeEntryKind } from "@/generated/prisma/client";
 import { db as platformDb } from "../db/client";
 import { tenantDb } from "../db/tenant";
 import { hasRole, requireRole } from "../auth/permissions";
@@ -31,12 +31,6 @@ const MANAGERS = ["ADMIN", "OFFICE"] as const;
 const D = (v: Prisma.Decimal | string | number) => new Prisma.Decimal(v);
 
 export const KIND_LABELS: Record<TimeEntryKind, string> = { SETUP: "Setup", PRODUCTION: "Production" };
-export const SCRAP_REASON_LABELS: Record<ScrapReason, string> = {
-  SETUP_PIECE: "Setup piece",
-  MACHINING_ERROR: "Machining error",
-  MATERIAL_DEFECT: "Material defect",
-  OTHER: "Other",
-};
 
 const pieces = (what: string) =>
   z
@@ -106,10 +100,10 @@ export const correctEntrySchema = z
 
 /** The chosen scrap reason (from the company list), checking a note is given when it needs one. */
 async function scrapFields(companyId: string, v: { scrap: number; scrapReason: string; scrapNote: string }) {
-  if (v.scrap <= 0) return { scrapReason: null, scrapReasonId: null, scrapReasonName: null, scrapNote: null };
+  if (v.scrap <= 0) return { scrapReasonId: null, scrapReasonName: null, scrapNote: null };
   const reason = await scrapReasonById(companyId, v.scrapReason);
   if (reason.needsNote && !v.scrapNote) throw new UserFacingError(`Say what happened (scrap reason ${reason.name}).`);
-  return { scrapReason: null, scrapReasonId: reason.id, scrapReasonName: reason.name, scrapNote: v.scrapNote || null };
+  return { scrapReasonId: reason.id, scrapReasonName: reason.name, scrapNote: v.scrapNote || null };
 }
 
 /** Locks the step row for the rest of the transaction, so two people can't change it at once. */
@@ -347,7 +341,7 @@ export async function correctEntry(ctx: Ctx, entryId: string, input: z.input<typ
   // A correction keeps the reason it had unless a different one is picked.
   const scrap =
     data.scrap > 0 && data.scrapReason && data.scrapReason === found.scrapReasonId
-      ? { scrapReason: found.scrapReason, scrapReasonId: found.scrapReasonId, scrapReasonName: found.scrapReasonName, scrapNote: data.scrapNote || null }
+      ? { scrapReasonId: found.scrapReasonId, scrapReasonName: found.scrapReasonName, scrapNote: data.scrapNote || null }
       : await scrapFields(ctx.companyId, data);
   await db.$transaction(async (tx) => {
     const op = await lockStep(tx, ctx.companyId, found.jobOperationId);
@@ -446,7 +440,7 @@ function entryView(ctx: Ctx, e: Prisma.TimeEntryGetPayload<object>): EntryView {
     hours: e.hours?.toFixed(2) ?? null,
     good: e.goodQuantity,
     scrap: e.scrapQuantity,
-    scrapReason: e.scrapReasonName ?? (e.scrapReason ? SCRAP_REASON_LABELS[e.scrapReason] : null),
+    scrapReason: e.scrapReasonName,
     scrapReasonCode: e.scrapReasonId,
     scrapNote: e.scrapNote,
     setupComplete: e.setupComplete,

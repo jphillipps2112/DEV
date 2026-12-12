@@ -73,6 +73,8 @@ and business decisions.
 - Money: exact decimal strings at the edges (`src/lib/money.ts`), `Prisma.Decimal` in maths,
   `Decimal(10,2)` columns. Services return money as strings like `"95.50"`.
 - Records with history (customers, work centers, parts) are archived/deactivated, not deleted.
+- `tests/unit/schema-structure.test.ts` checks the schema's own rules (company on every table and link, an index on every
+  link, no loose ids). A new table or column that breaks them fails the tests.
 - `src/server/db/client.ts` — the unrestricted platform client. Only for account-level code
   (`services/accounts.ts`, sessions, creating users in `services/members.ts`).
 - `src/server/services/` — business logic, plain functions taking an auth context. Tested
@@ -956,9 +958,25 @@ Online customers, invoices and items later.
   lot/heat numbers with cert notes on every receipt; (5d) suppliers + purchase orders with
   partial receiving; (5e) issuing to jobs (by hand or backflush, recording the lot) and actual
   material cost on jobs.
-- Later clean-up: drop the unused `WorkCenterGroup` table and `WorkCenter.groupId` column (after the alternates
-  release is everywhere); drop `QuoteLine.markupPercent` and `Company.defaultMarkupPercent` (after the worksheet release); drop `Supplier.contactName`
-  (after the supplier contacts release); drop the `TimeEntry.scrapReason` enum column (after the scrap reasons release).
+- **Database clean-up** (branch `db-cleanup`, owner: "the strength of the database structure is paramount" for the headless
+  ERP / MCP plan). **Removed** what nothing uses any more: the `WorkCenterGroup` table and `WorkCenter.groupId` (replaced by
+  alternates), `QuoteLine.markupPercent` and `Company.defaultMarkupPercent` (replaced by the worksheet's markups),
+  `Supplier.contactName` (replaced by supplier contacts), `TimeEntry.scrapReason` and its list of values (replaced by the
+  company's scrap reasons), and the customer's old **shipping address** columns (replaced by locations; New customer's shipping
+  address now goes only onto the first location, and a customer whose default location has no address ships to the billing
+  address). Safe to do now because the live site is still on version 1: none of these ever reached it. **Before removing**, the
+  migration keeps everything they held: old scrap entries get the reason's name, every customer has a default location with
+  its address (made from the shipping address, else billing, where missing or blank), every supplier's old contact is a
+  contact. **Real links** instead of loose ids: `QuoteLine.sentToPartId` → the part, `TimeEntry.scrapReasonId` → the scrap
+  reason, `TimeEntry.rateClassId` → the pay class (any that pointed at nothing were cleared first). **Indexes on every link**
+  (40 added; Postgres doesn't index links by itself, so looking up a customer's quotes or a part's job materials would slow
+  down as data grows). Tested on a scratch database with old-style data, run twice. New test
+  `tests/unit/schema-structure.test.ts` checks the schema itself on every run: every table but `Company` and `User` carries the
+  company; every link between company records includes the company; every linked-to table can be found by company + id; every
+  link has an index; no …Id column is a loose id, except three on a short, explained list (`RecordImage.recordId`, which points
+  at several kinds of record; `RfqLine.quoteMaterialId` / `quoteOutsideId`, whose quote rows can be removed). Still kept:
+  `Part.material` (old free text, hidden since product class; it may hold the only record of a part's material, so it stays
+  until the owner decides). 357 logic + 71 browser tests.
 - Not yet: overtime is not decided automatically (entries use the first pay class, Regular; Admin/Office correct
   it); no clock-in/out for the whole shift (time is per job step); Shop Floor can't receive POs; POs can't be
   voided after receiving; outside-service vendors are still text, not suppliers;
@@ -1108,5 +1126,6 @@ Each customer company connects **its own** QuickBooks Online company. Nothing is
 | 2026-12-12 | RFQs: one RFQ goes to several suppliers; each line is ordered from the lowest price unless the buyer picks another; "Create purchase orders" makes one draft PO per supplier carrying the jobs' portions. Printed (save as PDF) rather than emailed until an email service is chosen. |
 | 2026-12-12 | RFQs from estimating: a quote's material or outside service is asked on an RFQ (new or draft, suppliers ticked, quantity suggested for the largest quantity break); the chosen price is brought onto the quote only when someone clicks "Use"; estimating lines are never turned into POs, and such RFQs are closed by hand. |
 | 2026-12-12 | Update part master from a won quote: one draft revision per quote line, sent once; routing replaced in step order; top-level part materials only (typed-in and sub-assembly materials stay on the quote, listed as such); unit costs aren't sent back. The active revision changes only through "Make active". |
+| 2026-12-12 | Database clean-up (owner: strength first, for the headless ERP): retired columns are removed once nothing uses them and their data is carried over; every link between records is a real database link with an index; the rules are checked by a test on the schema. |
 | 2026-12-11 | Shop floor scanning: the station signs the person out after each start or stop (shared PC). Steps added on the floor (step 0) don't count toward planned piece-count rules or the Short flag. Scrap reasons are switched off, never deleted; the name is copied onto each time entry. |
 | 2026-12-10 | Users are added by an Admin with a starting password until an email service is chosen. |
