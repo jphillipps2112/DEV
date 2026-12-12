@@ -21,6 +21,8 @@ import { ConvertQuoteForm } from "./convert-form";
 import { assemblyPartIds } from "@/server/services/job-plan";
 import { jobNumberLabel, jobsForQuote } from "@/server/services/jobs";
 import { salesOrdersForQuote } from "@/server/services/sales-orders";
+import { draftRfqs, rfqsForQuote } from "@/server/services/rfqs";
+import { listSuppliers } from "@/server/services/suppliers";
 
 export const metadata = { title: "Quote — WorkingMan ERP" };
 
@@ -52,6 +54,13 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
   const [allRates, grid] = await Promise.all([listBillingRates(auth, { includeInactive: true }), billingRateGrid(auth)]);
   const standard = allRates.find((r) => r.isStandard);
   const chargeOptions = editable ? await listMiscCharges(auth) : [];
+  const [rowRfqs, suppliers, drafts] = await Promise.all([
+    rfqsForQuote(auth, quote.id),
+    editable ? listSuppliers(auth) : [],
+    editable ? draftRfqs(auth) : [],
+  ]);
+  const rfqs = Object.fromEntries(rowRfqs);
+  const ask = editable ? { suppliers: suppliers.filter((s) => s.active).map((s) => ({ id: s.id, name: s.name })), drafts } : null;
   const quoteRateName = quote.billingRate?.name ?? standard?.name ?? "Standard";
   // Rates that can be picked: those in use, plus any this quote already has.
   const inQuote = new Set([quote.billingRate?.id, ...quote.lines.map((l) => l.billingRate?.id)]);
@@ -244,6 +253,8 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
               chargeOptions={chargeOptions}
               productClasses={productClasses.map((c) => ({ id: c.id, name: c.name }))}
               note={<NewerRevisionNote newer={line.part.id ? newer.get(line.part.id) : undefined} />}
+              rfqs={rfqs}
+              ask={ask}
             />
           ))}
         </LineGrid>

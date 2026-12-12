@@ -12,6 +12,8 @@ import { allocInclude, buyQuantity, orderedOf } from "./requirements";
 import { jobNumberLabel } from "./jobs";
 import { roundQty } from "./inventory-math";
 import { formatQty } from "@/lib/quantity";
+import { getDraftLine, quoteNumberLabel, updateOutsideService } from "./quotes";
+import { updateQuoteMaterial } from "./quote-materials";
 
 /**
  * Requests for quote (owner 2026-12-11, piece E). An RFQ (RFQ-1001) lists what is wanted (parts in their buy unit,
@@ -93,10 +95,16 @@ export async function updateRfq(ctx: Ctx, id: string, input: z.input<typeof rfqD
   await tenantDb(ctx.companyId).rfq.update({ where: { id }, data });
 }
 
-export async function setRfqStatus(ctx: Ctx, id: string, to: "SENT" | "DRAFT" | "CANCELLED") {
+export async function setRfqStatus(ctx: Ctx, id: string, to: "SENT" | "DRAFT" | "CANCELLED" | "CLOSED") {
   const rfq = await findRfq(ctx, id);
   const db = tenantDb(ctx.companyId);
-  if (to === "SENT") {
+  if (to === "CLOSED") {
+    // By hand: e.g. an RFQ asked only for estimating prices, once the replies are in.
+    if (rfq.status !== "SENT") throw new UserFacingError("Only a sent RFQ can be closed.");
+    await db.rfq.update({ where: { id }, data: { status: "CLOSED" } });
+  } else if (to === "SENT" && rfq.status === "CLOSED") {
+    await db.rfq.update({ where: { id }, data: { status: "SENT" } });
+  } else if (to === "SENT") {
     if (rfq.status !== "DRAFT") throw new UserFacingError("Only a draft RFQ can be sent.");
     const [lines, suppliers] = await Promise.all([db.rfqLine.count({ where: { rfqId: id } }), db.rfqSupplier.count({ where: { rfqId: id } })]);
     if (lines === 0) throw new UserFacingError("Add at least one line first.");
@@ -362,10 +370,13 @@ export async function createPosFromRfq(ctx: Ctx, id: string) {
   const order = suppliers.map((s) => s.id);
   const bySupplier = new Map<string, { line: (typeof lines)[number]; price: Prisma.Decimal }[]>();
   for (const line of lines) {
-    if (liveOnPo(line)) continue;
+    if (line.quoteId || liveOnPo(line)) continue;
     const q = chosenQuote(line.awardedSupplierId, line.quotes, order);
     if (!q) continue;
     bySupplier.set(q.rfqSupplierId, [...(bySupplier.get(q.rfqSupplierId) ?? []), { line, price: q.unitPrice! }]);
+  }
+  if (lines.every((l) => l.quoteId)) {
+    throw new UserFacingError("Every line on this RFQ is a price for a quote; those aren't ordered from here. Use “Close RFQ” when you're done.");
   }
   if (bySupplier.size === 0) throw new UserFacingError("No line has a price yet: enter the suppliers' prices first.");
   for (const rsId of bySupplier.keys()) {
@@ -415,7 +426,7 @@ export async function createPosFromRfq(ctx: Ctx, id: string) {
     made.push({ id: po.id, label: poNumberLabel(po.number), supplier: supplier.name });
   }
   const left = await db.rfqLine.findMany({ where: { rfqId: id }, include: { poLine: { include: { purchaseOrder: { select: { status: true } } } } } });
-  if (left.every(liveOnPo)) await db.rfq.update({ where: { id }, data: { status: "CLOSED" } });
+  if (left.filter((l) => !l.quoteId).every(liveOnPo)) await db.rfq.update({ where: { id }, data: { status: "CLOSED" } });
   return made;
 }
 
@@ -466,6 +477,7 @@ export async function getRfq(ctx: Ctx, id: string) {
           quotes: true,
           poLine: { include: { purchaseOrder: { select: { id: true, number: true, status: true, supplier: { select: { name: true } } } } } },
           requirements: { include: { requirement: { include: { job: { select: { id: true, number: true, subNumber: true, dueDate: true } } } } } },
+          quote: { select: { id: true, number: true, status: true } },
         },
       },
     },
@@ -524,6 +536,9 @@ export async function getRfq(ctx: Ctx, id: string) {
             },
           ]),
         ) as Record<string, { unitPrice: string; leadDays: string; note: string; total: string | null; lowest: boolean }>,
+        forQuote: l.quote
+          ? { id: l.quote.id, label: quoteNumberLabel(l.quote.number), draft: l.quote.status === "DRAFT", what: l.quoteMaterialId ? "material" : "outside service" }
+          : null,
         po: liveOnPo(l) ? { id: l.poLine!.purchaseOrder.id, label: poNumberLabel(l.poLine!.purchaseOrder.number), supplier: l.poLine!.purchaseOrder.supplier.name } : null,
       };
     }),
@@ -548,3 +563,181 @@ export async function rfqsForRequirements(ctx: Ctx) {
   return out;
 }
 
+
+// ---------- asked while estimating (quote materials and outside services) ----------
+
+export type QuoteRowKind = "material" | "outside";
+
+/**
+ * What a draft quote's material or outside-service row would be asked for: a part in its buy unit (rounded up to whole
+ * buy units and the minimum order), a typed material in its own unit, an outside service per piece. The suggested
+ * quantity is for the quote's largest quantity break; the note names the quote and its quantities.
+ */
+export async function quoteRowForRfq(ctx: Ctx, kind: QuoteRowKind, rowId: string) {
+  requireRole(ctx, ...CAN_USE);
+  const db = tenantDb(ctx.companyId);
+  const row =
+    kind === "material"
+      ? await db.quoteMaterial.findFirst({ where: { id: rowId }, include: { part: true } })
+      : await db.quoteOutsideService.findFirst({ where: { id: rowId } });
+  if (!row) throw new UserFacingError(kind === "material" ? "Material not found." : "Outside service not found.");
+  const line = await getDraftLine(ctx, row.quoteLineId);
+  const breaks = await db.quoteQuantity.findMany({ where: { quoteLineId: line.id }, orderBy: { quantity: "asc" }, select: { quantity: true } });
+  const pieces = new Prisma.Decimal(breaks.at(-1)?.quantity ?? 1);
+  const quoteLabel = quoteNumberLabel(line.quote.number);
+  const note = `For quote ${quoteLabel}${breaks.length ? `: ${breaks.map((b) => b.quantity).join(", ")} pcs` : ""}`;
+  if (kind === "outside") {
+    const o = row as { description: string };
+    return { quoteId: line.quoteId, quoteLabel, partId: null, description: o.description, unit: "ea", stockFactor: new Prisma.Decimal(1), quantity: pieces, note };
+  }
+  const m = row as Prisma.QuoteMaterialGetPayload<{ include: { part: true } }>;
+  const need = m.quantityPer.mul(pieces);
+  if (m.part) {
+    const p = m.part;
+    return {
+      quoteId: line.quoteId, quoteLabel, partId: p.id, description: `${partLabel(p)} — ${p.description}`,
+      unit: p.buyUnit ?? p.stockUnit, stockFactor: p.buyUnit ? p.buyToStockFactor : new Prisma.Decimal(1), quantity: buyQuantity(p, need), note,
+    };
+  }
+  return { quoteId: line.quoteId, quoteLabel, partId: null, description: m.description, unit: m.unit, stockFactor: new Prisma.Decimal(1), quantity: roundQty(need), note };
+}
+
+export const askFromQuoteSchema = z.object({
+  /** An existing draft RFQ to add to; blank = start a new one. */
+  rfqId: optionalText(100),
+  supplierIds: z.array(z.string().min(1)).default([]),
+  quantity: positive("quantity", 4),
+  respondBy: optionalDate("respond-by date"),
+  note: optionalText(300),
+});
+
+/**
+ * "Ask for prices" on a draft quote's material or outside service: adds a line for it to a new RFQ (or a draft one),
+ * with the suppliers ticked. The line keeps its link to the quote row so the chosen price can be brought back.
+ */
+export async function askSuppliersFromQuote(ctx: Ctx, kind: QuoteRowKind, rowId: string, input: z.input<typeof askFromQuoteSchema>) {
+  const data = askFromQuoteSchema.parse(input);
+  const row = await quoteRowForRfq(ctx, kind, rowId);
+  const supplierIds = [...new Set(data.supplierIds)];
+  for (const sid of supplierIds) await activeSupplier(ctx, sid);
+  const db = tenantDb(ctx.companyId);
+  let rfqId: string;
+  if (data.rfqId) {
+    rfqId = (await findRfq(ctx, data.rfqId, ["DRAFT"])).id;
+  } else {
+    if (supplierIds.length === 0) throw new UserFacingError("Tick at least one supplier to ask.");
+    rfqId = (await createRfq(ctx, { respondBy: data.respondBy ? data.respondBy.toISOString().slice(0, 10) : undefined })).id;
+  }
+  const sequence = await nextSequence(ctx, rfqId);
+  await db.$transaction(async (tx) => {
+    const asked = new Set((await tx.rfqSupplier.findMany({ where: { companyId: ctx.companyId, rfqId }, select: { supplierId: true } })).map((s) => s.supplierId));
+    for (const sid of supplierIds) {
+      if (!asked.has(sid)) await tx.rfqSupplier.create({ data: { companyId: ctx.companyId, rfqId, supplierId: sid } });
+    }
+    await tx.rfqLine.create({
+      data: {
+        companyId: ctx.companyId, rfqId, sequence, partId: row.partId, description: row.description, quantity: data.quantity,
+        unit: row.unit, stockFactor: row.stockFactor, note: data.note ?? row.note, quoteId: row.quoteId,
+        quoteMaterialId: kind === "material" ? rowId : null, quoteOutsideId: kind === "outside" ? rowId : null,
+      },
+    });
+  });
+  const rfq = await db.rfq.findFirst({ where: { id: rfqId }, select: { id: true, number: true } });
+  return { id: rfq!.id, label: rfqNumberLabel(rfq!.number) };
+}
+
+/** Draft RFQs a quote row can be added to. */
+export async function draftRfqs(ctx: Ctx) {
+  requireRole(ctx, ...CAN_USE);
+  const rows = await tenantDb(ctx.companyId).rfq.findMany({
+    where: { status: "DRAFT" },
+    include: { suppliers: { include: { supplier: { select: { name: true } } }, orderBy: { createdAt: "asc" } } },
+    orderBy: { number: "desc" },
+    take: 50,
+  });
+  return rows.map((r) => ({ id: r.id, label: rfqNumberLabel(r.number), suppliers: r.suppliers.map((s) => s.supplier.name) }));
+}
+
+export type QuoteRowRfq = {
+  rfqId: string;
+  rfqLineId: string;
+  label: string;
+  status: RfqStatus;
+  asked: number;
+  priced: number;
+  /** The chosen (or lowest) price, converted to the quote row's unit (stock unit for parts; per piece for services). */
+  best: { supplier: string; price: string; perQuoteUnit: string; unit: string; leadDays: number | null } | null;
+};
+
+/** The RFQs asked from a quote's rows (cancelled ones left out), keyed by the material or outside-service id. */
+export async function rfqsForQuote(ctx: Ctx, quoteId: string) {
+  requireRole(ctx, ...CAN_USE);
+  const lines = await tenantDb(ctx.companyId).rfqLine.findMany({
+    where: { quoteId, rfq: { status: { not: "CANCELLED" } } },
+    include: { quotes: true, rfq: { include: { suppliers: { include: { supplier: { select: { name: true } } }, orderBy: { createdAt: "asc" } } } } },
+    orderBy: { createdAt: "asc" },
+  });
+  const out = new Map<string, QuoteRowRfq[]>();
+  for (const l of lines) {
+    const key = l.quoteMaterialId ?? l.quoteOutsideId;
+    if (!key) continue;
+    const order = l.rfq.suppliers.map((s) => s.id);
+    const chosen = chosenQuote(l.awardedSupplierId, l.quotes, order);
+    const name = (rsId: string) => l.rfq.suppliers.find((s) => s.id === rsId)?.supplier.name ?? "";
+    out.set(key, [
+      ...(out.get(key) ?? []),
+      {
+        rfqId: l.rfqId,
+        rfqLineId: l.id,
+        label: rfqNumberLabel(l.rfq.number),
+        status: l.rfq.status,
+        asked: l.rfq.suppliers.length,
+        priced: l.quotes.filter((q) => q.unitPrice !== null).length,
+        best: chosen
+          ? {
+              supplier: name(chosen.rfqSupplierId),
+              price: formatQty(chosen.unitPrice!),
+              perQuoteUnit: formatQty(perQuoteUnit(chosen.unitPrice!, l.stockFactor)),
+              unit: l.unit,
+              leadDays: chosen.leadDays,
+            }
+          : null,
+      },
+    ]);
+  }
+  return out;
+}
+
+const perQuoteUnit = (price: Prisma.Decimal, stockFactor: Prisma.Decimal) =>
+  price.div(stockFactor).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
+
+/**
+ * Brings an RFQ line's chosen price (the supplier picked, else the lowest) back onto its draft quote: a material's unit
+ * cost (per stock unit: price ÷ stock units per buy unit) or an outside service's cost per piece, with the supplier as
+ * its vendor. Returns what was set.
+ */
+export async function usePriceOnQuote(ctx: Ctx, rfqLineId: string) {
+  requireRole(ctx, ...CAN_USE);
+  const db = tenantDb(ctx.companyId);
+  const line = await db.rfqLine.findFirst({
+    where: { id: rfqLineId },
+    include: { quotes: true, rfq: { include: { suppliers: { include: { supplier: { select: { name: true } } }, orderBy: { createdAt: "asc" } } } } },
+  });
+  if (!line) throw new UserFacingError("Line not found.");
+  if (!line.quoteId || (!line.quoteMaterialId && !line.quoteOutsideId)) throw new UserFacingError("This line wasn't asked for a quote.");
+  if (line.rfq.status === "CANCELLED") throw new UserFacingError("This RFQ is cancelled.");
+  const chosen = chosenQuote(line.awardedSupplierId, line.quotes, line.rfq.suppliers.map((s) => s.id));
+  if (!chosen) throw new UserFacingError("No supplier has given a price for this line yet.");
+  const supplier = line.rfq.suppliers.find((s) => s.id === chosen.rfqSupplierId)!.supplier.name;
+  const price = perQuoteUnit(chosen.unitPrice!, line.stockFactor);
+  if (line.quoteMaterialId) {
+    const m = await db.quoteMaterial.findFirst({ where: { id: line.quoteMaterialId } });
+    if (!m) throw new UserFacingError("That material has been taken off the quote.");
+    await updateQuoteMaterial(ctx, m.id, { quantityPer: m.quantityPer.toString(), unitCost: price.toString() });
+    return { supplier, price: price.toString(), unit: m.unit, what: m.description };
+  }
+  const o = await db.quoteOutsideService.findFirst({ where: { id: line.quoteOutsideId! } });
+  if (!o) throw new UserFacingError("That outside service has been taken off the quote.");
+  await updateOutsideService(ctx, o.id, { description: o.description, vendor: supplier, costPerPiece: price.toString(), lotCharge: o.lotCharge.toString() });
+  return { supplier, price: price.toString(), unit: "pc", what: o.description };
+}

@@ -15,6 +15,10 @@ export function RfqStatusButtons({ id, status }: { id: string; status: string })
     <div className="flex flex-wrap gap-2">
       {status === "DRAFT" && <ActionButton action={setRfqStatusAction.bind(null, id, "SENT")} tone="primary">Mark as sent</ActionButton>}
       {status === "SENT" && <ActionButton action={setRfqStatusAction.bind(null, id, "DRAFT")}>Back to draft</ActionButton>}
+      {status === "SENT" && (
+        <ActionButton action={setRfqStatusAction.bind(null, id, "CLOSED")} confirmText="Close this RFQ? Lines not yet on a purchase order won't be ordered from it.">Close RFQ</ActionButton>
+      )}
+      {status === "CLOSED" && <ActionButton action={setRfqStatusAction.bind(null, id, "SENT")}>Reopen</ActionButton>}
       {(status === "DRAFT" || status === "SENT") && (
         <ActionButton action={setRfqStatusAction.bind(null, id, "CANCELLED")} confirmText="Cancel this RFQ?" tone="danger">Cancel RFQ</ActionButton>
       )}
